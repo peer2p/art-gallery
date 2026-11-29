@@ -29,11 +29,23 @@ export const floorPresetSchema = z.enum([
 
 export const materialConfigSchema = z.object({
   albedoColor: hexColorSchema.default('#ffffff'),
+  emissiveColor: hexColorSchema.nullable().optional(),
+  emissiveIntensity: z.number().min(0).max(5).optional(),
+  ambientColor: hexColorSchema.nullable().optional(),
+  reflectivityColor: hexColorSchema.nullable().optional(),
+  clearCoatTintColor: hexColorSchema.nullable().optional(),
   roughness: z.number().min(0).max(1).default(0.6),
   metallic: z.number().min(0).max(1).default(0),
+  glossiness: z.number().min(0).max(1).nullable().optional(),
+  directIntensity: z.number().min(0).max(2).optional(),
+  alpha: z.number().min(0).max(1).optional(),
   albedoTextureAssetId: uuidSchema.nullable().optional(),
+  bumpTextureAssetId: uuidSchema.nullable().optional(),
+  bumpLevel: z.number().min(0).max(4).optional(),
   normalTextureAssetId: uuidSchema.nullable().optional(),
   roughnessTextureAssetId: uuidSchema.nullable().optional(),
+  ambientTextureAssetId: uuidSchema.nullable().optional(),
+  emissiveTextureAssetId: uuidSchema.nullable().optional(),
   uvScale: z.number().positive().default(1),
   uScale: z.number().positive().optional(),
   vScale: z.number().positive().optional(),
@@ -44,6 +56,7 @@ export const materialConfigSchema = z.object({
   indexOfRefraction: z.number().min(1).max(2.5).optional(),
   clearCoatIntensity: z.number().min(0).max(1).optional(),
   clearCoatRoughness: z.number().min(0).max(1).optional(),
+  clearCoatIndexOfRefraction: z.number().min(1).max(2.5).optional(),
   environmentIntensity: z.number().min(0).max(2).optional(),
   floorPreset: floorPresetSchema.optional(),
 });
@@ -196,6 +209,11 @@ export const socialLinksSchema = z.object({
   portfolio: z.string().url().optional(),
 });
 
+export const artistLinkSchema = z.object({
+  label: z.string().min(1).max(120),
+  url: z.string().url(),
+});
+
 export const createArtistSchema = z.object({
   name: z.string().min(1).max(160),
   slug: slugSchema,
@@ -205,6 +223,7 @@ export const createArtistSchema = z.object({
   website: z.string().url().nullable().optional(),
   email: z.string().email().nullable().optional(),
   socialLinks: socialLinksSchema.default({}),
+  externalLinks: z.array(artistLinkSchema).max(20).default([]),
   location: z.string().max(160).nullable().optional(),
   birthYear: z.number().int().min(1400).max(2100).nullable().optional(),
   externalId: z.string().max(200).nullable().optional(),
@@ -224,6 +243,7 @@ export const createFrameSchema = z.object({
   profileWidthCm: z.number().min(0.2).max(30).default(3),
   profileDepthCm: z.number().min(0.5).max(20).default(3.5),
   rabbetDepthCm: z.number().min(0).max(10).default(0.8),
+  paddingCm: z.number().min(0).max(20).default(0),
   matboardWidthCm: z.number().min(0).max(30).default(0),
   matboardColor: hexColorSchema.default('#f7f5ef'),
   hasGlass: z.boolean().default(false),
@@ -403,6 +423,7 @@ export type ShadowQuality = z.infer<typeof shadowQualitySchema>;
 export type ProceduralGalleryConfig = z.infer<typeof proceduralGalleryConfigSchema>;
 export type GalleryModelMetadata = z.infer<typeof galleryModelMetadataSchema>;
 export type CreateGalleryInput = z.infer<typeof createGallerySchema>;
+export type ArtistLink = z.infer<typeof artistLinkSchema>;
 export type CreateArtistInput = z.infer<typeof createArtistSchema>;
 export type CreateFrameInput = z.infer<typeof createFrameSchema>;
 export type CreatePedestalInput = z.infer<typeof createPedestalSchema>;

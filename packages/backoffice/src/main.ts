@@ -2,6 +2,8 @@ import './styles.css';
 import {
   createTranslator,
   detectBrowserLocale,
+  type ArtistLink,
+  type MaterialConfig,
   type TranslationKey,
 } from '@art-gallery/shared';
 import { api, type ApiEntity } from './api.js';
@@ -11,6 +13,7 @@ import { PlacementEditor3D, sortArtistsByName } from './editor3d.js';
 import { ListController } from './listController.js';
 import { getGalleryUrl } from './urls.js';
 import { stripFileExtension, toArtworkSlug } from './filenameUtils.js';
+import { bindColorControls, openPbrMaterialDialog, renderColorInput } from './materialDialog.js';
 
 type SectionId =
   | 'exhibitions'
@@ -20,6 +23,7 @@ type SectionId =
   | 'frames'
   | 'pedestals'
   | 'decorations'
+  | 'textures'
   | 'inquiries'
   | 'subscribers';
 
@@ -43,6 +47,7 @@ const NAV_ITEMS: { id: SectionId; labelKey: TranslationKey }[] = [
   { id: 'frames', labelKey: 'backoffice.nav.frames' },
   { id: 'pedestals', labelKey: 'backoffice.nav.pedestals' },
   { id: 'decorations', labelKey: 'backoffice.nav.decorations' },
+  { id: 'textures', labelKey: 'backoffice.nav.textures' },
   { id: 'inquiries', labelKey: 'backoffice.nav.inquiries' },
   { id: 'subscribers', labelKey: 'backoffice.nav.subscribers' },
 ];
@@ -172,6 +177,7 @@ async function mountSection(main: HTMLElement, section: SectionId): Promise<void
       pedestalsList,
       artworksList,
       decorationsList,
+      texturesList,
     ] = await Promise.all([
       controller.loadInitial(),
       section === 'exhibitions' ? api.listAll('galleries') : Promise.resolve([]),
@@ -180,9 +186,10 @@ async function mountSection(main: HTMLElement, section: SectionId): Promise<void
       section === 'artworks' || section === 'exhibitions' ? api.listAll('pedestals') : Promise.resolve([]),
       section === 'exhibitions' ? api.listAll('artworks') : Promise.resolve([]),
       section === 'galleries' || section === 'exhibitions' ? api.listAll('decorations') : Promise.resolve([]),
+      section === 'galleries' ? api.listAll('textures') : Promise.resolve([]),
     ]);
 
-    const refs = { galleriesList, artistsList, framesList, pedestalsList, artworksList, decorationsList };
+    const refs = { galleriesList, artistsList, framesList, pedestalsList, artworksList, decorationsList, texturesList };
 
     const rerender = () => {
       activeObserver?.disconnect();
@@ -233,7 +240,7 @@ async function mountSection(main: HTMLElement, section: SectionId): Promise<void
         }
       }
 
-      bindMasterFormEvents(main, section, controller, rerender);
+      bindMasterFormEvents(main, section, controller, refs, rerender);
       bindTableEvents(main, section, controller, refs, rerender);
     };
 
@@ -277,6 +284,27 @@ function getColumnsForSection(section: SectionId): ColumnDef[] {
         { key: 'scale', labelKey: 'columns.scale', sortable: true },
         { key: 'alignX', labelKey: 'columns.alignX', sortable: true },
         { key: 'alignZ', labelKey: 'columns.alignZ', sortable: true },
+      ];
+    case 'textures':
+      return [
+        {
+          key: 'preview',
+          labelKey: 'columns.preview',
+          sortable: false,
+          render: (row) => {
+            const url = typeof row.url === 'string' ? row.url : '';
+            return url
+              ? `<img class="bo-thumb" src="${escapeHtml(url)}" alt="${escapeHtml(String(row.originalFilename ?? ''))}" loading="lazy" />`
+              : `<span class="bo-muted">${escapeHtml(t('common.none'))}</span>`;
+          },
+        },
+        { key: 'originalFilename', labelKey: 'columns.filename', sortable: true },
+        {
+          key: 'sizeBytes',
+          labelKey: 'columns.sizeBytes',
+          sortable: true,
+          render: (row) => `${Math.max(1, Math.round(Number(row.sizeBytes ?? 0) / 1024))} KB`,
+        },
       ];
     case 'artists':
       return [
@@ -466,6 +494,19 @@ function renderMasterForm(
 
   if (section === 'subscribers') return '';
 
+  if (section === 'textures') {
+    return `
+      <form class="bo-card" data-master-form>
+        <h2>${escapeHtml(t('backoffice.textures.formCreate'))}</h2>
+        <div class="bo-field">
+          <label>${escapeHtml(t('backoffice.textures.fileLabel'))}</label>
+          <input name="textureFile" type="file" accept="image/*" required />
+        </div>
+        <button type="submit" class="bo-btn bo-btn--primary">${escapeHtml(t('backoffice.textures.uploadButton'))}</button>
+      </form>
+    `;
+  }
+
   if (section === 'inquiries') {
     if (!selected) return '';
     return `
@@ -492,11 +533,60 @@ function renderMasterForm(
 
   if (section === 'galleries') {
     const proc = (selected?.proceduralConfig ?? {}) as Record<string, unknown>;
-    const wallMat = (proc.wallMaterial ?? {}) as Record<string, unknown>;
-    const floorMat = (proc.floorMaterial ?? {}) as Record<string, unknown>;
-    const layoutType = String(proc.layoutType ?? 'enfilade');
+    const defaultWall: MaterialConfig = {
+      albedoColor: '#f5f4f0',
+      roughness: 0.86,
+      metallic: 0,
+      uvScale: 1,
+      uScale: 1,
+      vScale: 1,
+    };
+    const defaultFloor: MaterialConfig = {
+      albedoColor: '#6b7075',
+      roughness: 0.26,
+      metallic: 0.04,
+      uvScale: 6,
+      uScale: 6,
+      vScale: 8,
+      rotationDeg: 0,
+      clearCoatIntensity: 0.35,
+      clearCoatRoughness: 0.16,
+      refractionIntensity: 0,
+      indexOfRefraction: 1.5,
+      floorPreset: 'charcoal_tiles',
+    };
+    const defaultCeiling: MaterialConfig = {
+      albedoColor: '#fafafa',
+      roughness: 0.9,
+      metallic: 0,
+      uvScale: 1,
+      uScale: 1,
+      vScale: 1,
+    };
+    const wallMat: MaterialConfig = { ...defaultWall, ...((proc.wallMaterial ?? {}) as Partial<MaterialConfig>) };
+    const floorMat: MaterialConfig = { ...defaultFloor, ...((proc.floorMaterial ?? {}) as Partial<MaterialConfig>) };
+    const ceilingMat: MaterialConfig = { ...defaultCeiling, ...((proc.ceilingMaterial ?? {}) as Partial<MaterialConfig>) };
+    const layoutType = String(proc.layoutType ?? 'angled_loop');
     const ceilingStyle = String(proc.ceilingStyle ?? 'skylight_beams');
-    const floorPreset = String(floorMat.floorPreset ?? 'charcoal_tiles');
+
+    const renderMatSummaryCard = (slot: 'floor' | 'wall' | 'ceiling', labelKey: TranslationKey, mat: MaterialConfig) => {
+      const bump = mat.bumpTextureAssetId ?? mat.normalTextureAssetId;
+      const meta = `${mat.albedoColor} · R:${mat.roughness} M:${mat.metallic}${mat.albedoTextureAssetId ? ' · Tex' : ''}${bump ? ' · Bump' : ''}`;
+      return `
+        <div class="bo-material-card" data-mat-card="${slot}">
+          <div class="bo-material-card-head">
+            <span class="bo-material-chip" data-mat-chip="${slot}" style="background:${escapeHtml(mat.albedoColor)}"></span>
+            <div>
+              <strong>${escapeHtml(t(labelKey))}</strong>
+              <div class="bo-muted" data-mat-meta="${slot}">${escapeHtml(meta)}</div>
+            </div>
+          </div>
+          <input type="hidden" name="${slot}MaterialJson" value="${escapeHtml(JSON.stringify(mat))}" />
+          <button type="button" class="bo-btn bo-btn--secondary" data-edit-material="${slot}">${escapeHtml(t('backoffice.galleries.editMaterial'))}</button>
+        </div>
+      `;
+    };
+
     return `
       <form class="bo-card" data-master-form>
         <h2>${escapeHtml(t(isEdit ? 'backoffice.galleries.formEdit' : 'backoffice.galleries.formCreate'))}</h2>
@@ -543,12 +633,20 @@ function renderMasterForm(
                 <option value="coffered" ${ceilingStyle === 'coffered' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.ceilingCoffered'))}</option>
               </select>
             </div>
-            <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.wallColor'))}</label><input name="wallColor" type="color" value="${escapeHtml(String(wallMat.albedoColor ?? '#f5f4f0'))}" /></div>
             <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.skirtingHeightCm'))}</label><input name="skirtingHeightCm" type="number" min="0" max="25" value="${String(proc.skirtingHeightCm ?? 10)}" /></div>
-            <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.skirtingColor'))}</label><input name="skirtingColor" type="color" value="${escapeHtml(String(proc.skirtingColor ?? '#3f3f46'))}" /></div>
+            <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.skirtingColor'))}</label>${renderColorInput('skirtingColor', String(proc.skirtingColor ?? '#3f3f46'), '#3f3f46')}</div>
           </div>
           <div class="bo-row">
             <div class="bo-field"><label><input name="trackRailsEnabled" type="checkbox" ${proc.trackRailsEnabled !== false ? 'checked' : ''} /> ${escapeHtml(t('backoffice.galleries.trackRailsEnabled'))}</label></div>
+          </div>
+        </fieldset>
+
+        <fieldset class="bo-fieldset">
+          <legend>${escapeHtml(t('backoffice.galleries.materialsSection'))}</legend>
+          <div class="bo-material-summary-grid">
+            ${renderMatSummaryCard('floor', 'backoffice.galleries.floorMaterial', floorMat)}
+            ${renderMatSummaryCard('wall', 'backoffice.galleries.wallMaterial', wallMat)}
+            ${renderMatSummaryCard('ceiling', 'backoffice.galleries.ceilingMaterial', ceilingMat)}
           </div>
         </fieldset>
 
@@ -564,40 +662,12 @@ function renderMasterForm(
               </select>
             </div>
             <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.spotColorTempKelvin'))}</label><input name="spotColorTempKelvin" type="number" min="2400" max="7000" step="100" value="${String(proc.spotColorTempKelvin ?? 3600)}" /></div>
-            <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.spotIntensity'))}</label><input name="spotIntensity" type="number" min="0" max="4" step="0.1" value="${String(proc.spotIntensity ?? 1.3)}" /></div>
-            <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.ambientIntensity'))}</label><input name="ambientIntensity" type="number" min="0.05" max="1.5" step="0.05" value="${String(proc.ambientIntensity ?? 0.65)}" /></div>
+            <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.spotIntensity'))}</label><input name="spotIntensity" type="number" min="0" max="4" step="any" value="${String(proc.spotIntensity ?? 1.3)}" /></div>
+            <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.ambientIntensity'))}</label><input name="ambientIntensity" type="number" min="0.05" max="1.5" step="any" value="${String(proc.ambientIntensity ?? 0.65)}" /></div>
           </div>
           <div class="bo-row">
             <div class="bo-field"><label><input name="shadowsEnabled" type="checkbox" ${proc.shadowsEnabled !== false ? 'checked' : ''} /> ${escapeHtml(t('backoffice.galleries.shadowsEnabled'))}</label></div>
             <div class="bo-field"><label><input name="bloomEnabled" type="checkbox" ${proc.bloomEnabled !== false ? 'checked' : ''} /> ${escapeHtml(t('backoffice.galleries.bloomEnabled'))}</label></div>
-          </div>
-        </fieldset>
-
-        <fieldset class="bo-fieldset">
-          <legend>${escapeHtml(t('backoffice.galleries.floorSection'))}</legend>
-          <div class="bo-row">
-            <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.floorPreset'))}</label>
-              <select name="floorPreset">
-                <option value="charcoal_tiles" ${floorPreset === 'charcoal_tiles' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.floorPresetCharcoalTiles'))}</option>
-                <option value="white_resin" ${floorPreset === 'white_resin' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.floorPresetWhiteResin'))}</option>
-                <option value="polished_concrete" ${floorPreset === 'polished_concrete' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.floorPresetConcrete'))}</option>
-                <option value="warm_oak" ${floorPreset === 'warm_oak' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.floorPresetOak'))}</option>
-                <option value="custom" ${floorPreset === 'custom' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.floorPresetCustom'))}</option>
-              </select>
-            </div>
-            <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.floorColor'))}</label><input name="floorColor" type="color" value="${escapeHtml(String(floorMat.albedoColor ?? '#6b7075'))}" /></div>
-            <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.floorTextureFile'))}</label><input name="floorTextureFile" type="file" accept="image/*" /></div>
-          </div>
-          <div class="bo-row">
-            <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.floorUScale'))}</label><input name="floorUScale" type="number" step="any" min="0.01" value="${String(floorMat.uScale ?? floorMat.uvScale ?? 6)}" /></div>
-            <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.floorVScale'))}</label><input name="floorVScale" type="number" step="any" min="0.01" value="${String(floorMat.vScale ?? floorMat.uvScale ?? 8)}" /></div>
-            <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.floorRotationDeg'))}</label><input name="floorRotationDeg" type="number" min="0" max="360" step="any" value="${String(floorMat.rotationDeg ?? 0)}" /></div>
-            <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.floorRoughness'))}</label><input name="floorRoughness" type="number" min="0" max="1" step="any" value="${String(floorMat.roughness ?? 0.26)}" /></div>
-          </div>
-          <div class="bo-row">
-            <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.floorClearCoat'))}</label><input name="floorClearCoat" type="number" min="0" max="1" step="any" value="${String(floorMat.clearCoatIntensity ?? 0.35)}" /></div>
-            <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.floorRefraction'))}</label><input name="floorRefraction" type="number" min="0" max="1" step="any" value="${String(floorMat.refractionIntensity ?? 0)}" /></div>
-            <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.floorIor'))}</label><input name="floorIor" type="number" min="1" max="2.5" step="any" value="${String(floorMat.indexOfRefraction ?? 1.5)}" /></div>
           </div>
         </fieldset>
 
@@ -645,13 +715,14 @@ function renderMasterForm(
           </div>
         </div>
         <div class="bo-row">
-          <div class="bo-field"><label>${escapeHtml(t('backoffice.frames.profileWidthCm'))}</label><input name="profileWidthCm" type="number" step="0.5" value="${String(selected?.profileWidthCm ?? 3.5)}" /></div>
-          <div class="bo-field"><label>${escapeHtml(t('backoffice.frames.profileDepthCm'))}</label><input name="profileDepthCm" type="number" step="0.5" value="${String(selected?.profileDepthCm ?? 4)}" /></div>
-          <div class="bo-field"><label>${escapeHtml(t('backoffice.frames.matboardWidthCm'))}</label><input name="matboardWidthCm" type="number" step="0.5" value="${String(selected?.matboardWidthCm ?? 4)}" /></div>
+          <div class="bo-field"><label>${escapeHtml(t('backoffice.frames.profileWidthCm'))}</label><input name="profileWidthCm" type="number" step="any" value="${String(selected?.profileWidthCm ?? 3.5)}" /></div>
+          <div class="bo-field"><label>${escapeHtml(t('backoffice.frames.profileDepthCm'))}</label><input name="profileDepthCm" type="number" step="any" value="${String(selected?.profileDepthCm ?? 4)}" /></div>
+          <div class="bo-field"><label>${escapeHtml(t('backoffice.frames.paddingCm'))}</label><input name="paddingCm" type="number" min="0" max="20" step="any" value="${String(selected?.paddingCm ?? 0)}" /></div>
+          <div class="bo-field"><label>${escapeHtml(t('backoffice.frames.matboardWidthCm'))}</label><input name="matboardWidthCm" type="number" step="any" value="${String(selected?.matboardWidthCm ?? 0)}" /></div>
         </div>
         <div class="bo-row">
-          <div class="bo-field"><label>${escapeHtml(t('backoffice.frames.frameColor'))}</label><input name="albedoColor" type="color" value="${escapeHtml(String(mat.albedoColor ?? '#5c4028'))}" /></div>
-          <div class="bo-field"><label>${escapeHtml(t('backoffice.frames.matboardColor'))}</label><input name="matboardColor" type="color" value="${escapeHtml(String(selected?.matboardColor ?? '#f7f5ef'))}" /></div>
+          <div class="bo-field"><label>${escapeHtml(t('backoffice.frames.frameColor'))}</label>${renderColorInput('albedoColor', String(mat.albedoColor ?? '#5c4028'), '#5c4028')}</div>
+          <div class="bo-field"><label>${escapeHtml(t('backoffice.frames.matboardColor'))}</label>${renderColorInput('matboardColor', String(selected?.matboardColor ?? '#f7f5ef'), '#f7f5ef')}</div>
           <div class="bo-field"><label><input name="hasGlass" type="checkbox" ${selected?.hasGlass ? 'checked' : ''} /> ${escapeHtml(t('backoffice.frames.hasGlass'))}</label></div>
         </div>
         <button type="submit" class="bo-btn bo-btn--primary">${escapeHtml(submitLabel)}</button>
@@ -678,7 +749,7 @@ function renderMasterForm(
           <div class="bo-field"><label>${escapeHtml(t('backoffice.pedestals.widthCm'))}</label><input name="widthCm" type="number" value="${String(selected?.widthCm ?? 55)}" /></div>
           <div class="bo-field"><label>${escapeHtml(t('backoffice.pedestals.depthCm'))}</label><input name="depthCm" type="number" value="${String(selected?.depthCm ?? 55)}" /></div>
           <div class="bo-field"><label>${escapeHtml(t('backoffice.pedestals.heightCm'))}</label><input name="heightCm" type="number" value="${String(selected?.heightCm ?? 95)}" /></div>
-          <div class="bo-field"><label>${escapeHtml(t('backoffice.pedestals.color'))}</label><input name="albedoColor" type="color" value="${escapeHtml(String(mat.albedoColor ?? '#f2f0ec'))}" /></div>
+          <div class="bo-field"><label>${escapeHtml(t('backoffice.pedestals.color'))}</label>${renderColorInput('albedoColor', String(mat.albedoColor ?? '#f2f0ec'), '#f2f0ec')}</div>
         </div>
         <button type="submit" class="bo-btn bo-btn--primary">${escapeHtml(submitLabel)}</button>
       </form>
@@ -740,6 +811,9 @@ function renderMasterForm(
 
   if (section === 'artists') {
     const avatarUrl = typeof selected?.avatarUrl === 'string' ? selected.avatarUrl : '';
+    const externalLinks = Array.isArray(selected?.externalLinks)
+      ? (selected.externalLinks as ArtistLink[])
+      : [];
     return `
       <form class="bo-card" data-master-form>
         <h2>${escapeHtml(t(isEdit ? 'backoffice.artists.formEdit' : 'backoffice.artists.formCreate'))}</h2>
@@ -750,8 +824,28 @@ function renderMasterForm(
           <div class="bo-field"><label>${escapeHtml(t('columns.slug'))}</label><input name="slug" required value="${escapeHtml(String(selected?.slug ?? ''))}" /></div>
           <div class="bo-field"><label>${escapeHtml(t('backoffice.artists.location'))}</label><input name="location" value="${escapeHtml(String(selected?.location ?? ''))}" /></div>
         </div>
-        <div class="bo-field"><label>${escapeHtml(t('backoffice.artists.avatarFile'))}</label><input name="avatarFile" type="file" accept="image/*" /></div>
+        <div class="bo-row">
+          <div class="bo-field"><label>${escapeHtml(t('backoffice.artists.website'))}</label><input name="website" type="url" placeholder="https://…" value="${escapeHtml(String(selected?.website ?? ''))}" /></div>
+          <div class="bo-field"><label>${escapeHtml(t('backoffice.artists.avatarFile'))}</label><input name="avatarFile" type="file" accept="image/*" /></div>
+        </div>
         <div class="bo-field"><label>${escapeHtml(t('backoffice.artists.shortBio'))}</label><textarea name="shortBio" rows="2">${escapeHtml(String(selected?.shortBio ?? ''))}</textarea></div>
+        <fieldset class="bo-fieldset">
+          <legend>${escapeHtml(t('backoffice.artists.externalLinks'))}</legend>
+          <div class="bo-links-list" data-artist-links-list>
+            ${externalLinks
+              .map(
+                (link) => `
+              <div class="bo-link-row" data-artist-link-row>
+                <input name="linkLabel" type="text" placeholder="${escapeHtml(t('backoffice.artists.linkLabel'))}" value="${escapeHtml(link.label)}" />
+                <input name="linkUrl" type="url" placeholder="${escapeHtml(t('backoffice.artists.linkUrl'))}" value="${escapeHtml(link.url)}" />
+                <button type="button" class="bo-btn bo-btn--danger" data-remove-link-row>✕</button>
+              </div>
+            `,
+              )
+              .join('')}
+          </div>
+          <button type="button" class="bo-btn bo-btn--secondary" data-add-link-row>${escapeHtml(t('backoffice.artists.addLink'))}</button>
+        </fieldset>
         <button type="submit" class="bo-btn bo-btn--primary">${escapeHtml(submitLabel)}</button>
       </form>
     `;
@@ -815,7 +909,7 @@ function renderMasterForm(
           <div class="bo-field"><label>${escapeHtml(t('backoffice.artworks.heightCm'))}</label><input name="heightCm" type="number" step="any" value="${String(selected?.heightCm ?? 80)}" required /></div>
           <div class="bo-field"><label>${escapeHtml(t('backoffice.artworks.depthCm'))}</label><input name="depthCm" type="number" step="any" value="${String(selected?.depthCm ?? 3)}" required /></div>
           <div class="bo-field"><label>${escapeHtml(t('backoffice.artworks.cornerRadiusMm'))}</label><input name="cornerRadiusMm" type="number" min="0" max="200" step="any" value="${String(selected?.cornerRadiusMm ?? 3)}" /></div>
-          <div class="bo-field"><label>${escapeHtml(t('backoffice.artworks.canvasColor'))}</label><input name="canvasColor" type="color" value="${escapeHtml(String(selected?.canvasColor ?? '#e6e2d8'))}" /></div>
+          <div class="bo-field"><label>${escapeHtml(t('backoffice.artworks.canvasColor'))}</label>${renderColorInput('canvasColor', String(selected?.canvasColor ?? '#e6e2d8'), '#e6e2d8')}</div>
         </div>
         <div class="bo-row">
           <div class="bo-field"><label>${escapeHtml(t('backoffice.artworks.saleStatus'))}</label>
@@ -859,8 +953,8 @@ function renderMasterForm(
               .join('')}
           </select>
         </div>
-        <div class="bo-field"><label>${escapeHtml(t('backoffice.exhibitions.primaryColor'))}</label><input name="primaryColor" type="color" value="${escapeHtml(String(theme.primaryColor ?? '#111111'))}" /></div>
-        <div class="bo-field"><label>${escapeHtml(t('backoffice.exhibitions.accentColor'))}</label><input name="accentColor" type="color" value="${escapeHtml(String(theme.accentColor ?? '#b45309'))}" /></div>
+        <div class="bo-field"><label>${escapeHtml(t('backoffice.exhibitions.primaryColor'))}</label>${renderColorInput('primaryColor', String(theme.primaryColor ?? '#111111'), '#111111')}</div>
+        <div class="bo-field"><label>${escapeHtml(t('backoffice.exhibitions.accentColor'))}</label>${renderColorInput('accentColor', String(theme.accentColor ?? '#b45309'), '#b45309')}</div>
         <div class="bo-field"><label>${escapeHtml(t('backoffice.exhibitions.headingFont'))}</label><input name="fontFamilyHeading" value="${escapeHtml(String(theme.fontFamilyHeading ?? 'Georgia, serif'))}" /></div>
       </div>
       <div class="bo-field"><label>${escapeHtml(t('backoffice.exhibitions.posterFile'))}</label><input name="posterFile" type="file" accept="image/*" /></div>
@@ -968,8 +1062,11 @@ function bindMasterFormEvents(
   main: HTMLElement,
   section: SectionId,
   controller: ListController,
+  refs: { texturesList: ApiEntity[] },
   rerender: () => void,
 ): void {
+  bindColorControls(main);
+
   main.querySelector('[data-cancel-edit]')?.addEventListener('click', () => {
     controller.selectRow(null);
     rerender();
@@ -986,6 +1083,68 @@ function bindMasterFormEvents(
   });
 
   const form = main.querySelector<HTMLFormElement>('[data-master-form]');
+
+  if (section === 'galleries' && form) {
+    const labelMap: Record<'floor' | 'wall' | 'ceiling', TranslationKey> = {
+      floor: 'backoffice.galleries.floorMaterial',
+      wall: 'backoffice.galleries.wallMaterial',
+      ceiling: 'backoffice.galleries.ceilingMaterial',
+    };
+    form.querySelectorAll<HTMLButtonElement>('[data-edit-material]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const slot = btn.dataset.editMaterial as 'floor' | 'wall' | 'ceiling' | undefined;
+        if (!slot) return;
+        const hiddenInput = form.querySelector<HTMLInputElement>(`input[name="${slot}MaterialJson"]`);
+        if (!hiddenInput) return;
+        let current: Partial<MaterialConfig> = {};
+        try {
+          current = JSON.parse(hiddenInput.value) as Partial<MaterialConfig>;
+        } catch {
+          current = {};
+        }
+        openPbrMaterialDialog({
+          label: t(labelMap[slot]),
+          value: current,
+          textures: refs.texturesList,
+          showFloorPreset: slot === 'floor',
+          t,
+          onSave: (next) => {
+            hiddenInput.value = JSON.stringify(next);
+            const chip = form.querySelector<HTMLElement>(`[data-mat-chip="${slot}"]`);
+            if (chip) chip.style.background = next.albedoColor;
+            const metaEl = form.querySelector<HTMLElement>(`[data-mat-meta="${slot}"]`);
+            if (metaEl) {
+              const bump = next.bumpTextureAssetId ?? next.normalTextureAssetId;
+              metaEl.textContent = `${next.albedoColor} · R:${next.roughness} M:${next.metallic}${next.albedoTextureAssetId ? ' · Tex' : ''}${bump ? ' · Bump' : ''}`;
+            }
+          },
+        });
+      });
+    });
+  }
+
+  if (section === 'artists' && form) {
+    const linksList = form.querySelector<HTMLElement>('[data-artist-links-list]');
+    const bindRemoveButtons = () => {
+      linksList?.querySelectorAll<HTMLButtonElement>('[data-remove-link-row]').forEach((btn) => {
+        btn.onclick = () => btn.closest('[data-artist-link-row]')?.remove();
+      });
+    };
+    bindRemoveButtons();
+    form.querySelector<HTMLButtonElement>('[data-add-link-row]')?.addEventListener('click', () => {
+      if (!linksList) return;
+      const row = document.createElement('div');
+      row.className = 'bo-link-row';
+      row.setAttribute('data-artist-link-row', '');
+      row.innerHTML = `
+        <input name="linkLabel" type="text" placeholder="${escapeHtml(t('backoffice.artists.linkLabel'))}" />
+        <input name="linkUrl" type="url" placeholder="${escapeHtml(t('backoffice.artists.linkUrl'))}" />
+        <button type="button" class="bo-btn bo-btn--danger" data-remove-link-row>✕</button>
+      `;
+      linksList.appendChild(row);
+      bindRemoveButtons();
+    });
+  }
 
   if (section === 'artworks' && form) {
     const fileInput = form.querySelector<HTMLInputElement>('input[name="assetFile"]');
@@ -1009,6 +1168,17 @@ function bindMasterFormEvents(
   form?.addEventListener('submit', async (e) => {
     e.preventDefault();
     const fd = new FormData(form);
+
+    if (section === 'textures') {
+      const texFile = fd.get('textureFile') as File | null;
+      if (texFile && texFile.size > 0) {
+        await api.uploadAsset(texFile, 'texture');
+      }
+      await controller.loadInitial();
+      rerender();
+      return;
+    }
+
     const selected = controller.selectedItem;
     const payload = await buildFormPayload(section, fd, selected);
 
@@ -1043,17 +1213,36 @@ async function buildFormPayload(
       modelAssetId = uploaded.id;
     }
 
-    const existingProc = (selected?.proceduralConfig ?? {}) as Record<string, unknown>;
-    const existingFloor = (existingProc.floorMaterial ?? {}) as Record<string, unknown>;
-    let floorTextureAssetId = (existingFloor.albedoTextureAssetId as string | null) ?? null;
-    const floorTexFile = fd.get('floorTextureFile') as File | null;
-    if (floorTexFile && floorTexFile.size > 0) {
-      const uploadedTex = await api.uploadAsset(floorTexFile, 'texture');
-      floorTextureAssetId = uploadedTex.id;
-    }
+    const parseMatJson = (fieldName: string, fallback: MaterialConfig): MaterialConfig => {
+      const raw = String(fd.get(fieldName) ?? '');
+      try {
+        return { ...fallback, ...(JSON.parse(raw) as Partial<MaterialConfig>) };
+      } catch {
+        return fallback;
+      }
+    };
 
-    const uScale = Number(fd.get('floorUScale') || 6);
-    const vScale = Number(fd.get('floorVScale') || 8);
+    const wallMaterial = parseMatJson('wallMaterialJson', {
+      albedoColor: '#f5f4f0',
+      roughness: 0.86,
+      metallic: 0,
+      uvScale: 1,
+    });
+    const floorMaterial = parseMatJson('floorMaterialJson', {
+      albedoColor: '#6b7075',
+      roughness: 0.26,
+      metallic: 0.04,
+      uvScale: 6,
+      uScale: 6,
+      vScale: 8,
+      floorPreset: 'charcoal_tiles',
+    });
+    const ceilingMaterial = parseMatJson('ceilingMaterialJson', {
+      albedoColor: '#fafafa',
+      roughness: 0.9,
+      metallic: 0,
+      uvScale: 1,
+    });
 
     const decorationRules: { decorationId: string; count: number }[] = [];
     for (const [key, value] of fd.entries()) {
@@ -1071,7 +1260,7 @@ async function buildFormPayload(
       modelType: modelAssetId ? 'gltf' : 'procedural',
       modelAssetId,
       proceduralConfig: {
-        layoutType: String(fd.get('layoutType') || 'enfilade'),
+        layoutType: String(fd.get('layoutType') || 'angled_loop'),
         roomCount: Math.min(Math.max(Math.trunc(Number(fd.get('roomCount') || 4)), 1), 24),
         corridorsBetweenRooms: fd.get('corridorsBetweenRooms') === 'on',
         corridorWidthMeters: Number(fd.get('corridorWidthMeters') || 3.6),
@@ -1094,23 +1283,9 @@ async function buildFormPayload(
         bloomEnabled: fd.get('bloomEnabled') === 'on',
         toneMapping: 'aces',
         decorations: decorationRules,
-        wallMaterial: { albedoColor: String(fd.get('wallColor')), roughness: 0.86, metallic: 0, uvScale: 1 },
-        floorMaterial: {
-          albedoColor: String(fd.get('floorColor')),
-          roughness: Number(fd.get('floorRoughness') ?? 0.26),
-          metallic: 0.04,
-          uvScale: uScale,
-          uScale,
-          vScale,
-          rotationDeg: Number(fd.get('floorRotationDeg') ?? 0),
-          clearCoatIntensity: Number(fd.get('floorClearCoat') ?? 0.35),
-          clearCoatRoughness: 0.16,
-          refractionIntensity: Number(fd.get('floorRefraction') ?? 0),
-          indexOfRefraction: Number(fd.get('floorIor') ?? 1.5),
-          floorPreset: String(fd.get('floorPreset') || 'charcoal_tiles'),
-          albedoTextureAssetId: floorTextureAssetId,
-        },
-        ceilingMaterial: { albedoColor: '#fafafa', roughness: 0.9, metallic: 0, uvScale: 1 },
+        wallMaterial,
+        floorMaterial,
+        ceilingMaterial,
       },
     };
   }
@@ -1122,6 +1297,7 @@ async function buildFormPayload(
       profileShape: String(fd.get('profileShape')),
       profileWidthCm: Number(fd.get('profileWidthCm')),
       profileDepthCm: Number(fd.get('profileDepthCm')),
+      paddingCm: Math.max(0, Number(fd.get('paddingCm') ?? 0)),
       matboardWidthCm: Number(fd.get('matboardWidthCm')),
       matboardColor: String(fd.get('matboardColor')),
       hasGlass: fd.get('hasGlass') === 'on',
@@ -1168,11 +1344,21 @@ async function buildFormPayload(
       const uploaded = await api.uploadAsset(avatarFile, 'image');
       avatarAssetId = uploaded.id;
     }
+    const labels = fd.getAll('linkLabel').map((v) => String(v).trim());
+    const urls = fd.getAll('linkUrl').map((v) => String(v).trim());
+    const externalLinks: ArtistLink[] = [];
+    for (let i = 0; i < Math.min(labels.length, urls.length); i++) {
+      if (labels[i] && urls[i]) {
+        externalLinks.push({ label: labels[i], url: urls[i] });
+      }
+    }
     return {
       name: String(fd.get('name')),
       slug: String(fd.get('slug')),
       location: String(fd.get('location') || '') || null,
+      website: String(fd.get('website') || '').trim() || null,
       shortBio: String(fd.get('shortBio') || ''),
+      externalLinks,
       avatarAssetId,
     };
   }

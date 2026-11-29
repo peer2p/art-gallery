@@ -22,6 +22,7 @@ import type { Database } from '../db/index.js';
 import {
   artists,
   artworks,
+  assets,
   decorations,
   exhibitionDecorationPlacements,
   exhibitionPlacements,
@@ -312,6 +313,38 @@ export function registerAdminRoutes(app: FastifyInstance, db: Database, config: 
   app.delete<{ Params: { id: string } }>('/api/admin/decorations/:id', { preHandler }, async (request, reply) => {
     const [deleted] = await db.delete(decorations).where(eq(decorations.id, request.params.id)).returning();
     if (!deleted) return reply.status(404).send({ error: 'Decoration not found' });
+    return { deleted: true, id: deleted.id };
+  });
+
+  // --- Global Texture Library (assets with kind = 'texture') ---
+  app.get('/api/admin/textures', { preHandler }, async (request) => {
+    return queryPaginated<
+      'originalFilename' | 'sizeBytes' | 'createdAt',
+      typeof assets.$inferSelect
+    >(
+      db,
+      assets,
+      {
+        originalFilename: assets.originalFilename,
+        sizeBytes: assets.sizeBytes,
+        createdAt: assets.createdAt,
+      },
+      'createdAt',
+      request.query,
+      (row) => ({
+        ...row,
+        url: `/api/assets/${row.id}/file`,
+      }),
+      eq(assets.kind, 'texture'),
+    );
+  });
+
+  app.delete<{ Params: { id: string } }>('/api/admin/textures/:id', { preHandler }, async (request, reply) => {
+    const [deleted] = await db
+      .delete(assets)
+      .where(and(eq(assets.id, request.params.id), eq(assets.kind, 'texture')))
+      .returning();
+    if (!deleted) return reply.status(404).send({ error: 'Texture not found' });
     return { deleted: true, id: deleted.id };
   });
 

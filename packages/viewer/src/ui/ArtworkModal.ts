@@ -13,6 +13,7 @@ const SALE_STATUS_KEYS: Record<ResolvedPlacement['artwork']['saleStatus'], Trans
 
 export class ArtworkModal {
   private readonly dialog: HTMLDialogElement;
+  private readonly iframeDialog: HTMLDialogElement;
   private isolatedViewer: IsolatedArtworkViewer | null = null;
 
   constructor(
@@ -31,7 +32,35 @@ export class ArtworkModal {
       this.isolatedViewer = null;
     });
 
+    this.iframeDialog = document.createElement('dialog');
+    this.iframeDialog.className = 'ag-iframe-dialog';
+    this.iframeDialog.setAttribute('closedby', 'any');
+    enableDialogLightDismissFallback(this.iframeDialog);
+    this.iframeDialog.addEventListener('close', () => {
+      this.iframeDialog.innerHTML = '';
+    });
+
     document.body.appendChild(this.dialog);
+    document.body.appendChild(this.iframeDialog);
+  }
+
+  private openIframePopup(label: string, url: string): void {
+    this.iframeDialog.innerHTML = `
+      <div class="ag-iframe-shell">
+        <div class="ag-iframe-header">
+          <strong>${escapeHtml(label)}</strong>
+          <div class="ag-iframe-header-actions">
+            <a class="ag-btn ag-btn--secondary" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(this.t('viewer.openExternalNewTab'))}</a>
+            <button type="button" class="ag-icon-btn" data-close-iframe aria-label="${escapeHtml(this.t('common.close'))}">✕</button>
+          </div>
+        </div>
+        <iframe class="ag-iframe-frame" src="${escapeHtml(url)}" title="${escapeHtml(label)}" sandbox="allow-scripts allow-same-origin allow-forms allow-popups" referrerpolicy="no-referrer"></iframe>
+      </div>
+    `;
+    this.iframeDialog.querySelector('[data-close-iframe]')?.addEventListener('click', () => {
+      this.iframeDialog.close();
+    });
+    this.iframeDialog.showModal();
   }
 
   public open(placement: ResolvedPlacement): void {
@@ -82,7 +111,12 @@ export class ArtworkModal {
           <div class="ag-prose">${descHtml}</div>
           ${placement.curatorialNote ? `<blockquote class="ag-note">${escapeHtml(placement.curatorialNote)}</blockquote>` : ''}
           ${
-            artist && (artist.shortBio || artist.bio || artist.location || artist.website)
+            artist &&
+            (artist.shortBio ||
+              artist.bio ||
+              artist.location ||
+              artist.website ||
+              (artist.externalLinks && artist.externalLinks.length > 0))
               ? `<section class="ag-artist-card">
                   <h3>${escapeHtml(this.t('viewer.artistSectionTitle'))}</h3>
                   <div class="ag-artist-row">
@@ -92,7 +126,19 @@ export class ArtworkModal {
                     </div>
                   </div>
                   ${artist.shortBio || artist.bio ? `<p class="ag-artist-bio">${escapeHtml(artist.bio || artist.shortBio)}</p>` : ''}
-                  ${artist.website ? `<a class="ag-back-link" href="${escapeHtml(artist.website)}" target="_blank" rel="noopener noreferrer">${escapeHtml(this.t('viewer.artistWebsite'))}</a>` : ''}
+                  <div class="ag-artist-links">
+                    ${
+                      artist.website
+                        ? `<button type="button" class="ag-btn ag-btn--secondary" data-iframe-url="${escapeHtml(artist.website)}" data-iframe-label="${escapeHtml(this.t('viewer.artistWebsite'))}">${escapeHtml(this.t('viewer.artistWebsite'))}</button>`
+                        : ''
+                    }
+                    ${(artist.externalLinks ?? [])
+                      .map(
+                        (link) =>
+                          `<button type="button" class="ag-btn ag-btn--secondary" data-iframe-url="${escapeHtml(link.url)}" data-iframe-label="${escapeHtml(link.label)}">${escapeHtml(link.label)} ↗</button>`,
+                      )
+                      .join('')}
+                  </div>
                 </section>`
               : ''
           }
@@ -150,6 +196,14 @@ export class ArtworkModal {
     }
 
     this.dialog.querySelector('[data-close]')?.addEventListener('click', () => this.dialog.close());
+
+    this.dialog.querySelectorAll<HTMLButtonElement>('[data-iframe-url]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const url = btn.dataset.iframeUrl;
+        const label = btn.dataset.iframeLabel ?? url ?? '';
+        if (url) this.openIframePopup(label, url);
+      });
+    });
 
     const likeBtn = this.dialog.querySelector<HTMLButtonElement>('[data-like]');
     const likeCountEl = this.dialog.querySelector<HTMLSpanElement>('[data-like-count]');
@@ -214,6 +268,7 @@ export class ArtworkModal {
   public dispose(): void {
     this.isolatedViewer?.dispose();
     this.dialog.remove();
+    this.iframeDialog.remove();
   }
 }
 

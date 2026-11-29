@@ -43,6 +43,13 @@
       "when": 1795982803606,
       "tag": "0005_dashing_moon_knight",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1795985912915,
+      "tag": "0006_tan_jigsaw",
+      "breakpoints": true
     }
   ]
 }

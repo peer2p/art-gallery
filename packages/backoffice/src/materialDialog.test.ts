@@ -1,0 +1,51 @@
+import { describe, expect, it } from 'vitest';
+import { extractMaterialFromFormData, normalizeHexColor } from './materialDialog.js';
+
+describe('@art-gallery/backoffice materialDialog', () => {
+  it('normalizes 3-digit and 6-digit hex colors and falls back safely', () => {
+    expect(normalizeHexColor('#ABC')).toBe('#aabbcc');
+    expect(normalizeHexColor('  #1234EF ')).toBe('#1234ef');
+    expect(normalizeHexColor('invalid', '#112233')).toBe('#112233');
+  });
+
+  it('extracts complete PBR material configuration including bump map, optional colors, and glossiness', () => {
+    const fd = new FormData();
+    fd.set('albedoColor', '#f5f4f0');
+    fd.set('enableEmissiveColor', 'on');
+    fd.set('emissiveColor', '#221100');
+    fd.set('emissiveIntensity', '1.4');
+    fd.set('enableAmbientColor', 'on');
+    fd.set('ambientColor', '#101010');
+    fd.set('albedoTextureAssetId', '11111111-1111-4111-8111-111111111111');
+    fd.set('bumpTextureAssetId', '22222222-2222-4222-8222-222222222222');
+    fd.set('bumpLevel', '2.5');
+    fd.set('uScale', '4');
+    fd.set('vScale', '6');
+    fd.set('rotationDeg', '90');
+    fd.set('roughness', '0.72');
+    fd.set('metallic', '0.1');
+    fd.set('glossiness', '0.35');
+    fd.set('directIntensity', '1.2');
+    fd.set('alpha', '0.95');
+    fd.set('clearCoatIntensity', '0.4');
+    fd.set('refractionIntensity', '0.15');
+    fd.set('indexOfRefraction', '1.48');
+
+    const mat = extractMaterialFromFormData(fd, false);
+    expect(mat.albedoColor).toBe('#f5f4f0');
+    expect(mat.emissiveColor).toBe('#221100');
+    expect(mat.emissiveIntensity).toBe(1.4);
+    expect(mat.ambientColor).toBe('#101010');
+    expect(mat.reflectivityColor).toBeNull();
+    expect(mat.bumpTextureAssetId).toBe('22222222-2222-4222-8222-222222222222');
+    expect(mat.bumpLevel).toBe(2.5);
+    expect(mat.uScale).toBe(4);
+    expect(mat.vScale).toBe(6);
+    expect(mat.rotationDeg).toBe(90);
+    expect(mat.glossiness).toBe(0.35);
+    expect(mat.directIntensity).toBe(1.2);
+    expect(mat.alpha).toBe(0.95);
+    expect(mat.clearCoatIntensity).toBe(0.4);
+    expect(mat.refractionIntensity).toBe(0.15);
+  });
+});

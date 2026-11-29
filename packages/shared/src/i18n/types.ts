@@ -71,6 +71,8 @@ export interface TranslationDictionary {
   'viewer.metaPriceStatus': string;
   'viewer.artistSectionTitle': string;
   'viewer.artistWebsite': string;
+  'viewer.artistLinksTitle': string;
+  'viewer.openExternalNewTab': string;
   'viewer.priceOnRequest': string;
   'viewer.buyExternal': string;
   'viewer.sendInquiry': string;
@@ -112,6 +114,7 @@ export interface TranslationDictionary {
   'backoffice.nav.frames': string;
   'backoffice.nav.pedestals': string;
   'backoffice.nav.decorations': string;
+  'backoffice.nav.textures': string;
   'backoffice.nav.inquiries': string;
   'backoffice.nav.subscribers': string;
 
@@ -176,6 +179,48 @@ export interface TranslationDictionary {
   'backoffice.galleries.decorationCount': string;
   'backoffice.galleries.noDecorationsConfigured': string;
   'backoffice.galleries.modelFile': string;
+  'backoffice.galleries.materialsSection': string;
+  'backoffice.galleries.wallMaterial': string;
+  'backoffice.galleries.floorMaterial': string;
+  'backoffice.galleries.ceilingMaterial': string;
+  'backoffice.galleries.editMaterial': string;
+
+  'backoffice.textures.formCreate': string;
+  'backoffice.textures.listTitle': string;
+  'backoffice.textures.fileLabel': string;
+  'backoffice.textures.uploadButton': string;
+
+  'backoffice.material.dialogTitle': string;
+  'backoffice.material.colorsGroup': string;
+  'backoffice.material.albedoColor': string;
+  'backoffice.material.emissiveColor': string;
+  'backoffice.material.emissiveIntensity': string;
+  'backoffice.material.ambientColor': string;
+  'backoffice.material.reflectivityColor': string;
+  'backoffice.material.clearCoatTintColor': string;
+  'backoffice.material.texturesGroup': string;
+  'backoffice.material.albedoTexture': string;
+  'backoffice.material.bumpTexture': string;
+  'backoffice.material.bumpLevel': string;
+  'backoffice.material.roughnessTexture': string;
+  'backoffice.material.ambientTexture': string;
+  'backoffice.material.emissiveTexture': string;
+  'backoffice.material.noTexture': string;
+  'backoffice.material.surfaceGroup': string;
+  'backoffice.material.roughness': string;
+  'backoffice.material.metallic': string;
+  'backoffice.material.glossiness': string;
+  'backoffice.material.environmentIntensity': string;
+  'backoffice.material.directIntensity': string;
+  'backoffice.material.alpha': string;
+  'backoffice.material.uvGroup': string;
+  'backoffice.material.uOffset': string;
+  'backoffice.material.vOffset': string;
+  'backoffice.material.coatRefractionGroup': string;
+  'backoffice.material.clearCoatRoughness': string;
+  'backoffice.material.clearCoatIor': string;
+  'backoffice.material.apply': string;
+  'backoffice.material.optionalEnable': string;
 
   'backoffice.decorations.formCreate': string;
   'backoffice.decorations.formEdit': string;
@@ -209,6 +254,7 @@ export interface TranslationDictionary {
   'backoffice.frames.shapeOrnate': string;
   'backoffice.frames.profileWidthCm': string;
   'backoffice.frames.profileDepthCm': string;
+  'backoffice.frames.paddingCm': string;
   'backoffice.frames.matboardWidthCm': string;
   'backoffice.frames.frameColor': string;
   'backoffice.frames.matboardColor': string;
@@ -232,6 +278,10 @@ export interface TranslationDictionary {
   'backoffice.artists.shortBio': string;
   'backoffice.artists.avatarFile': string;
   'backoffice.artists.website': string;
+  'backoffice.artists.externalLinks': string;
+  'backoffice.artists.linkLabel': string;
+  'backoffice.artists.linkUrl': string;
+  'backoffice.artists.addLink': string;
   'backoffice.artists.externalId': string;
 
   'backoffice.artworks.formCreate': string;
@@ -348,6 +398,8 @@ export interface TranslationDictionary {
   'columns.type': string;
   'columns.message': string;
   'columns.email': string;
+  'columns.filename': string;
+  'columns.sizeBytes': string;
   'columns.createdAt': string;
 
   // Email templates

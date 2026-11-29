@@ -133,7 +133,27 @@ export function createPbrMaterial(
   mat.albedoColor = Color3.FromHexString(config.albedoColor);
   mat.roughness = config.roughness;
   mat.metallic = config.metallic;
+  if (typeof config.glossiness === 'number') {
+    mat.microSurface = config.glossiness;
+  }
   mat.environmentIntensity = config.environmentIntensity ?? 1;
+  if (typeof config.directIntensity === 'number') {
+    mat.directIntensity = config.directIntensity;
+  }
+  if (typeof config.alpha === 'number' && config.alpha < 1) {
+    mat.alpha = config.alpha;
+    mat.transparencyMode = PBRMaterial.PBRMATERIAL_ALPHABLEND;
+  }
+  if (config.emissiveColor) {
+    mat.emissiveColor = Color3.FromHexString(config.emissiveColor);
+    mat.emissiveIntensity = config.emissiveIntensity ?? 1;
+  }
+  if (config.ambientColor) {
+    mat.ambientColor = Color3.FromHexString(config.ambientColor);
+  }
+  if (config.reflectivityColor) {
+    mat.reflectivityColor = Color3.FromHexString(config.reflectivityColor);
+  }
 
   if (config.albedoTextureAssetId) {
     const tex = new Texture(`${apiBase}/api/assets/${config.albedoTextureAssetId}/file`, scene);
@@ -149,9 +169,11 @@ export function createPbrMaterial(
     }
   }
 
-  if (config.normalTextureAssetId) {
-    const bump = new Texture(`${apiBase}/api/assets/${config.normalTextureAssetId}/file`, scene);
+  const bumpAssetId = config.bumpTextureAssetId ?? config.normalTextureAssetId;
+  if (bumpAssetId) {
+    const bump = new Texture(`${apiBase}/api/assets/${bumpAssetId}/file`, scene);
     applyTextureTransform(bump, config);
+    bump.level = config.bumpLevel ?? 1;
     mat.bumpTexture = bump;
   }
 
@@ -162,10 +184,29 @@ export function createPbrMaterial(
     mat.useRoughnessFromMetallicTextureGreen = true;
   }
 
+  if (config.ambientTextureAssetId) {
+    const aoTex = new Texture(`${apiBase}/api/assets/${config.ambientTextureAssetId}/file`, scene);
+    applyTextureTransform(aoTex, config);
+    mat.ambientTexture = aoTex;
+  }
+
+  if (config.emissiveTextureAssetId) {
+    const emTex = new Texture(`${apiBase}/api/assets/${config.emissiveTextureAssetId}/file`, scene);
+    applyTextureTransform(emTex, config);
+    mat.emissiveTexture = emTex;
+  }
+
   if ((config.clearCoatIntensity ?? 0) > 0) {
     mat.clearCoat.isEnabled = true;
     mat.clearCoat.intensity = config.clearCoatIntensity ?? 0;
     mat.clearCoat.roughness = config.clearCoatRoughness ?? 0.15;
+    if (typeof config.clearCoatIndexOfRefraction === 'number') {
+      mat.clearCoat.indexOfRefraction = config.clearCoatIndexOfRefraction;
+    }
+    if (config.clearCoatTintColor) {
+      mat.clearCoat.isTintEnabled = true;
+      mat.clearCoat.tintColor = Color3.FromHexString(config.clearCoatTintColor);
+    }
   }
 
   if ((config.refractionIntensity ?? 0) > 0) {

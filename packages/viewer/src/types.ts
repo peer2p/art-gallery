@@ -29,6 +29,7 @@ export interface FrameSpec {
   profileWidthCm: number;
   profileDepthCm: number;
   rabbetDepthCm: number;
+  paddingCm?: number;
   matboardWidthCm: number;
   matboardColor: string;
   hasGlass: boolean;
@@ -54,6 +55,7 @@ export interface ArtistSpec {
   bio: string;
   avatarUrl?: string | null;
   website: string | null;
+  externalLinks?: { label: string; url: string }[];
   location: string | null;
 }
 

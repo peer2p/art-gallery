@@ -132,6 +132,12 @@ describe('@art-gallery/viewer procedural gallery V2', () => {
         refractionIntensity: 0.25,
         indexOfRefraction: 1.52,
         albedoTextureAssetId: '11111111-1111-4111-8111-111111111111',
+        bumpTextureAssetId: '22222222-2222-4222-8222-222222222222',
+        bumpLevel: 1.8,
+        emissiveColor: '#332211',
+        emissiveIntensity: 1.2,
+        glossiness: 0.65,
+        directIntensity: 1.15,
       },
       scene,
       '',
@@ -144,6 +150,11 @@ describe('@art-gallery/viewer procedural gallery V2', () => {
     expect(mat.subSurface.isRefractionEnabled).toBe(true);
     expect(mat.subSurface.refractionIntensity).toBeCloseTo(0.25, 3);
     expect(mat.subSurface.indexOfRefraction).toBeCloseTo(1.52, 3);
+    expect(mat.bumpTexture).toBeTruthy();
+    expect(mat.bumpTexture!.level).toBeCloseTo(1.8, 3);
+    expect(mat.emissiveIntensity).toBeCloseTo(1.2, 3);
+    expect(mat.microSurface).toBeCloseTo(0.65, 3);
+    expect(mat.directIntensity).toBeCloseTo(1.15, 3);
 
     const tex = mat.albedoTexture as Texture;
     expect(tex.uScale).toBe(8);

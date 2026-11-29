@@ -88,6 +88,17 @@ describe('@art-gallery/viewer 3D builders & UI utils', () => {
     expect(childNames).toContain('test_frame_right');
     expect(childNames).toContain('test_frame_matboard');
     expect(childNames).toContain('test_frame_glass');
+    // Default paddingCm = 0 sits flush with no shadow backing
+    expect(childNames).not.toContain('test_frame_shadow_backing');
+
+    const paddedFrame = buildProceduralFrame(
+      'padded_frame',
+      1.4,
+      1.0,
+      { ...TEST_FRAME, paddingCm: 1.5, matboardWidthCm: 0 },
+      scene,
+    );
+    expect(paddedFrame.getChildMeshes().map((m) => m.name)).toContain('padded_frame_shadow_backing');
 
     scene.dispose();
     engine.dispose();

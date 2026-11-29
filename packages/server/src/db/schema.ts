@@ -11,6 +11,7 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core';
 import type {
+  ArtistLink,
   AssetVariants,
   ExhibitionSceneConfig,
   ExhibitionThemeConfig,
@@ -84,6 +85,7 @@ export const artists = pgTable('artists', {
   website: text('website'),
   email: text('email'),
   socialLinks: jsonb('social_links').$type<Record<string, string>>().notNull().default({}),
+  externalLinks: jsonb('external_links').$type<ArtistLink[]>().notNull().default([]),
   location: text('location'),
   birthYear: integer('birth_year'),
   externalId: text('external_id'),
@@ -101,6 +103,7 @@ export const frames = pgTable('frames', {
   profileWidthCm: doublePrecision('profile_width_cm').notNull().default(3),
   profileDepthCm: doublePrecision('profile_depth_cm').notNull().default(3.5),
   rabbetDepthCm: doublePrecision('rabbet_depth_cm').notNull().default(0.8),
+  paddingCm: doublePrecision('padding_cm').notNull().default(0),
   matboardWidthCm: doublePrecision('matboard_width_cm').notNull().default(0),
   matboardColor: text('matboard_color').notNull().default('#f7f5ef'),
   hasGlass: boolean('has_glass').notNull().default(false),

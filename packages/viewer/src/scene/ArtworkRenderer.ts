@@ -318,7 +318,7 @@ export async function renderPlacementInScene(
     if (options.renderWallShadow !== false) {
       const frameExtra =
         placement.frame && placement.frame.type === 'procedural'
-          ? (placement.frame.profileWidthCm + placement.frame.matboardWidthCm) * 2 / 100
+          ? (placement.frame.profileWidthCm + placement.frame.matboardWidthCm + (placement.frame.paddingCm ?? 0)) * 2 / 100
           : 0;
       const outerD =
         placement.frame && placement.frame.type === 'procedural'
