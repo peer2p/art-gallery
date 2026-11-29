@@ -1,0 +1,155 @@
+import type {
+  ExhibitionSceneConfig,
+  ExhibitionThemeConfig,
+  GalleryModelMetadata,
+  MaterialConfig,
+  ProceduralGalleryConfig,
+  SpotlightConfig,
+  Vector3,
+} from '@art-gallery/shared';
+
+export interface ExhibitionListItem {
+  id: string;
+  slug: string;
+  title: string;
+  subtitle: string;
+  description: string;
+  startsAt: string | null;
+  endsAt: string | null;
+  isFeatured: boolean;
+  posterUrl: string | null;
+  themeConfig: ExhibitionThemeConfig;
+}
+
+export interface FrameSpec {
+  id: string;
+  name: string;
+  type: 'procedural' | 'gltf';
+  profileShape: 'flat' | 'beveled' | 'shadow_gap' | 'ornate';
+  profileWidthCm: number;
+  profileDepthCm: number;
+  rabbetDepthCm: number;
+  matboardWidthCm: number;
+  matboardColor: string;
+  hasGlass: boolean;
+  materialConfig: MaterialConfig;
+}
+
+export interface PedestalSpec {
+  id: string;
+  name: string;
+  type: 'procedural' | 'gltf';
+  shape: 'box' | 'cylinder';
+  widthCm: number;
+  depthCm: number;
+  heightCm: number;
+  materialConfig: MaterialConfig;
+}
+
+export interface ArtistSpec {
+  id: string;
+  name: string;
+  slug: string;
+  shortBio: string;
+  bio: string;
+  avatarUrl?: string | null;
+  website: string | null;
+  location: string | null;
+}
+
+export interface ArtworkSpec {
+  id: string;
+  artistId: string;
+  title: string;
+  slug: string;
+  kind: 'painting' | 'sculpture';
+  description: string;
+  year: string | null;
+  medium: string | null;
+  edition: string | null;
+  editionSize?: number;
+  tags: string[];
+  widthCm: number;
+  heightCm: number;
+  depthCm: number;
+  primaryAssetUrl: string | null;
+  galleryAssetUrls: string[];
+  saleStatus: 'for_sale' | 'not_for_sale' | 'reserved' | 'sold';
+  priceCents: number | null;
+  currency: string;
+  showPrice: boolean;
+  externalBuyUrl: string | null;
+  inquiryEnabled: boolean;
+  likesCount: number;
+  /** Optional procedural demo color palette when no uploaded asset URL exists */
+  demoPalette?: [string, string, string];
+}
+
+export interface ResolvedPlacement {
+  id: string;
+  exhibitionId: string;
+  artworkId: string;
+  placementType: 'wall' | 'floor' | 'pedestal';
+  position: Vector3;
+  rotation: Vector3;
+  scaleOverride: number;
+  surfaceMeshName: string | null;
+  spotlightConfig: SpotlightConfig | null;
+  tourOrder: number | null;
+  curatorialNote: string | null;
+  artwork: ArtworkSpec;
+  artist: ArtistSpec | null;
+  frame: FrameSpec | null;
+  pedestal: PedestalSpec | null;
+}
+
+export interface DecorationSpec {
+  id: string;
+  name: string;
+  type: 'gltf' | 'procedural';
+  proceduralKind: 'museum_bench' | 'plant_pot' | 'info_kiosk' | null;
+  modelAssetUrl: string | null;
+  scale: number;
+  alignX: number;
+  alignZ: number;
+  rotationYDeg: number;
+}
+
+export interface ResolvedDecorationPlacement {
+  id: string;
+  exhibitionId: string;
+  decorationId: string;
+  position: Vector3;
+  rotation: Vector3;
+  scaleOverride: number;
+  decoration: DecorationSpec;
+}
+
+export interface GallerySpec {
+  id: string;
+  name: string;
+  slug: string;
+  modelType: 'procedural' | 'gltf';
+  proceduralConfig: ProceduralGalleryConfig | null;
+  modelAssetUrl: string | null;
+  modelMetadata: GalleryModelMetadata;
+}
+
+export interface ExhibitionPayload {
+  exhibition: {
+    id: string;
+    slug: string;
+    title: string;
+    subtitle: string;
+    description: string;
+    startsAt: string | null;
+    endsAt: string | null;
+    posterUrl: string | null;
+    themeConfig: ExhibitionThemeConfig;
+    sceneConfig: ExhibitionSceneConfig;
+  };
+  gallery: GallerySpec;
+  placements: ResolvedPlacement[];
+  galleryDecorations?: DecorationSpec[];
+  decorationPlacements?: ResolvedDecorationPlacement[];
+}

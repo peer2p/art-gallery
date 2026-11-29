@@ -1,0 +1,643 @@
+import crypto from 'node:crypto';
+import { and, asc, count, desc, eq, type AnyColumn } from 'drizzle-orm';
+import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
+import {
+  createArtistSchema,
+  createArtworkSchema,
+  createDecorationPlacementSchema,
+  createDecorationSchema,
+  createExhibitionSchema,
+  createFrameSchema,
+  createGallerySchema,
+  createPedestalSchema,
+  createPlacementSchema,
+  exhibitionThemeConfigSchema,
+  inquiryStatusSchema,
+} from '@art-gallery/shared';
+import { requireAdmin } from '../auth.js';
+import type { AppConfig } from '../config.js';
+import type { Database } from '../db/index.js';
+import {
+  artists,
+  artworks,
+  decorations,
+  exhibitionDecorationPlacements,
+  exhibitionPlacements,
+  exhibitions,
+  frames,
+  galleries,
+  inquiries,
+  instanceSettings,
+  newsletterSubscribers,
+  pedestals,
+} from '../db/schema.js';
+import { buildPaginatedResponse, parseListQuery } from '../pagination.js';
+
+const updateInquirySchema = z.object({
+  status: inquiryStatusSchema.optional(),
+  internalNotes: z.string().max(4000).optional(),
+});
+
+const updateSettingsSchema = z.object({
+  galleryTitle: z.string().min(1).max(200).optional(),
+  defaultLocale: z.string().min(2).max(10).optional(),
+  imprintUrl: z.string().url().nullable().optional(),
+  privacyPolicyUrl: z.string().url().nullable().optional(),
+  defaultThemeConfig: exhibitionThemeConfigSchema.nullable().optional(),
+  webhookUrls: z.array(z.string().url()).optional(),
+});
+
+async function queryPaginated<TCol extends string, TRow = Record<string, unknown>>(
+  db: Database,
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  table: any,
+  sortMap: Record<TCol, AnyColumn>,
+  defaultSort: NoInfer<TCol>,
+  rawQuery: unknown,
+  transform?: (row: TRow) => unknown,
+) {
+  const allowed = Object.keys(sortMap) as TCol[];
+  const parsed = parseListQuery(rawQuery, allowed, defaultSort);
+  const sortColumn = sortMap[parsed.sortBy];
+  const orderExpr = parsed.sortDir === 'asc' ? asc(sortColumn) : desc(sortColumn);
+
+  const [{ value: total }] = await db.select({ value: count() }).from(table);
+  const rows = (await db
+    .select()
+    .from(table)
+    .orderBy(orderExpr)
+    .limit(parsed.limit)
+    .offset(parsed.offset)) as TRow[];
+
+  const mapped = transform ? rows.map(transform) : rows;
+  return buildPaginatedResponse(mapped, Number(total ?? 0), parsed.limit, parsed.offset);
+}
+
+export function registerAdminRoutes(app: FastifyInstance, db: Database, config: AppConfig): void {
+  const preHandler = requireAdmin(config);
+
+  // --- Galleries ---
+  app.get('/api/admin/galleries', { preHandler }, async (request) => {
+    return queryPaginated(
+      db,
+      galleries,
+      {
+        name: galleries.name,
+        slug: galleries.slug,
+        modelType: galleries.modelType,
+        createdAt: galleries.createdAt,
+      },
+      'createdAt',
+      request.query,
+    );
+  });
+
+  app.post('/api/admin/galleries', { preHandler }, async (request, reply) => {
+    const parsed = createGallerySchema.safeParse(request.body);
+    if (!parsed.success) return reply.status(400).send({ error: 'Validation failed', details: parsed.error.flatten() });
+    const [created] = await db.insert(galleries).values(parsed.data).returning();
+    return reply.status(201).send(created);
+  });
+
+  app.patch<{ Params: { id: string } }>('/api/admin/galleries/:id', { preHandler }, async (request, reply) => {
+    const parsed = createGallerySchema.partial().safeParse(request.body);
+    if (!parsed.success) return reply.status(400).send({ error: 'Validation failed', details: parsed.error.flatten() });
+    const [updated] = await db
+      .update(galleries)
+      .set({ ...parsed.data, updatedAt: new Date() })
+      .where(eq(galleries.id, request.params.id))
+      .returning();
+    if (!updated) return reply.status(404).send({ error: 'Gallery not found' });
+    return updated;
+  });
+
+  app.delete<{ Params: { id: string } }>('/api/admin/galleries/:id', { preHandler }, async (request, reply) => {
+    const [deleted] = await db.delete(galleries).where(eq(galleries.id, request.params.id)).returning();
+    if (!deleted) return reply.status(404).send({ error: 'Gallery not found' });
+    return { deleted: true, id: deleted.id };
+  });
+
+  // --- Artists ---
+  app.get('/api/admin/artists', { preHandler }, async (request) => {
+    return queryPaginated<
+      'name' | 'slug' | 'location' | 'createdAt',
+      typeof artists.$inferSelect
+    >(
+      db,
+      artists,
+      {
+        name: artists.name,
+        slug: artists.slug,
+        location: artists.location,
+        createdAt: artists.createdAt,
+      },
+      'createdAt',
+      request.query,
+      (row) => ({
+        ...row,
+        avatarUrl: row.avatarAssetId ? `/api/assets/${row.avatarAssetId}/file` : null,
+      }),
+    );
+  });
+
+  app.post('/api/admin/artists', { preHandler }, async (request, reply) => {
+    const parsed = createArtistSchema.safeParse(request.body);
+    if (!parsed.success) return reply.status(400).send({ error: 'Validation failed', details: parsed.error.flatten() });
+    const [created] = await db.insert(artists).values(parsed.data).returning();
+    return reply.status(201).send({
+      ...created,
+      avatarUrl: created.avatarAssetId ? `/api/assets/${created.avatarAssetId}/file` : null,
+    });
+  });
+
+  app.patch<{ Params: { id: string } }>('/api/admin/artists/:id', { preHandler }, async (request, reply) => {
+    const parsed = createArtistSchema.partial().safeParse(request.body);
+    if (!parsed.success) return reply.status(400).send({ error: 'Validation failed', details: parsed.error.flatten() });
+    const [updated] = await db
+      .update(artists)
+      .set({ ...parsed.data, updatedAt: new Date() })
+      .where(eq(artists.id, request.params.id))
+      .returning();
+    if (!updated) return reply.status(404).send({ error: 'Artist not found' });
+    return {
+      ...updated,
+      avatarUrl: updated.avatarAssetId ? `/api/assets/${updated.avatarAssetId}/file` : null,
+    };
+  });
+
+  app.delete<{ Params: { id: string } }>('/api/admin/artists/:id', { preHandler }, async (request, reply) => {
+    const [deleted] = await db.delete(artists).where(eq(artists.id, request.params.id)).returning();
+    if (!deleted) return reply.status(404).send({ error: 'Artist not found' });
+    return { deleted: true, id: deleted.id };
+  });
+
+  // --- Frames (3D Frames) ---
+  app.get('/api/admin/frames', { preHandler }, async (request) => {
+    return queryPaginated(
+      db,
+      frames,
+      {
+        name: frames.name,
+        profileShape: frames.profileShape,
+        profileWidthCm: frames.profileWidthCm,
+        matboardWidthCm: frames.matboardWidthCm,
+        createdAt: frames.createdAt,
+      },
+      'createdAt',
+      request.query,
+    );
+  });
+
+  app.post('/api/admin/frames', { preHandler }, async (request, reply) => {
+    const parsed = createFrameSchema.safeParse(request.body);
+    if (!parsed.success) return reply.status(400).send({ error: 'Validation failed', details: parsed.error.flatten() });
+    const [created] = await db.insert(frames).values(parsed.data).returning();
+    return reply.status(201).send(created);
+  });
+
+  app.patch<{ Params: { id: string } }>('/api/admin/frames/:id', { preHandler }, async (request, reply) => {
+    const parsed = createFrameSchema.partial().safeParse(request.body);
+    if (!parsed.success) return reply.status(400).send({ error: 'Validation failed', details: parsed.error.flatten() });
+    const [updated] = await db
+      .update(frames)
+      .set({ ...parsed.data, updatedAt: new Date() })
+      .where(eq(frames.id, request.params.id))
+      .returning();
+    if (!updated) return reply.status(404).send({ error: 'Frame not found' });
+    return updated;
+  });
+
+  app.delete<{ Params: { id: string } }>('/api/admin/frames/:id', { preHandler }, async (request, reply) => {
+    const [deleted] = await db.delete(frames).where(eq(frames.id, request.params.id)).returning();
+    if (!deleted) return reply.status(404).send({ error: 'Frame not found' });
+    return { deleted: true, id: deleted.id };
+  });
+
+  // --- Pedestals (3D Plinths) ---
+  app.get('/api/admin/pedestals', { preHandler }, async (request) => {
+    return queryPaginated(
+      db,
+      pedestals,
+      {
+        name: pedestals.name,
+        shape: pedestals.shape,
+        widthCm: pedestals.widthCm,
+        heightCm: pedestals.heightCm,
+        createdAt: pedestals.createdAt,
+      },
+      'createdAt',
+      request.query,
+    );
+  });
+
+  app.post('/api/admin/pedestals', { preHandler }, async (request, reply) => {
+    const parsed = createPedestalSchema.safeParse(request.body);
+    if (!parsed.success) return reply.status(400).send({ error: 'Validation failed', details: parsed.error.flatten() });
+    const [created] = await db.insert(pedestals).values(parsed.data).returning();
+    return reply.status(201).send(created);
+  });
+
+  app.patch<{ Params: { id: string } }>('/api/admin/pedestals/:id', { preHandler }, async (request, reply) => {
+    const parsed = createPedestalSchema.partial().safeParse(request.body);
+    if (!parsed.success) return reply.status(400).send({ error: 'Validation failed', details: parsed.error.flatten() });
+    const [updated] = await db
+      .update(pedestals)
+      .set({ ...parsed.data, updatedAt: new Date() })
+      .where(eq(pedestals.id, request.params.id))
+      .returning();
+    if (!updated) return reply.status(404).send({ error: 'Pedestal not found' });
+    return updated;
+  });
+
+  app.delete<{ Params: { id: string } }>('/api/admin/pedestals/:id', { preHandler }, async (request, reply) => {
+    const [deleted] = await db.delete(pedestals).where(eq(pedestals.id, request.params.id)).returning();
+    if (!deleted) return reply.status(404).send({ error: 'Pedestal not found' });
+    return { deleted: true, id: deleted.id };
+  });
+
+  // --- Decorations (GLB & Procedural Furniture/Props) ---
+  app.get('/api/admin/decorations', { preHandler }, async (request) => {
+    return queryPaginated<
+      'name' | 'type' | 'scale' | 'alignX' | 'alignZ' | 'createdAt',
+      typeof decorations.$inferSelect
+    >(
+      db,
+      decorations,
+      {
+        name: decorations.name,
+        type: decorations.type,
+        scale: decorations.scale,
+        alignX: decorations.alignX,
+        alignZ: decorations.alignZ,
+        createdAt: decorations.createdAt,
+      },
+      'createdAt',
+      request.query,
+      (row) => ({
+        ...row,
+        modelAssetUrl: row.modelAssetId ? `/api/assets/${row.modelAssetId}/file` : null,
+      }),
+    );
+  });
+
+  app.post('/api/admin/decorations', { preHandler }, async (request, reply) => {
+    const parsed = createDecorationSchema.safeParse(request.body);
+    if (!parsed.success) return reply.status(400).send({ error: 'Validation failed', details: parsed.error.flatten() });
+    const [created] = await db.insert(decorations).values(parsed.data).returning();
+    return reply.status(201).send({
+      ...created,
+      modelAssetUrl: created.modelAssetId ? `/api/assets/${created.modelAssetId}/file` : null,
+    });
+  });
+
+  app.patch<{ Params: { id: string } }>('/api/admin/decorations/:id', { preHandler }, async (request, reply) => {
+    const parsed = createDecorationSchema.partial().safeParse(request.body);
+    if (!parsed.success) return reply.status(400).send({ error: 'Validation failed', details: parsed.error.flatten() });
+    const [updated] = await db
+      .update(decorations)
+      .set({ ...parsed.data, updatedAt: new Date() })
+      .where(eq(decorations.id, request.params.id))
+      .returning();
+    if (!updated) return reply.status(404).send({ error: 'Decoration not found' });
+    return {
+      ...updated,
+      modelAssetUrl: updated.modelAssetId ? `/api/assets/${updated.modelAssetId}/file` : null,
+    };
+  });
+
+  app.delete<{ Params: { id: string } }>('/api/admin/decorations/:id', { preHandler }, async (request, reply) => {
+    const [deleted] = await db.delete(decorations).where(eq(decorations.id, request.params.id)).returning();
+    if (!deleted) return reply.status(404).send({ error: 'Decoration not found' });
+    return { deleted: true, id: deleted.id };
+  });
+
+  // --- Artworks ---
+  app.get('/api/admin/artworks', { preHandler }, async (request) => {
+    const placementCounts = await db
+      .select({
+        artworkId: exhibitionPlacements.artworkId,
+        count: count(),
+      })
+      .from(exhibitionPlacements)
+      .groupBy(exhibitionPlacements.artworkId);
+
+    const countByArtworkId = new Map(placementCounts.map((row) => [row.artworkId, Number(row.count ?? 0)]));
+
+    return queryPaginated<
+      'title' | 'kind' | 'medium' | 'editionSize' | 'widthCm' | 'heightCm' | 'saleStatus' | 'createdAt',
+      typeof artworks.$inferSelect
+    >(
+      db,
+      artworks,
+      {
+        title: artworks.title,
+        kind: artworks.kind,
+        medium: artworks.medium,
+        editionSize: artworks.editionSize,
+        widthCm: artworks.widthCm,
+        heightCm: artworks.heightCm,
+        saleStatus: artworks.saleStatus,
+        createdAt: artworks.createdAt,
+      },
+      'createdAt',
+      request.query,
+      (row) => {
+        const placementCount = countByArtworkId.get(row.id) ?? 0;
+        return {
+          ...row,
+          primaryAssetUrl: `/api/assets/${row.primaryAssetId}/file`,
+          placementCount,
+          isPlaced: placementCount > 0,
+        };
+      },
+    );
+  });
+
+  app.post('/api/admin/artworks', { preHandler }, async (request, reply) => {
+    const parsed = createArtworkSchema.safeParse(request.body);
+    if (!parsed.success) return reply.status(400).send({ error: 'Validation failed', details: parsed.error.flatten() });
+    const [created] = await db.insert(artworks).values(parsed.data).returning();
+    return reply.status(201).send({
+      ...created,
+      primaryAssetUrl: `/api/assets/${created.primaryAssetId}/file`,
+    });
+  });
+
+  app.patch<{ Params: { id: string } }>('/api/admin/artworks/:id', { preHandler }, async (request, reply) => {
+    const parsed = createArtworkSchema.partial().safeParse(request.body);
+    if (!parsed.success) return reply.status(400).send({ error: 'Validation failed', details: parsed.error.flatten() });
+    const [updated] = await db
+      .update(artworks)
+      .set({ ...parsed.data, updatedAt: new Date() })
+      .where(eq(artworks.id, request.params.id))
+      .returning();
+    if (!updated) return reply.status(404).send({ error: 'Artwork not found' });
+    return {
+      ...updated,
+      primaryAssetUrl: `/api/assets/${updated.primaryAssetId}/file`,
+    };
+  });
+
+  app.delete<{ Params: { id: string } }>('/api/admin/artworks/:id', { preHandler }, async (request, reply) => {
+    const [deleted] = await db.delete(artworks).where(eq(artworks.id, request.params.id)).returning();
+    if (!deleted) return reply.status(404).send({ error: 'Artwork not found' });
+    return { deleted: true, id: deleted.id };
+  });
+
+  // --- Exhibitions ---
+  app.get('/api/admin/exhibitions', { preHandler }, async (request) => {
+    return queryPaginated(
+      db,
+      exhibitions,
+      {
+        title: exhibitions.title,
+        slug: exhibitions.slug,
+        status: exhibitions.status,
+        createdAt: exhibitions.createdAt,
+      },
+      'createdAt',
+      request.query,
+    );
+  });
+
+  app.post('/api/admin/exhibitions', { preHandler }, async (request, reply) => {
+    const parsed = createExhibitionSchema.safeParse(request.body);
+    if (!parsed.success) return reply.status(400).send({ error: 'Validation failed', details: parsed.error.flatten() });
+    const { accessCode, startsAt, endsAt, ...rest } = parsed.data;
+    const accessCodeHash = accessCode ? crypto.createHash('sha256').update(accessCode).digest('hex') : null;
+    const [created] = await db
+      .insert(exhibitions)
+      .values({
+        ...rest,
+        startsAt: startsAt ? new Date(startsAt) : null,
+        endsAt: endsAt ? new Date(endsAt) : null,
+        accessCodeHash,
+      })
+      .returning();
+    return reply.status(201).send(created);
+  });
+
+  app.patch<{ Params: { id: string } }>('/api/admin/exhibitions/:id', { preHandler }, async (request, reply) => {
+    const parsed = createExhibitionSchema.partial().safeParse(request.body);
+    if (!parsed.success) return reply.status(400).send({ error: 'Validation failed', details: parsed.error.flatten() });
+    const { accessCode, startsAt, endsAt, ...rest } = parsed.data;
+    const updatePayload: Record<string, unknown> = { ...rest, updatedAt: new Date() };
+    if (startsAt !== undefined) updatePayload.startsAt = startsAt ? new Date(startsAt) : null;
+    if (endsAt !== undefined) updatePayload.endsAt = endsAt ? new Date(endsAt) : null;
+    if (accessCode !== undefined) {
+      updatePayload.accessCodeHash = accessCode ? crypto.createHash('sha256').update(accessCode).digest('hex') : null;
+    }
+
+    const [updated] = await db
+      .update(exhibitions)
+      .set(updatePayload)
+      .where(eq(exhibitions.id, request.params.id))
+      .returning();
+    if (!updated) return reply.status(404).send({ error: 'Exhibition not found' });
+    return updated;
+  });
+
+  app.delete<{ Params: { id: string } }>('/api/admin/exhibitions/:id', { preHandler }, async (request, reply) => {
+    const [deleted] = await db.delete(exhibitions).where(eq(exhibitions.id, request.params.id)).returning();
+    if (!deleted) return reply.status(404).send({ error: 'Exhibition not found' });
+    return { deleted: true, id: deleted.id };
+  });
+
+  // --- Exhibition Placements ---
+  app.get<{ Params: { exhibitionId: string } }>(
+    '/api/admin/exhibitions/:exhibitionId/placements',
+    { preHandler },
+    async (request) => {
+      return db
+        .select()
+        .from(exhibitionPlacements)
+        .where(eq(exhibitionPlacements.exhibitionId, request.params.exhibitionId));
+    },
+  );
+
+  app.post<{ Params: { exhibitionId: string } }>(
+    '/api/admin/exhibitions/:exhibitionId/placements',
+    { preHandler },
+    async (request, reply) => {
+      const body = typeof request.body === 'object' && request.body !== null ? request.body : {};
+      const parsed = createPlacementSchema.safeParse({
+        ...body,
+        exhibitionId: request.params.exhibitionId,
+      });
+      if (!parsed.success) return reply.status(400).send({ error: 'Validation failed', details: parsed.error.flatten() });
+
+      const [artwork] = await db
+        .select({ id: artworks.id, editionSize: artworks.editionSize })
+        .from(artworks)
+        .where(eq(artworks.id, parsed.data.artworkId))
+        .limit(1);
+
+      if (!artwork) {
+        return reply.status(404).send({ error: 'Artwork not found' });
+      }
+
+      const [{ value: placedCount }] = await db
+        .select({ value: count() })
+        .from(exhibitionPlacements)
+        .where(
+          and(
+            eq(exhibitionPlacements.exhibitionId, request.params.exhibitionId),
+            eq(exhibitionPlacements.artworkId, parsed.data.artworkId),
+          ),
+        );
+
+      if (Number(placedCount ?? 0) >= artwork.editionSize) {
+        return reply.status(409).send({
+          error: 'Edition limit reached',
+          code: 'EDITION_LIMIT_REACHED',
+          editionSize: artwork.editionSize,
+          placedCount: Number(placedCount ?? 0),
+        });
+      }
+
+      const [created] = await db.insert(exhibitionPlacements).values(parsed.data).returning();
+      return reply.status(201).send(created);
+    },
+  );
+
+  app.patch<{ Params: { id: string } }>('/api/admin/placements/:id', { preHandler }, async (request, reply) => {
+    const parsed = createPlacementSchema.partial().safeParse(request.body);
+    if (!parsed.success) return reply.status(400).send({ error: 'Validation failed', details: parsed.error.flatten() });
+    const [updated] = await db
+      .update(exhibitionPlacements)
+      .set({ ...parsed.data, updatedAt: new Date() })
+      .where(eq(exhibitionPlacements.id, request.params.id))
+      .returning();
+    if (!updated) return reply.status(404).send({ error: 'Placement not found' });
+    return updated;
+  });
+
+  app.delete<{ Params: { id: string } }>('/api/admin/placements/:id', { preHandler }, async (request, reply) => {
+    const [deleted] = await db
+      .delete(exhibitionPlacements)
+      .where(eq(exhibitionPlacements.id, request.params.id))
+      .returning();
+    if (!deleted) return reply.status(404).send({ error: 'Placement not found' });
+    return { deleted: true, id: deleted.id };
+  });
+
+  // --- Exhibition Decoration Placements ---
+  app.get<{ Params: { exhibitionId: string } }>(
+    '/api/admin/exhibitions/:exhibitionId/decoration-placements',
+    { preHandler },
+    async (request) => {
+      return db
+        .select()
+        .from(exhibitionDecorationPlacements)
+        .where(eq(exhibitionDecorationPlacements.exhibitionId, request.params.exhibitionId));
+    },
+  );
+
+  app.post<{ Params: { exhibitionId: string } }>(
+    '/api/admin/exhibitions/:exhibitionId/decoration-placements',
+    { preHandler },
+    async (request, reply) => {
+      const body = typeof request.body === 'object' && request.body !== null ? request.body : {};
+      const parsed = createDecorationPlacementSchema.safeParse({
+        ...body,
+        exhibitionId: request.params.exhibitionId,
+      });
+      if (!parsed.success) return reply.status(400).send({ error: 'Validation failed', details: parsed.error.flatten() });
+      const [created] = await db.insert(exhibitionDecorationPlacements).values(parsed.data).returning();
+      return reply.status(201).send(created);
+    },
+  );
+
+  app.delete<{ Params: { id: string } }>(
+    '/api/admin/decoration-placements/:id',
+    { preHandler },
+    async (request, reply) => {
+      const [deleted] = await db
+        .delete(exhibitionDecorationPlacements)
+        .where(eq(exhibitionDecorationPlacements.id, request.params.id))
+        .returning();
+      if (!deleted) return reply.status(404).send({ error: 'Decoration placement not found' });
+      return { deleted: true, id: deleted.id };
+    },
+  );
+
+  // --- Inquiries & Subscribers ---
+  app.get('/api/admin/inquiries', { preHandler }, async (request) => {
+    return queryPaginated(
+      db,
+      inquiries,
+      {
+        visitorName: inquiries.visitorName,
+        visitorEmail: inquiries.visitorEmail,
+        type: inquiries.type,
+        status: inquiries.status,
+        createdAt: inquiries.createdAt,
+      },
+      'createdAt',
+      request.query,
+    );
+  });
+
+  app.patch<{ Params: { id: string } }>('/api/admin/inquiries/:id', { preHandler }, async (request, reply) => {
+    const parsed = updateInquirySchema.safeParse(request.body);
+    if (!parsed.success) return reply.status(400).send({ error: 'Validation failed', details: parsed.error.flatten() });
+    const [updated] = await db
+      .update(inquiries)
+      .set({ ...parsed.data, updatedAt: new Date() })
+      .where(eq(inquiries.id, request.params.id))
+      .returning();
+    if (!updated) return reply.status(404).send({ error: 'Inquiry not found' });
+    return updated;
+  });
+
+  app.get('/api/admin/subscribers', { preHandler }, async (request) => {
+    return queryPaginated(
+      db,
+      newsletterSubscribers,
+      {
+        email: newsletterSubscribers.email,
+        name: newsletterSubscribers.name,
+        status: newsletterSubscribers.status,
+        createdAt: newsletterSubscribers.createdAt,
+      },
+      'createdAt',
+      request.query,
+    );
+  });
+
+  // --- Instance Settings ---
+  app.get('/api/admin/settings', { preHandler }, async () => {
+    const [row] = await db.select().from(instanceSettings).where(eq(instanceSettings.id, 1)).limit(1);
+    return (
+      row ?? {
+        id: 1,
+        galleryTitle: '3D Art Gallery',
+        defaultLocale: 'en',
+        imprintUrl: null,
+        privacyPolicyUrl: null,
+        defaultThemeConfig: null,
+        webhookUrls: [],
+      }
+    );
+  });
+
+  app.put('/api/admin/settings', { preHandler }, async (request, reply) => {
+    const parsed = updateSettingsSchema.safeParse(request.body);
+    if (!parsed.success) return reply.status(400).send({ error: 'Validation failed', details: parsed.error.flatten() });
+    const [existing] = await db.select().from(instanceSettings).where(eq(instanceSettings.id, 1)).limit(1);
+    if (!existing) {
+      const [created] = await db
+        .insert(instanceSettings)
+        .values({ id: 1, ...parsed.data })
+        .returning();
+      return created;
+    }
+    const [updated] = await db
+      .update(instanceSettings)
+      .set({ ...parsed.data, updatedAt: new Date() })
+      .where(eq(instanceSettings.id, 1))
+      .returning();
+    return updated;
+  });
+}

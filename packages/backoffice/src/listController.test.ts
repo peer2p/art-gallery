@@ -1,0 +1,77 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { ApiEntity, ListQueryOptions, PaginatedList } from './api.js';
+import { ListController } from './listController.js';
+
+function createMockFetcher(allRows: ApiEntity[]) {
+  return vi.fn(async (opts: ListQueryOptions): Promise<PaginatedList<ApiEntity>> => {
+    const sortBy = opts.sortBy ?? 'name';
+    const sortDir = opts.sortDir ?? 'asc';
+    const sorted = [...allRows].sort((a, b) => {
+      const av = String(a[sortBy] ?? '');
+      const bv = String(b[sortBy] ?? '');
+      return sortDir === 'asc' ? av.localeCompare(bv) : bv.localeCompare(av);
+    });
+    const offset = opts.offset ?? 0;
+    const limit = opts.limit ?? 2;
+    const items = sorted.slice(offset, offset + limit);
+    return {
+      items,
+      total: sorted.length,
+      limit,
+      offset,
+      hasMore: offset + items.length < sorted.length,
+    };
+  });
+}
+
+describe('@art-gallery/backoffice ListController', () => {
+  const dataset: ApiEntity[] = [
+    { id: '1', name: 'Charlie' },
+    { id: '2', name: 'Alice' },
+    { id: '3', name: 'Bob' },
+  ];
+
+  it('paginates via infinite scroll until hasMore is false', async () => {
+    const fetcher = createMockFetcher(dataset);
+    const ctrl = new ListController(fetcher, 'name', 'asc', 2);
+
+    await ctrl.loadInitial();
+    expect(ctrl.items.map((i) => i.name)).toEqual(['Alice', 'Bob']);
+    expect(ctrl.hasMore).toBe(true);
+
+    const loadedSecond = await ctrl.loadNextPage();
+    expect(loadedSecond).toBe(true);
+    expect(ctrl.items.map((i) => i.name)).toEqual(['Alice', 'Bob', 'Charlie']);
+    expect(ctrl.hasMore).toBe(false);
+
+    // Further calls do not trigger extra fetches
+    const loadedThird = await ctrl.loadNextPage();
+    expect(loadedThird).toBe(false);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
+  it('toggles sort direction and resets pagination', async () => {
+    const fetcher = createMockFetcher(dataset);
+    const ctrl = new ListController(fetcher, 'name', 'asc', 2);
+
+    await ctrl.loadInitial();
+    expect(ctrl.items[0].name).toBe('Alice');
+
+    await ctrl.toggleSort('name');
+    expect(ctrl.sortDir).toBe('desc');
+    expect(ctrl.items[0].name).toBe('Charlie');
+  });
+
+  it('tracks selected row for master-detail editing', async () => {
+    const fetcher = createMockFetcher(dataset);
+    const ctrl = new ListController(fetcher, 'name', 'asc', 10);
+    await ctrl.loadInitial();
+
+    const selected = ctrl.selectRow('2');
+    expect(selected?.name).toBe('Alice');
+    expect(ctrl.selectedItem?.id).toBe('2');
+
+    ctrl.selectRow(null);
+    expect(ctrl.selectedItem).toBeNull();
+  });
+});

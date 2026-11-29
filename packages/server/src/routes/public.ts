@@ -1,0 +1,320 @@
+import crypto from 'node:crypto';
+import { and, desc, eq, inArray, sql } from 'drizzle-orm';
+import type { FastifyInstance } from 'fastify';
+import { createInquirySchema, subscribeNewsletterSchema } from '@art-gallery/shared';
+import { getOrCreateVisitorHash } from '../auth.js';
+import type { AppConfig } from '../config.js';
+import type { Database } from '../db/index.js';
+import {
+  artists,
+  artworkLikes,
+  artworks,
+  decorations,
+  exhibitionDecorationPlacements,
+  exhibitionPlacements,
+  exhibitions,
+  frames,
+  galleries,
+  inquiries,
+  newsletterSubscribers,
+  pedestals,
+} from '../db/schema.js';
+
+export function registerPublicRoutes(app: FastifyInstance, db: Database, config: AppConfig): void {
+  // List published & public exhibitions (for "/")
+  app.get('/api/public/exhibitions', async () => {
+    const rows = await db
+      .select()
+      .from(exhibitions)
+      .where(and(eq(exhibitions.status, 'published'), eq(exhibitions.visibility, 'public')))
+      .orderBy(desc(exhibitions.isFeatured), desc(exhibitions.startsAt), desc(exhibitions.createdAt));
+
+    return rows.map((ex) => ({
+      id: ex.id,
+      slug: ex.slug,
+      title: ex.title,
+      subtitle: ex.subtitle,
+      description: ex.description,
+      startsAt: ex.startsAt,
+      endsAt: ex.endsAt,
+      isFeatured: ex.isFeatured,
+      posterUrl: ex.posterAssetId ? `/api/assets/${ex.posterAssetId}/file` : null,
+      themeConfig: ex.themeConfig,
+    }));
+  });
+
+  // Full exhibition payload for 3D viewer ("/<slug>")
+  app.get<{ Params: { slug: string } }>('/api/public/exhibitions/:slug', async (request, reply) => {
+    const [exhibition] = await db
+      .select()
+      .from(exhibitions)
+      .where(eq(exhibitions.slug, request.params.slug))
+      .limit(1);
+
+    if (!exhibition || exhibition.status !== 'published') {
+      return reply.status(404).send({ error: 'Exhibition not found' });
+    }
+
+    const [gallery] = await db
+      .select()
+      .from(galleries)
+      .where(eq(galleries.id, exhibition.galleryId))
+      .limit(1);
+
+    if (!gallery) {
+      return reply.status(404).send({ error: 'Gallery not found for exhibition' });
+    }
+
+    const placementRows = await db
+      .select()
+      .from(exhibitionPlacements)
+      .where(eq(exhibitionPlacements.exhibitionId, exhibition.id));
+
+    const artworkIds = [...new Set(placementRows.map((p) => p.artworkId))];
+    const artworkRows = artworkIds.length
+      ? await db.select().from(artworks).where(inArray(artworks.id, artworkIds))
+      : [];
+
+    const artistIds = [...new Set(artworkRows.map((a) => a.artistId))];
+    const artistRows = artistIds.length
+      ? await db.select().from(artists).where(inArray(artists.id, artistIds))
+      : [];
+
+    const frameIds = [
+      ...new Set(
+        [
+          ...placementRows.map((p) => p.frameIdOverride),
+          ...artworkRows.map((a) => a.defaultFrameId),
+        ].filter((id): id is string => Boolean(id)),
+      ),
+    ];
+    const frameRows = frameIds.length
+      ? await db.select().from(frames).where(inArray(frames.id, frameIds))
+      : [];
+
+    const pedestalIds = [
+      ...new Set(
+        [
+          ...placementRows.map((p) => p.pedestalIdOverride),
+          ...artworkRows.map((a) => a.defaultPedestalId),
+        ].filter((id): id is string => Boolean(id)),
+      ),
+    ];
+    const pedestalRows = pedestalIds.length
+      ? await db.select().from(pedestals).where(inArray(pedestals.id, pedestalIds))
+      : [];
+
+    const artworkById = new Map(artworkRows.map((a) => [a.id, a]));
+    const artistById = new Map(artistRows.map((a) => [a.id, a]));
+    const frameById = new Map(frameRows.map((f) => [f.id, f]));
+    const pedestalById = new Map(pedestalRows.map((p) => [p.id, p]));
+
+    const resolvedPlacements = placementRows
+      .map((placement) => {
+        const artwork = artworkById.get(placement.artworkId);
+        if (!artwork) return null;
+        const artist = artistById.get(artwork.artistId) ?? null;
+        const resolvedFrameId = placement.disableFrame
+          ? null
+          : (placement.frameIdOverride ?? artwork.defaultFrameId);
+        const resolvedPedestalId = placement.disablePedestal
+          ? null
+          : (placement.pedestalIdOverride ?? artwork.defaultPedestalId);
+
+        return {
+          ...placement,
+          artwork: {
+            ...artwork,
+            primaryAssetUrl: `/api/assets/${artwork.primaryAssetId}/file`,
+            galleryAssetUrls: artwork.galleryAssetIds.map((id) => `/api/assets/${id}/file`),
+          },
+          artist: artist
+            ? {
+                ...artist,
+                avatarUrl: artist.avatarAssetId ? `/api/assets/${artist.avatarAssetId}/file` : null,
+              }
+            : null,
+          frame: resolvedFrameId ? (frameById.get(resolvedFrameId) ?? null) : null,
+          pedestal: resolvedPedestalId ? (pedestalById.get(resolvedPedestalId) ?? null) : null,
+        };
+      })
+      .filter((item): item is NonNullable<typeof item> => item !== null);
+
+    const decorationPlacementRows = await db
+      .select()
+      .from(exhibitionDecorationPlacements)
+      .where(eq(exhibitionDecorationPlacements.exhibitionId, exhibition.id));
+
+    const ruleDecorationIds = (gallery.proceduralConfig?.decorations ?? []).map((r) => r.decorationId);
+    const allDecorationIds = [
+      ...new Set([...ruleDecorationIds, ...decorationPlacementRows.map((p) => p.decorationId)]),
+    ];
+    const decorationRows = allDecorationIds.length
+      ? await db.select().from(decorations).where(inArray(decorations.id, allDecorationIds))
+      : [];
+
+    const decorationById = new Map(
+      decorationRows.map((d) => [
+        d.id,
+        {
+          ...d,
+          modelAssetUrl: d.modelAssetId ? `/api/assets/${d.modelAssetId}/file` : null,
+        },
+      ]),
+    );
+
+    const resolvedDecorationPlacements = decorationPlacementRows
+      .map((dp) => {
+        const decoration = decorationById.get(dp.decorationId);
+        if (!decoration) return null;
+        return { ...dp, decoration };
+      })
+      .filter((item): item is NonNullable<typeof item> => item !== null);
+
+    return {
+      exhibition: {
+        id: exhibition.id,
+        slug: exhibition.slug,
+        title: exhibition.title,
+        subtitle: exhibition.subtitle,
+        description: exhibition.description,
+        startsAt: exhibition.startsAt,
+        endsAt: exhibition.endsAt,
+        posterUrl: exhibition.posterAssetId ? `/api/assets/${exhibition.posterAssetId}/file` : null,
+        themeConfig: exhibition.themeConfig,
+        sceneConfig: exhibition.sceneConfig,
+      },
+      gallery: {
+        ...gallery,
+        modelAssetUrl: gallery.modelAssetId ? `/api/assets/${gallery.modelAssetId}/file` : null,
+      },
+      placements: resolvedPlacements,
+      galleryDecorations: [...decorationById.values()],
+      decorationPlacements: resolvedDecorationPlacements,
+    };
+  });
+
+  // Toggle anonymous like for an artwork
+  app.post<{ Params: { id: string }; Body: { exhibitionId?: string } }>(
+    '/api/public/artworks/:id/like',
+    async (request, reply) => {
+      const visitorHash = getOrCreateVisitorHash(request, reply, config.SESSION_SECRET);
+      const artworkId = request.params.id;
+
+      const [existing] = await db
+        .select()
+        .from(artworkLikes)
+        .where(and(eq(artworkLikes.artworkId, artworkId), eq(artworkLikes.visitorHash, visitorHash)))
+        .limit(1);
+
+      let liked: boolean;
+      if (existing) {
+        await db.delete(artworkLikes).where(eq(artworkLikes.id, existing.id));
+        await db
+          .update(artworks)
+          .set({ likesCount: sql`GREATEST(${artworks.likesCount} - 1, 0)` })
+          .where(eq(artworks.id, artworkId));
+        liked = false;
+      } else {
+        await db.insert(artworkLikes).values({
+          artworkId,
+          exhibitionId: request.body?.exhibitionId ?? null,
+          visitorHash,
+        });
+        await db
+          .update(artworks)
+          .set({ likesCount: sql`${artworks.likesCount} + 1` })
+          .where(eq(artworks.id, artworkId));
+        liked = true;
+      }
+
+      const [updated] = await db
+        .select({ likesCount: artworks.likesCount })
+        .from(artworks)
+        .where(eq(artworks.id, artworkId))
+        .limit(1);
+
+      return { liked, likesCount: updated?.likesCount ?? 0 };
+    },
+  );
+
+  // Create visitor inquiry
+  app.post('/api/public/inquiries', async (request, reply) => {
+    const parsed = createInquirySchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.status(400).send({ error: 'Validation failed', details: parsed.error.flatten() });
+    }
+    const [created] = await db.insert(inquiries).values(parsed.data).returning();
+    return reply.status(201).send({ id: created.id, status: created.status });
+  });
+
+  // Newsletter double-opt-in subscribe
+  app.post('/api/public/newsletter/subscribe', async (request, reply) => {
+    const parsed = subscribeNewsletterSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.status(400).send({ error: 'Validation failed', details: parsed.error.flatten() });
+    }
+
+    const email = parsed.data.email.trim().toLowerCase();
+    const [existing] = await db
+      .select()
+      .from(newsletterSubscribers)
+      .where(eq(newsletterSubscribers.email, email))
+      .limit(1);
+
+    if (existing && existing.status === 'confirmed') {
+      return { status: 'already_confirmed' };
+    }
+
+    const confirmToken = crypto.randomBytes(24).toString('hex');
+    const unsubscribeToken = crypto.randomBytes(24).toString('hex');
+
+    if (existing) {
+      await db
+        .update(newsletterSubscribers)
+        .set({
+          name: parsed.data.name ?? existing.name,
+          status: 'pending',
+          confirmToken,
+          unsubscribeToken,
+        })
+        .where(eq(newsletterSubscribers.id, existing.id));
+    } else {
+      await db.insert(newsletterSubscribers).values({
+        email,
+        name: parsed.data.name ?? null,
+        sourceExhibitionId: parsed.data.sourceExhibitionId ?? null,
+        status: 'pending',
+        confirmToken,
+        unsubscribeToken,
+      });
+    }
+
+    return reply.status(201).send({
+      status: 'pending_confirmation',
+      confirmPath: `/api/public/newsletter/confirm/${confirmToken}`,
+    });
+  });
+
+  app.get<{ Params: { token: string } }>('/api/public/newsletter/confirm/:token', async (request, reply) => {
+    const [updated] = await db
+      .update(newsletterSubscribers)
+      .set({ status: 'confirmed', confirmedAt: new Date() })
+      .where(eq(newsletterSubscribers.confirmToken, request.params.token))
+      .returning();
+
+    if (!updated) return reply.status(404).send({ error: 'Invalid confirmation token' });
+    return { status: 'confirmed', email: updated.email };
+  });
+
+  app.get<{ Params: { token: string } }>('/api/public/newsletter/unsubscribe/:token', async (request, reply) => {
+    const [updated] = await db
+      .update(newsletterSubscribers)
+      .set({ status: 'unsubscribed' })
+      .where(eq(newsletterSubscribers.unsubscribeToken, request.params.token))
+      .returning();
+
+    if (!updated) return reply.status(404).send({ error: 'Invalid unsubscribe token' });
+    return { status: 'unsubscribed', email: updated.email };
+  });
+}

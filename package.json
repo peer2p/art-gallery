@@ -1,0 +1,47 @@
+{
+  "name": "art-gallery",
+  "version": "0.1.0",
+  "description": "A free, open-source, self-hostable 3D Art Gallery with Babylon.js, CMS integration, and Backoffice",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/peer2p/art-gallery.git"
+  },
+  "bugs": {
+    "url": "https://github.com/peer2p/art-gallery/issues"
+  },
+  "author": "daniel.peer@gmx.net",
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "dev": "concurrently -n server,viewer,backoffice -c blue,green,magenta \"npm run dev -w @art-gallery/server\" \"npm run dev -w @art-gallery/viewer\" \"npm run dev -w @art-gallery/backoffice\"",
+    "dev:server": "npm run dev -w @art-gallery/server",
+    "dev:viewer": "npm run dev -w @art-gallery/viewer",
+    "dev:backoffice": "npm run dev -w @art-gallery/backoffice",
+    "build": "npm run build -w @art-gallery/shared && npm run build -w @art-gallery/viewer && npm run build -w @art-gallery/backoffice && npm run build -w @art-gallery/server",
+    "build:lib": "npm run build -w @art-gallery/shared && npm run build:lib -w @art-gallery/viewer",
+    "type-check": "npm run type-check --workspaces --if-present",
+    "db:generate": "npm run db:generate -w @art-gallery/server",
+    "db:migrate": "npm run db:migrate -w @art-gallery/server",
+    "db:seed": "npm run db:seed -w @art-gallery/server",
+    "db:studio": "npm run db:studio -w @art-gallery/server",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:e2e": "playwright test",
+    "clean": "rm -rf packages/*/dist packages/*/dist-lib"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.52.0",
+    "@types/node": "^22.15.0",
+    "concurrently": "^9.1.2",
+    "jsdom": "^26.1.0",
+    "typescript": "^5.8.3",
+    "vitest": "^3.1.4"
+  }
+}

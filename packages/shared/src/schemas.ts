@@ -1,0 +1,414 @@
+import { z } from 'zod';
+
+// --- Primitives & Helpers ---
+
+export const uuidSchema = z.string().uuid();
+export const slugSchema = z
+  .string()
+  .min(1)
+  .max(120)
+  .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'Slug must be lowercase alphanumeric with hyphens');
+
+export const hexColorSchema = z
+  .string()
+  .regex(/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/, 'Must be a valid hex color');
+
+export const vector3Schema = z.object({
+  x: z.number(),
+  y: z.number(),
+  z: z.number(),
+});
+
+export const floorPresetSchema = z.enum([
+  'custom',
+  'white_resin',
+  'charcoal_tiles',
+  'polished_concrete',
+  'warm_oak',
+]);
+
+export const materialConfigSchema = z.object({
+  albedoColor: hexColorSchema.default('#ffffff'),
+  roughness: z.number().min(0).max(1).default(0.6),
+  metallic: z.number().min(0).max(1).default(0),
+  albedoTextureAssetId: uuidSchema.nullable().optional(),
+  normalTextureAssetId: uuidSchema.nullable().optional(),
+  roughnessTextureAssetId: uuidSchema.nullable().optional(),
+  uvScale: z.number().positive().default(1),
+  uScale: z.number().positive().optional(),
+  vScale: z.number().positive().optional(),
+  rotationDeg: z.number().min(0).max(360).optional(),
+  uOffset: z.number().optional(),
+  vOffset: z.number().optional(),
+  refractionIntensity: z.number().min(0).max(1).optional(),
+  indexOfRefraction: z.number().min(1).max(2.5).optional(),
+  clearCoatIntensity: z.number().min(0).max(1).optional(),
+  clearCoatRoughness: z.number().min(0).max(1).optional(),
+  environmentIntensity: z.number().min(0).max(2).optional(),
+  floorPreset: floorPresetSchema.optional(),
+});
+
+// --- Assets ---
+
+export const assetKindSchema = z.enum(['image', 'model_gltf', 'texture', 'font', 'audio']);
+
+export const assetVariantsSchema = z.object({
+  thumb: z.string().optional(),
+  web: z.string().optional(),
+  texture2k: z.string().optional(),
+});
+
+// --- Gallery ---
+
+export const galleryModelTypeSchema = z.enum(['procedural', 'gltf']);
+
+export const decorationTypeSchema = z.enum(['gltf', 'procedural']);
+export const proceduralDecorationKindSchema = z.enum(['museum_bench', 'plant_pot', 'info_kiosk']);
+
+export const createDecorationSchema = z.object({
+  name: z.string().min(1).max(160),
+  type: decorationTypeSchema.default('gltf'),
+  proceduralKind: proceduralDecorationKindSchema.nullable().optional(),
+  modelAssetId: uuidSchema.nullable().optional(),
+  scale: z.number().positive().max(50).default(1),
+  /** Horizontal room alignment: 0 = left, 0.5 = center, 1 = right */
+  alignX: z.number().min(0).max(1).default(0.5),
+  /** Vertical/depth room alignment: 0 = top (north), 0.5 = center, 1 = bottom (south) */
+  alignZ: z.number().min(0).max(1).default(0.5),
+  rotationYDeg: z.number().min(0).max(360).default(0),
+});
+
+export const galleryDecorationRuleSchema = z.object({
+  decorationId: uuidSchema,
+  count: z.number().int().min(1).max(50).default(1),
+});
+
+export const createDecorationPlacementSchema = z.object({
+  exhibitionId: uuidSchema,
+  decorationId: uuidSchema,
+  position: vector3Schema,
+  rotation: vector3Schema.default({ x: 0, y: 0, z: 0 }),
+  scaleOverride: z.number().positive().max(50).default(1),
+});
+
+export const galleryLayoutTypeSchema = z.enum([
+  'single_hall',
+  'enfilade',
+  'corridor_wings',
+  'courtyard_loop',
+  'angled_loop',
+]);
+
+export const ceilingStyleSchema = z.enum(['flat_recessed', 'skylight_beams', 'coffered']);
+export const shadowQualitySchema = z.enum(['low', 'medium', 'high']);
+
+export const proceduralGalleryConfigSchema = z.object({
+  widthMeters: z.number().min(3).max(100).default(12),
+  depthMeters: z.number().min(3).max(100).default(16),
+  heightMeters: z.number().min(2.4).max(20).default(4.4),
+  wallMaterial: materialConfigSchema.default({ albedoColor: '#f5f4f0', roughness: 0.85, metallic: 0, uvScale: 1 }),
+  floorMaterial: materialConfigSchema.default({
+    albedoColor: '#6b7075',
+    roughness: 0.28,
+    metallic: 0.05,
+    uvScale: 4,
+    uScale: 6,
+    vScale: 8,
+    rotationDeg: 0,
+    refractionIntensity: 0,
+    indexOfRefraction: 1.5,
+    clearCoatIntensity: 0.35,
+    clearCoatRoughness: 0.18,
+    floorPreset: 'charcoal_tiles',
+  }),
+  ceilingMaterial: materialConfigSchema.default({ albedoColor: '#fafafa', roughness: 0.9, metallic: 0, uvScale: 1 }),
+  lightingPreset: z
+    .enum(['daylight', 'warm_museum', 'dramatic_spot', 'bright_white_cube'])
+    .default('warm_museum'),
+
+  // V2 Layout & Multi-Room Architecture
+  layoutType: galleryLayoutTypeSchema.optional(),
+  seed: z.number().int().optional(),
+  roomCount: z.number().int().min(1).max(24).optional(),
+  corridorsBetweenRooms: z.boolean().optional(),
+  corridorWidthMeters: z.number().min(2.0).max(8).optional(),
+  corridorLengthMeters: z.number().min(2.0).max(16).optional(),
+  portalWidthMeters: z.number().min(2.0).max(8).optional(),
+  portalHeightMeters: z.number().min(2.4).max(6).optional(),
+  wallThicknessMeters: z.number().min(0.15).max(0.8).optional(),
+  partitionWalls: z.boolean().optional(),
+
+  // V2 Architectural Details
+  ceilingStyle: ceilingStyleSchema.optional(),
+  beamSpacingMeters: z.number().min(1.2).max(4.5).optional(),
+  skirtingHeightCm: z.number().min(0).max(25).optional(),
+  skirtingColor: hexColorSchema.optional(),
+  trackRailsEnabled: z.boolean().optional(),
+
+  // V2 Lighting, Shadows & Post-Processing
+  ambientIntensity: z.number().min(0.05).max(1.5).optional(),
+  environmentIntensity: z.number().min(0.1).max(2.0).optional(),
+  skylightSunElevationDeg: z.number().min(15).max(85).optional(),
+  spotColorTempKelvin: z.number().min(2400).max(7000).optional(),
+  spotIntensity: z.number().min(0).max(4).optional(),
+  spotAngleDeg: z.number().min(20).max(90).optional(),
+  spotSpacingMeters: z.number().min(1.2).max(5).optional(),
+  shadowsEnabled: z.boolean().optional(),
+  shadowQuality: shadowQualitySchema.optional(),
+  bloomEnabled: z.boolean().optional(),
+  toneMapping: z.enum(['aces', 'standard']).optional(),
+
+  // V2 Procedural Decoration Distribution Rules
+  decorations: z.array(galleryDecorationRuleSchema).optional(),
+});
+
+export const galleryModelMetadataSchema = z.object({
+  spawnPosition: vector3Schema.default({ x: 0, y: 1.65, z: 5 }),
+  spawnRotationY: z.number().default(Math.PI),
+  wallMeshPrefix: z.string().default('wall_'),
+  floorMeshPrefix: z.string().default('floor_'),
+  colliderMeshPrefix: z.string().default('collider_'),
+  environmentAssetId: uuidSchema.nullable().optional(),
+});
+
+export const createGallerySchema = z.object({
+  name: z.string().min(1).max(160),
+  slug: slugSchema,
+  description: z.string().max(4000).default(''),
+  modelType: galleryModelTypeSchema.default('procedural'),
+  proceduralConfig: proceduralGalleryConfigSchema.optional(),
+  modelAssetId: uuidSchema.nullable().optional(),
+  modelMetadata: galleryModelMetadataSchema.default({
+    spawnPosition: { x: 0, y: 1.65, z: 5 },
+    spawnRotationY: Math.PI,
+    wallMeshPrefix: 'wall_',
+    floorMeshPrefix: 'floor_',
+    colliderMeshPrefix: 'collider_',
+  }),
+  previewAssetId: uuidSchema.nullable().optional(),
+});
+
+// --- Artist ---
+
+export const socialLinksSchema = z.object({
+  instagram: z.string().url().optional(),
+  x: z.string().url().optional(),
+  portfolio: z.string().url().optional(),
+});
+
+export const createArtistSchema = z.object({
+  name: z.string().min(1).max(160),
+  slug: slugSchema,
+  shortBio: z.string().max(500).default(''),
+  bio: z.string().max(20000).default(''),
+  avatarAssetId: uuidSchema.nullable().optional(),
+  website: z.string().url().nullable().optional(),
+  email: z.string().email().nullable().optional(),
+  socialLinks: socialLinksSchema.default({}),
+  location: z.string().max(160).nullable().optional(),
+  birthYear: z.number().int().min(1400).max(2100).nullable().optional(),
+  externalId: z.string().max(200).nullable().optional(),
+  externalSource: z.string().max(100).nullable().optional(),
+});
+
+// --- Frame (3D Frames for 2D Artworks) ---
+
+export const frameTypeSchema = z.enum(['procedural', 'gltf']);
+export const frameProfileShapeSchema = z.enum(['flat', 'beveled', 'shadow_gap', 'ornate']);
+
+export const createFrameSchema = z.object({
+  name: z.string().min(1).max(160),
+  description: z.string().max(1000).default(''),
+  type: frameTypeSchema.default('procedural'),
+  profileShape: frameProfileShapeSchema.default('beveled'),
+  profileWidthCm: z.number().min(0.2).max(30).default(3),
+  profileDepthCm: z.number().min(0.5).max(20).default(3.5),
+  rabbetDepthCm: z.number().min(0).max(10).default(0.8),
+  matboardWidthCm: z.number().min(0).max(30).default(0),
+  matboardColor: hexColorSchema.default('#f7f5ef'),
+  hasGlass: z.boolean().default(false),
+  materialConfig: materialConfigSchema.default({ albedoColor: '#2a2420', roughness: 0.45, metallic: 0.05, uvScale: 1 }),
+  modelAssetId: uuidSchema.nullable().optional(),
+  previewAssetId: uuidSchema.nullable().optional(),
+});
+
+// --- Pedestal (3D Plinths for Sculptures) ---
+
+export const pedestalTypeSchema = z.enum(['procedural', 'gltf']);
+export const pedestalShapeSchema = z.enum(['box', 'cylinder']);
+
+export const createPedestalSchema = z.object({
+  name: z.string().min(1).max(160),
+  type: pedestalTypeSchema.default('procedural'),
+  shape: pedestalShapeSchema.default('box'),
+  widthCm: z.number().min(10).max(300).default(50),
+  depthCm: z.number().min(10).max(300).default(50),
+  heightCm: z.number().min(10).max(200).default(100),
+  materialConfig: materialConfigSchema.default({ albedoColor: '#f2f0ec', roughness: 0.75, metallic: 0, uvScale: 1 }),
+  modelAssetId: uuidSchema.nullable().optional(),
+});
+
+// --- Artwork ---
+
+export const artworkKindSchema = z.enum(['painting', 'sculpture']);
+export const saleStatusSchema = z.enum(['for_sale', 'not_for_sale', 'reserved', 'sold']);
+
+export const createArtworkSchema = z.object({
+  artistId: uuidSchema,
+  title: z.string().min(1).max(240),
+  slug: slugSchema,
+  kind: artworkKindSchema.default('painting'),
+  description: z.string().max(20000).default(''),
+  year: z.string().max(40).nullable().optional(),
+  medium: z.string().max(200).nullable().optional(),
+  edition: z.string().max(120).nullable().optional(),
+  editionSize: z.number().int().min(1).max(100000).default(1),
+  tags: z.array(z.string().max(60)).max(20).default([]),
+  widthCm: z.number().positive().max(2000),
+  heightCm: z.number().positive().max(2000),
+  depthCm: z.number().positive().max(2000).default(3),
+  weightKg: z.number().positive().max(10000).nullable().optional(),
+  primaryAssetId: uuidSchema,
+  galleryAssetIds: z.array(uuidSchema).default([]),
+  defaultFrameId: uuidSchema.nullable().optional(),
+  defaultPedestalId: uuidSchema.nullable().optional(),
+  saleStatus: saleStatusSchema.default('not_for_sale'),
+  priceCents: z.number().int().nonnegative().nullable().optional(),
+  currency: z.string().length(3).default('EUR'),
+  showPrice: z.boolean().default(true),
+  externalBuyUrl: z.string().url().nullable().optional(),
+  inquiryEnabled: z.boolean().default(true),
+  externalId: z.string().max(200).nullable().optional(),
+  externalSource: z.string().max(100).nullable().optional(),
+});
+
+// --- Exhibition ---
+
+export const exhibitionStatusSchema = z.enum(['draft', 'scheduled', 'published', 'archived']);
+export const exhibitionVisibilitySchema = z.enum(['public', 'unlisted', 'password']);
+
+export const exhibitionThemeConfigSchema = z.object({
+  primaryColor: hexColorSchema.default('#111111'),
+  accentColor: hexColorSchema.default('#b45309'),
+  backgroundColor: hexColorSchema.default('#faf9f6'),
+  surfaceColor: hexColorSchema.default('#ffffff'),
+  textColor: hexColorSchema.default('#18181b'),
+  fontFamilyHeading: z.string().max(200).default('Georgia, serif'),
+  fontFamilyBody: z.string().max(200).default('system-ui, -apple-system, sans-serif'),
+  fontStylesheetUrl: z.string().url().nullable().optional(),
+  borderRadiusPx: z.number().int().min(0).max(32).default(8),
+  logoAssetId: uuidSchema.nullable().optional(),
+  customCss: z.string().max(20000).default(''),
+});
+
+export const exhibitionSceneConfigSchema = z.object({
+  spawnPositionOverride: vector3Schema.nullable().optional(),
+  spawnRotationYOverride: z.number().nullable().optional(),
+  ambientAudioAssetId: uuidSchema.nullable().optional(),
+  guidedTourEnabled: z.boolean().default(true),
+});
+
+export const createExhibitionSchema = z.object({
+  galleryId: uuidSchema,
+  slug: slugSchema,
+  title: z.string().min(1).max(240),
+  subtitle: z.string().max(300).default(''),
+  description: z.string().max(20000).default(''),
+  posterAssetId: uuidSchema.nullable().optional(),
+  status: exhibitionStatusSchema.default('draft'),
+  startsAt: z.string().datetime().nullable().optional(),
+  endsAt: z.string().datetime().nullable().optional(),
+  visibility: exhibitionVisibilitySchema.default('public'),
+  accessCode: z.string().min(4).max(100).nullable().optional(),
+  isFeatured: z.boolean().default(false),
+  themeConfig: exhibitionThemeConfigSchema.default({}),
+  sceneConfig: exhibitionSceneConfigSchema.default({}),
+});
+
+// --- Exhibition Placement ---
+
+export const placementTypeSchema = z.enum(['wall', 'floor', 'pedestal']);
+
+export const spotlightConfigSchema = z.object({
+  enabled: z.boolean().default(true),
+  intensity: z.number().min(0).max(10).default(1.4),
+  colorHex: hexColorSchema.default('#fff6e5'),
+  angleDeg: z.number().min(5).max(120).default(45),
+});
+
+export const createPlacementSchema = z.object({
+  exhibitionId: uuidSchema,
+  artworkId: uuidSchema,
+  placementType: placementTypeSchema.default('wall'),
+  position: vector3Schema,
+  rotation: vector3Schema.default({ x: 0, y: 0, z: 0 }),
+  scaleOverride: z.number().positive().max(20).default(1),
+  surfaceMeshName: z.string().max(200).nullable().optional(),
+  frameIdOverride: uuidSchema.nullable().optional(),
+  disableFrame: z.boolean().default(false),
+  pedestalIdOverride: uuidSchema.nullable().optional(),
+  disablePedestal: z.boolean().default(false),
+  spotlightConfig: spotlightConfigSchema.nullable().optional(),
+  tourOrder: z.number().int().nonnegative().nullable().optional(),
+  curatorialNote: z.string().max(4000).nullable().optional(),
+});
+
+// --- Inquiries & Newsletter ---
+
+export const inquiryTypeSchema = z.enum(['purchase', 'info', 'viewing']);
+export const inquiryStatusSchema = z.enum(['new', 'replied', 'closed', 'spam']);
+
+export const createInquirySchema = z.object({
+  exhibitionId: uuidSchema,
+  artworkId: uuidSchema,
+  type: inquiryTypeSchema.default('info'),
+  visitorName: z.string().min(1).max(160),
+  visitorEmail: z.string().email(),
+  visitorPhone: z.string().max(60).nullable().optional(),
+  message: z.string().min(1).max(4000),
+});
+
+export const subscribeNewsletterSchema = z.object({
+  email: z.string().email(),
+  name: z.string().max(160).nullable().optional(),
+  sourceExhibitionId: uuidSchema.nullable().optional(),
+});
+
+// --- Commerce Actions (extensible for V2 payment checkout) ---
+
+export const commerceActionSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('inquiry'), label: z.string() }),
+  z.object({ kind: z.literal('external_link'), label: z.string(), url: z.string().url() }),
+  z.object({ kind: z.literal('checkout'), label: z.string(), provider: z.string() }),
+]);
+
+// --- Inferred Types ---
+
+export type Vector3 = z.infer<typeof vector3Schema>;
+export type MaterialConfig = z.infer<typeof materialConfigSchema>;
+export type AssetKind = z.infer<typeof assetKindSchema>;
+export type AssetVariants = z.infer<typeof assetVariantsSchema>;
+export type FloorPreset = z.infer<typeof floorPresetSchema>;
+export type DecorationType = z.infer<typeof decorationTypeSchema>;
+export type ProceduralDecorationKind = z.infer<typeof proceduralDecorationKindSchema>;
+export type CreateDecorationInput = z.infer<typeof createDecorationSchema>;
+export type GalleryDecorationRule = z.infer<typeof galleryDecorationRuleSchema>;
+export type CreateDecorationPlacementInput = z.infer<typeof createDecorationPlacementSchema>;
+export type GalleryLayoutType = z.infer<typeof galleryLayoutTypeSchema>;
+export type CeilingStyle = z.infer<typeof ceilingStyleSchema>;
+export type ShadowQuality = z.infer<typeof shadowQualitySchema>;
+export type ProceduralGalleryConfig = z.infer<typeof proceduralGalleryConfigSchema>;
+export type GalleryModelMetadata = z.infer<typeof galleryModelMetadataSchema>;
+export type CreateGalleryInput = z.infer<typeof createGallerySchema>;
+export type CreateArtistInput = z.infer<typeof createArtistSchema>;
+export type CreateFrameInput = z.infer<typeof createFrameSchema>;
+export type CreatePedestalInput = z.infer<typeof createPedestalSchema>;
+export type CreateArtworkInput = z.infer<typeof createArtworkSchema>;
+export type ExhibitionThemeConfig = z.infer<typeof exhibitionThemeConfigSchema>;
+export type ExhibitionSceneConfig = z.infer<typeof exhibitionSceneConfigSchema>;
+export type CreateExhibitionInput = z.infer<typeof createExhibitionSchema>;
+export type SpotlightConfig = z.infer<typeof spotlightConfigSchema>;
+export type CreatePlacementInput = z.infer<typeof createPlacementSchema>;
+export type CreateInquiryInput = z.infer<typeof createInquirySchema>;
+export type SubscribeNewsletterInput = z.infer<typeof subscribeNewsletterSchema>;
+export type CommerceAction = z.infer<typeof commerceActionSchema>;

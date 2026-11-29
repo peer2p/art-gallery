@@ -1,0 +1,1 @@
+ALTER TABLE "artworks" ADD COLUMN "edition_size" integer DEFAULT 1 NOT NULL;

@@ -1,0 +1,101 @@
+export interface ApiEntity {
+  id: string;
+  [key: string]: unknown;
+}
+
+export type SortDirection = 'asc' | 'desc';
+
+export interface ListQueryOptions {
+  limit?: number;
+  offset?: number;
+  sortBy?: string;
+  sortDir?: SortDirection;
+}
+
+export interface PaginatedList<T = ApiEntity> {
+  items: T[];
+  total: number;
+  limit: number;
+  offset: number;
+  hasMore: boolean;
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const hasJsonBody = init?.body !== undefined && !(init.body instanceof FormData);
+  const res = await fetch(path, {
+    credentials: 'include',
+    ...init,
+    headers: {
+      ...(hasJsonBody ? { 'Content-Type': 'application/json' } : {}),
+      ...(init?.headers ?? {}),
+    },
+  });
+
+  if (!res.ok) {
+    const text = await res.text();
+    throw new Error(text || `HTTP ${res.status}`);
+  }
+  return (await res.json()) as T;
+}
+
+export const api = {
+  me: () => request<{ authenticated: boolean; email?: string }>('/api/admin/me'),
+  login: (email: string, password: string) =>
+    request<{ authenticated: boolean; email: string }>('/api/admin/login', {
+      method: 'POST',
+      body: JSON.stringify({ email, password }),
+    }),
+  logout: () => request<{ authenticated: false }>('/api/admin/logout', { method: 'POST', body: '{}' }),
+
+  listPage: <T = ApiEntity>(resource: string, opts: ListQueryOptions = {}) => {
+    const params = new URLSearchParams();
+    if (opts.limit !== undefined) params.set('limit', String(opts.limit));
+    if (opts.offset !== undefined) params.set('offset', String(opts.offset));
+    if (opts.sortBy) params.set('sortBy', opts.sortBy);
+    if (opts.sortDir) params.set('sortDir', opts.sortDir);
+    const qs = params.toString();
+    return request<PaginatedList<T>>(`/api/admin/${resource}${qs ? `?${qs}` : ''}`);
+  },
+
+  listAll: async <T = ApiEntity>(resource: string): Promise<T[]> => {
+    const page = await api.listPage<T>(resource, { limit: 100, offset: 0 });
+    return page.items;
+  },
+
+  create: <T = ApiEntity>(resource: string, payload: unknown) =>
+    request<T>(`/api/admin/${resource}`, { method: 'POST', body: JSON.stringify(payload) }),
+  update: <T = ApiEntity>(resource: string, id: string, payload: unknown) =>
+    request<T>(`/api/admin/${resource}/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
+  remove: (resource: string, id: string) =>
+    request<{ deleted: boolean }>(`/api/admin/${resource}/${id}`, { method: 'DELETE' }),
+
+  listPlacements: (exhibitionId: string) =>
+    request<ApiEntity[]>(`/api/admin/exhibitions/${exhibitionId}/placements`),
+  createPlacement: (exhibitionId: string, payload: unknown) =>
+    request<ApiEntity>(`/api/admin/exhibitions/${exhibitionId}/placements`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  deletePlacement: (placementId: string) =>
+    request<{ deleted: boolean }>(`/api/admin/placements/${placementId}`, { method: 'DELETE' }),
+
+  listDecorationPlacements: (exhibitionId: string) =>
+    request<ApiEntity[]>(`/api/admin/exhibitions/${exhibitionId}/decoration-placements`),
+  createDecorationPlacement: (exhibitionId: string, payload: unknown) =>
+    request<ApiEntity>(`/api/admin/exhibitions/${exhibitionId}/decoration-placements`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  deleteDecorationPlacement: (placementId: string) =>
+    request<{ deleted: boolean }>(`/api/admin/decoration-placements/${placementId}`, { method: 'DELETE' }),
+
+  uploadAsset: async (file: File, kind?: string): Promise<{ id: string; url: string }> => {
+    const fd = new FormData();
+    fd.append('file', file);
+    const qs = kind ? `?kind=${encodeURIComponent(kind)}` : '';
+    return request<{ id: string; url: string }>(`/api/admin/assets${qs}`, {
+      method: 'POST',
+      body: fd,
+    });
+  },
+};
