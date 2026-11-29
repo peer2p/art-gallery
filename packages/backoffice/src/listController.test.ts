@@ -6,7 +6,11 @@ function createMockFetcher(allRows: ApiEntity[]) {
   return vi.fn(async (opts: ListQueryOptions): Promise<PaginatedList<ApiEntity>> => {
     const sortBy = opts.sortBy ?? 'name';
     const sortDir = opts.sortDir ?? 'asc';
-    const sorted = [...allRows].sort((a, b) => {
+    const filters = opts.filters ?? {};
+    const filtered = allRows.filter((row) =>
+      Object.entries(filters).every(([k, v]) => !v || String(row[k] ?? '') === v),
+    );
+    const sorted = [...filtered].sort((a, b) => {
       const av = String(a[sortBy] ?? '');
       const bv = String(b[sortBy] ?? '');
       return sortDir === 'asc' ? av.localeCompare(bv) : bv.localeCompare(av);
@@ -73,5 +77,26 @@ describe('@art-gallery/backoffice ListController', () => {
 
     ctrl.selectRow(null);
     expect(ctrl.selectedItem).toBeNull();
+  });
+
+  it('applies and clears filters while resetting pagination and selection', async () => {
+    const rows: ApiEntity[] = [
+      { id: '1', name: 'Work A', artistId: 'artist-1' },
+      { id: '2', name: 'Work B', artistId: 'artist-2' },
+      { id: '3', name: 'Work C', artistId: 'artist-1' },
+    ];
+    const fetcher = createMockFetcher(rows);
+    const ctrl = new ListController(fetcher, 'name', 'asc', 10);
+    await ctrl.loadInitial();
+    ctrl.selectRow('2');
+
+    await ctrl.setFilter('artistId', 'artist-1');
+    expect(ctrl.selectedId).toBeNull();
+    expect(ctrl.total).toBe(2);
+    expect(ctrl.items.map((i) => i.id)).toEqual(['1', '3']);
+
+    await ctrl.setFilter('artistId', '');
+    expect(ctrl.filters.artistId).toBeUndefined();
+    expect(ctrl.total).toBe(3);
   });
 });

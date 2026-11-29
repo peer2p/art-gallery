@@ -249,6 +249,19 @@ body {
   text-decoration: underline;
 }
 
+.bo-list-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.bo-list-header h2 {
+  margin: 0;
+}
+
 .bo-row-selectable {
   cursor: pointer;
 }

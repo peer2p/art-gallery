@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { and, asc, count, desc, eq, type AnyColumn } from 'drizzle-orm';
+import { and, asc, count, desc, eq, type AnyColumn, type SQL } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import {
@@ -14,6 +14,7 @@ import {
   createPlacementSchema,
   exhibitionThemeConfigSchema,
   inquiryStatusSchema,
+  uuidSchema,
 } from '@art-gallery/shared';
 import { requireAdmin } from '../auth.js';
 import type { AppConfig } from '../config.js';
@@ -56,16 +57,18 @@ async function queryPaginated<TCol extends string, TRow = Record<string, unknown
   defaultSort: NoInfer<TCol>,
   rawQuery: unknown,
   transform?: (row: TRow) => unknown,
+  whereClause?: SQL,
 ) {
   const allowed = Object.keys(sortMap) as TCol[];
   const parsed = parseListQuery(rawQuery, allowed, defaultSort);
   const sortColumn = sortMap[parsed.sortBy];
   const orderExpr = parsed.sortDir === 'asc' ? asc(sortColumn) : desc(sortColumn);
 
-  const [{ value: total }] = await db.select({ value: count() }).from(table);
-  const rows = (await db
-    .select()
-    .from(table)
+  const countQuery = db.select({ value: count() }).from(table);
+  const [{ value: total }] = await (whereClause ? countQuery.where(whereClause) : countQuery);
+
+  const rowsQuery = db.select().from(table);
+  const rows = (await (whereClause ? rowsQuery.where(whereClause) : rowsQuery)
     .orderBy(orderExpr)
     .limit(parsed.limit)
     .offset(parsed.offset)) as TRow[];
@@ -324,14 +327,22 @@ export function registerAdminRoutes(app: FastifyInstance, db: Database, config: 
 
     const countByArtworkId = new Map(placementCounts.map((row) => [row.artworkId, Number(row.count ?? 0)]));
 
+    const rawArtistId =
+      typeof request.query === 'object' && request.query !== null
+        ? (request.query as Record<string, unknown>).artistId
+        : undefined;
+    const validArtistId = uuidSchema.safeParse(rawArtistId);
+    const artistFilter = validArtistId.success ? eq(artworks.artistId, validArtistId.data) : undefined;
+
     return queryPaginated<
-      'title' | 'kind' | 'medium' | 'editionSize' | 'widthCm' | 'heightCm' | 'saleStatus' | 'createdAt',
+      'title' | 'workNumber' | 'kind' | 'medium' | 'editionSize' | 'widthCm' | 'heightCm' | 'saleStatus' | 'createdAt',
       typeof artworks.$inferSelect
     >(
       db,
       artworks,
       {
         title: artworks.title,
+        workNumber: artworks.workNumber,
         kind: artworks.kind,
         medium: artworks.medium,
         editionSize: artworks.editionSize,
@@ -351,6 +362,7 @@ export function registerAdminRoutes(app: FastifyInstance, db: Database, config: 
           isPlaced: placementCount > 0,
         };
       },
+      artistFilter,
     );
   });
 

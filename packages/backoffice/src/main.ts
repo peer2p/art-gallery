@@ -7,9 +7,10 @@ import {
 import { api, type ApiEntity } from './api.js';
 import { DecorationPreviewViewer } from '@art-gallery/viewer/decoration-preview';
 import type { DecorationSpec } from '@art-gallery/viewer/types';
-import { PlacementEditor3D } from './editor3d.js';
+import { PlacementEditor3D, sortArtistsByName } from './editor3d.js';
 import { ListController } from './listController.js';
 import { getGalleryUrl } from './urls.js';
+import { stripFileExtension, toArtworkSlug } from './filenameUtils.js';
 
 type SectionId =
   | 'exhibitions'
@@ -198,7 +199,7 @@ async function mountSection(main: HTMLElement, section: SectionId): Promise<void
             ? renderDecorationPreviewCard(selected)
             : '';
       const columns = getColumnsForSection(section);
-      const listHtml = renderPaginatedTable(section, controller, columns);
+      const listHtml = renderPaginatedTable(section, controller, columns, refs);
 
       main.innerHTML = `
         <div class="bo-grid">
@@ -310,6 +311,7 @@ function getColumnsForSection(section: SectionId): ColumnDef[] {
               : `<span class="bo-muted">${escapeHtml(t('common.none'))}</span>`;
           },
         },
+        { key: 'workNumber', labelKey: 'columns.workNumber', sortable: true },
         { key: 'title', labelKey: 'columns.title', sortable: true },
         {
           key: 'placed',
@@ -403,6 +405,7 @@ function renderArtworkPreviewCard(
       </div>
       <h3>${escapeHtml(String(artwork.title ?? ''))}</h3>
       <dl class="bo-preview-meta">
+        <div><dt>${escapeHtml(t('backoffice.artworks.workNumber'))}</dt><dd>${escapeHtml(String(artwork.workNumber || t('common.none')))}</dd></div>
         <div><dt>${escapeHtml(t('backoffice.artworks.artist'))}</dt><dd>${escapeHtml(String(artist?.name ?? t('common.none')))}</dd></div>
         <div><dt>${escapeHtml(t('backoffice.artworks.kind'))}</dt><dd>${escapeHtml(t(`artworkKind.${String(artwork.kind)}` as TranslationKey))}</dd></div>
         <div><dt>${escapeHtml(t('backoffice.artworks.medium'))}</dt><dd>${escapeHtml(String(artwork.medium || t('common.none')))}</dd></div>
@@ -775,6 +778,7 @@ function renderMasterForm(
         <div class="bo-row">
           <div class="bo-field"><label>${escapeHtml(t('columns.title'))}</label><input name="title" required value="${escapeHtml(String(selected?.title ?? ''))}" /></div>
           <div class="bo-field"><label>${escapeHtml(t('columns.slug'))}</label><input name="slug" required value="${escapeHtml(String(selected?.slug ?? ''))}" /></div>
+          <div class="bo-field"><label>${escapeHtml(t('backoffice.artworks.workNumber'))}</label><input name="workNumber" maxlength="80" value="${escapeHtml(String(selected?.workNumber ?? ''))}" /></div>
           <div class="bo-field"><label>${escapeHtml(t('backoffice.artworks.kind'))}</label>
             <select name="kind">
               <option value="painting" ${selected?.kind === 'painting' ? 'selected' : ''}>${escapeHtml(t('artworkKind.painting'))}</option>
@@ -807,9 +811,10 @@ function renderMasterForm(
           </div>
         </div>
         <div class="bo-row">
-          <div class="bo-field"><label>${escapeHtml(t('backoffice.artworks.widthCm'))}</label><input name="widthCm" type="number" value="${String(selected?.widthCm ?? 100)}" required /></div>
-          <div class="bo-field"><label>${escapeHtml(t('backoffice.artworks.heightCm'))}</label><input name="heightCm" type="number" value="${String(selected?.heightCm ?? 80)}" required /></div>
-          <div class="bo-field"><label>${escapeHtml(t('backoffice.artworks.depthCm'))}</label><input name="depthCm" type="number" value="${String(selected?.depthCm ?? 3)}" required /></div>
+          <div class="bo-field"><label>${escapeHtml(t('backoffice.artworks.widthCm'))}</label><input name="widthCm" type="number" step="any" value="${String(selected?.widthCm ?? 100)}" required /></div>
+          <div class="bo-field"><label>${escapeHtml(t('backoffice.artworks.heightCm'))}</label><input name="heightCm" type="number" step="any" value="${String(selected?.heightCm ?? 80)}" required /></div>
+          <div class="bo-field"><label>${escapeHtml(t('backoffice.artworks.depthCm'))}</label><input name="depthCm" type="number" step="any" value="${String(selected?.depthCm ?? 3)}" required /></div>
+          <div class="bo-field"><label>${escapeHtml(t('backoffice.artworks.canvasColor'))}</label><input name="canvasColor" type="color" value="${escapeHtml(String(selected?.canvasColor ?? '#e6e2d8'))}" /></div>
         </div>
         <div class="bo-row">
           <div class="bo-field"><label>${escapeHtml(t('backoffice.artworks.saleStatus'))}</label>
@@ -864,14 +869,39 @@ function renderMasterForm(
   `;
 }
 
-function renderPaginatedTable(section: SectionId, controller: ListController, columns: ColumnDef[]): string {
+function renderPaginatedTable(
+  section: SectionId,
+  controller: ListController,
+  columns: ColumnDef[],
+  refs: { artistsList: ApiEntity[] },
+): string {
   const titleKey = `backoffice.${section}.listTitle` as TranslationKey;
   const canDelete = section !== 'inquiries' && section !== 'subscribers';
   const showActionsCol = canDelete;
 
+  const activeArtistFilter = controller.filters.artistId ?? '';
+  const filterBarHtml =
+    section === 'artworks'
+      ? `<label class="bo-inline-label">
+          ${escapeHtml(t('backoffice.artworks.filterArtist'))}
+          <select data-filter-artist>
+            <option value="">${escapeHtml(t('backoffice.artworks.allArtists'))}</option>
+            ${sortArtistsByName(refs.artistsList)
+              .map(
+                (a) =>
+                  `<option value="${a.id}" ${activeArtistFilter === a.id ? 'selected' : ''}>${escapeHtml(String(a.name))}</option>`,
+              )
+              .join('')}
+          </select>
+        </label>`
+      : '';
+
   return `
     <div class="bo-card">
-      <h2>${escapeHtml(t(titleKey))} (${controller.total})</h2>
+      <div class="bo-list-header">
+        <h2>${escapeHtml(t(titleKey))} (${controller.total})</h2>
+        ${filterBarHtml}
+      </div>
       <table class="bo-table">
         <thead>
           <tr>
@@ -955,6 +985,26 @@ function bindMasterFormEvents(
   });
 
   const form = main.querySelector<HTMLFormElement>('[data-master-form]');
+
+  if (section === 'artworks' && form) {
+    const fileInput = form.querySelector<HTMLInputElement>('input[name="assetFile"]');
+    fileInput?.addEventListener('change', () => {
+      const file = fileInput.files?.[0];
+      if (!file) return;
+      const derivedTitle = stripFileExtension(file.name);
+      if (!derivedTitle) return;
+      const titleInput = form.querySelector<HTMLInputElement>('input[name="title"]');
+      if (titleInput && titleInput.value.trim() === '') {
+        titleInput.value = derivedTitle;
+      }
+      const slugInput = form.querySelector<HTMLInputElement>('input[name="slug"]');
+      if (slugInput && slugInput.value.trim() === '') {
+        const derivedSlug = toArtworkSlug(derivedTitle);
+        if (derivedSlug) slugInput.value = derivedSlug;
+      }
+    });
+  }
+
   form?.addEventListener('submit', async (e) => {
     e.preventDefault();
     const fd = new FormData(form);
@@ -1138,12 +1188,14 @@ async function buildFormPayload(
       artistId: String(fd.get('artistId')),
       title: String(fd.get('title')),
       slug: String(fd.get('slug')),
+      workNumber: String(fd.get('workNumber') || '').trim() || null,
       kind: String(fd.get('kind')),
       medium: String(fd.get('medium') || '').trim() || null,
       editionSize: Math.max(1, Math.trunc(Number(fd.get('editionSize') || 1))),
       widthCm: Number(fd.get('widthCm')),
       heightCm: Number(fd.get('heightCm')),
       depthCm: Number(fd.get('depthCm')),
+      canvasColor: String(fd.get('canvasColor') || '#e6e2d8'),
       ...(primaryAssetId ? { primaryAssetId } : {}),
       defaultFrameId: String(fd.get('defaultFrameId') || '') || null,
       defaultPedestalId: String(fd.get('defaultPedestalId') || '') || null,
@@ -1190,6 +1242,13 @@ function bindTableEvents(
   },
   rerender: () => void,
 ): void {
+  // Artist filter dropdown (Artworks list)
+  const artistFilterSelect = main.querySelector<HTMLSelectElement>('[data-filter-artist]');
+  artistFilterSelect?.addEventListener('change', async () => {
+    await controller.setFilter('artistId', artistFilterSelect.value);
+    rerender();
+  });
+
   // Sortable column headers
   main.querySelectorAll<HTMLButtonElement>('[data-sort-col]').forEach((btn) => {
     btn.addEventListener('click', async () => {

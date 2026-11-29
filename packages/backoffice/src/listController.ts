@@ -9,6 +9,7 @@ export class ListController<T extends ApiEntity = ApiEntity> {
   public loading = false;
   public sortBy: string;
   public sortDir: SortDirection;
+  public filters: Record<string, string> = {};
   public selectedId: string | null = null;
 
   constructor(
@@ -42,6 +43,7 @@ export class ListController<T extends ApiEntity = ApiEntity> {
         offset: this.items.length,
         sortBy: this.sortBy,
         sortDir: this.sortDir,
+        filters: this.filters,
       });
       this.items = [...this.items, ...page.items];
       this.total = page.total;
@@ -59,6 +61,16 @@ export class ListController<T extends ApiEntity = ApiEntity> {
       this.sortBy = column;
       this.sortDir = 'asc';
     }
+    await this.loadInitial();
+  }
+
+  public async setFilter(key: string, value: string): Promise<void> {
+    if (value) {
+      this.filters[key] = value;
+    } else {
+      delete this.filters[key];
+    }
+    this.selectedId = null;
     await this.loadInitial();
   }
 

@@ -1,4 +1,4 @@
-import { NullEngine, Scene, VertexBuffer } from '@babylonjs/core';
+import { Color3, NullEngine, PBRMaterial, Scene, VertexBuffer } from '@babylonjs/core';
 import { createTranslator } from '@art-gallery/shared';
 import { describe, expect, it } from 'vitest';
 import type { FrameSpec, PedestalSpec, ResolvedPlacement } from '../types.js';
@@ -132,15 +132,52 @@ describe('@art-gallery/viewer 3D builders & UI utils', () => {
       if (y < 0) expect(v).toBe(0);
     }
 
+    const shadowMesh = root.getChildMeshes().find((m) => m.name === `artwork_shadow_${TEST_PAINTING_PLACEMENT.artwork.id}`);
+    expect(shadowMesh).toBeDefined();
+    expect(shadowMesh!.isPickable).toBe(false);
+    expect(shadowMesh!.checkCollisions).toBe(false);
+
     const physicalMeshes = root
       .getChildMeshes()
-      .filter((m) => !m.name.includes('_glass') && !m.name.startsWith('sold_dot_'));
+      .filter(
+        (m) =>
+          !m.name.includes('_glass') &&
+          !m.name.startsWith('sold_dot_') &&
+          !m.name.startsWith('artwork_shadow_'),
+      );
     expect(physicalMeshes.length).toBeGreaterThanOrEqual(6);
     for (const mesh of physicalMeshes) {
       expect(mesh.checkCollisions).toBe(true);
       expect(mesh.isPickable).toBe(true);
       expect((mesh.metadata as { placementId?: string })?.placementId).toBe(TEST_PAINTING_PLACEMENT.id);
     }
+
+    scene.dispose();
+    engine.dispose();
+  });
+
+  it('applies custom canvasColor to painting backing and omits wall shadow when disabled', async () => {
+    const engine = new NullEngine();
+    const scene = new Scene(engine);
+
+    const customPlacement: ResolvedPlacement = {
+      ...TEST_PAINTING_PLACEMENT,
+      frame: null,
+      artwork: {
+        ...TEST_PAINTING_PLACEMENT.artwork,
+        canvasColor: '#1f2937',
+      },
+    };
+
+    const root = await renderPlacementInScene(customPlacement, scene, undefined, { renderWallShadow: false });
+    const backing = root.getChildMeshes().find((m) => m.name === `artwork_backing_${customPlacement.artwork.id}`);
+    expect(backing).toBeDefined();
+    const mat = backing!.material as PBRMaterial;
+    const expected = Color3.FromHexString('#1f2937');
+    expect(mat.albedoColor.r).toBeCloseTo(expected.r, 3);
+    expect(mat.albedoColor.g).toBeCloseTo(expected.g, 3);
+    expect(mat.albedoColor.b).toBeCloseTo(expected.b, 3);
+    expect(root.getChildMeshes().some((m) => m.name.startsWith('artwork_shadow_'))).toBe(false);
 
     scene.dispose();
     engine.dispose();

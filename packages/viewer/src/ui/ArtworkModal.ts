@@ -71,6 +71,7 @@ export class ArtworkModal {
           </div>
 
           <dl class="ag-meta-list">
+            ${artwork.workNumber ? `<div><dt>${escapeHtml(this.t('viewer.metaWorkNumber'))}</dt><dd>${escapeHtml(artwork.workNumber)}</dd></div>` : ''}
             ${artwork.medium ? `<div><dt>${escapeHtml(this.t('viewer.metaMedium'))}</dt><dd>${escapeHtml(artwork.medium)}</dd></div>` : ''}
             <div><dt>${escapeHtml(this.t('viewer.metaDimensions'))}</dt><dd>${artwork.widthCm} × ${artwork.heightCm}${artwork.kind === 'sculpture' ? ` × ${artwork.depthCm}` : ''} cm</dd></div>
             <div><dt>${escapeHtml(this.t('viewer.metaEdition'))}</dt><dd>${escapeHtml(artwork.edition || String(artwork.editionSize ?? 1))}</dd></div>

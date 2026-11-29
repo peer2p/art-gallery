@@ -1,0 +1,1 @@
+ALTER TABLE "artworks" ADD COLUMN "canvas_color" text DEFAULT '#e6e2d8' NOT NULL;

@@ -10,6 +10,7 @@ export interface ListQueryOptions {
   offset?: number;
   sortBy?: string;
   sortDir?: SortDirection;
+  filters?: Record<string, string>;
 }
 
 export interface PaginatedList<T = ApiEntity> {
@@ -53,6 +54,11 @@ export const api = {
     if (opts.offset !== undefined) params.set('offset', String(opts.offset));
     if (opts.sortBy) params.set('sortBy', opts.sortBy);
     if (opts.sortDir) params.set('sortDir', opts.sortDir);
+    if (opts.filters) {
+      for (const [k, v] of Object.entries(opts.filters)) {
+        if (v) params.set(k, v);
+      }
+    }
     const qs = params.toString();
     return request<PaginatedList<T>>(`/api/admin/${resource}${qs ? `?${qs}` : ''}`);
   },

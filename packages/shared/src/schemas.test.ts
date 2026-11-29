@@ -49,6 +49,7 @@ describe('@art-gallery/shared schemas', () => {
     });
 
     expect(parsed.depthCm).toBe(3);
+    expect(parsed.canvasColor).toBe('#e6e2d8');
     expect(parsed.currency).toBe('EUR');
     expect(parsed.showPrice).toBe(true);
     expect(parsed.editionSize).toBe(1);
@@ -59,6 +60,7 @@ describe('@art-gallery/shared schemas', () => {
       artistId: '11111111-1111-4111-8111-111111111111',
       title: 'Copper Plate Study',
       slug: 'copper-plate-study',
+      workNumber: 'WVZ-2026-042',
       medium: 'Copperplate Etching on Rag Paper',
       editionSize: 100,
       widthCm: 40,
@@ -66,6 +68,7 @@ describe('@art-gallery/shared schemas', () => {
       primaryAssetId: '22222222-2222-4222-8222-222222222222',
     });
 
+    expect(parsed.workNumber).toBe('WVZ-2026-042');
     expect(parsed.medium).toBe('Copperplate Etching on Rag Paper');
     expect(parsed.editionSize).toBe(100);
 

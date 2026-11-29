@@ -53,10 +53,91 @@ function createDemoArtTexture(
   return tex;
 }
 
+export interface RenderPlacementOptions {
+  /** Renders a soft ambient-occlusion contact shadow on the wall behind paintings. Default: true */
+  renderWallShadow?: boolean;
+}
+
+function createWallContactShadow(
+  name: string,
+  outerWidth: number,
+  outerHeight: number,
+  outerDepth: number,
+  scene: Scene,
+): ReturnType<typeof MeshBuilder.CreatePlane> {
+  const spread = Math.min(Math.max(outerDepth * 2.8, 0.065), 0.16);
+  const shadowW = outerWidth + spread * 2;
+  const shadowH = outerHeight + spread * 2;
+
+  const plane = MeshBuilder.CreatePlane(name, { width: shadowW, height: shadowH }, scene);
+  plane.position = new Vector3(0.012, -Math.min(outerDepth * 0.65, 0.032), 0.0025);
+  plane.rotation.y = Math.PI;
+  plane.isPickable = false;
+  plane.checkCollisions = false;
+
+  const mat = new PBRMaterial(`${name}_mat`, scene);
+  mat.albedoColor = Color3.White();
+  mat.transparencyMode = PBRMaterial.PBRMATERIAL_ALPHABLEND;
+  mat.disableDepthWrite = true;
+  mat.unlit = true;
+  mat.roughness = 1;
+  mat.metallic = 0;
+
+  if (typeof document !== 'undefined' || typeof OffscreenCanvas !== 'undefined') {
+    const texSize = 512;
+    const tex = new DynamicTexture(`${name}_tex`, { width: texSize, height: texSize }, scene, true);
+    tex.hasAlpha = true;
+    const ctx = tex.getContext();
+    if (ctx) {
+      ctx.clearRect(0, 0, texSize, texSize);
+      // Map the exact outer artwork perimeter into texture space so the blur always extends outside the frame/canvas
+      const padX = Math.max(12, Math.round((spread / shadowW) * texSize));
+      const padY = Math.max(12, Math.round((spread / shadowH) * texSize));
+      const rectW = texSize - padX * 2;
+      const rectH = texSize - padY * 2;
+      const blurPx = Math.max(8, Math.round(Math.min(padX, padY) * 0.65));
+      const ambientAlpha = Math.min(0.46, 0.28 + outerDepth * 3.2);
+      const contactAlpha = Math.min(0.55, 0.34 + outerDepth * 3.5);
+
+      // Pass 1: Soft directional museum spotlight drop shadow
+      ctx.save();
+      ctx.shadowColor = `rgba(0, 0, 0, ${ambientAlpha.toFixed(2)})`;
+      ctx.shadowBlur = blurPx;
+      ctx.shadowOffsetX = Math.max(2, Math.round(blurPx * 0.18));
+      ctx.shadowOffsetY = Math.max(4, Math.round(blurPx * 0.35));
+      ctx.fillStyle = `rgba(0, 0, 0, ${(ambientAlpha * 0.85).toFixed(2)})`;
+      ctx.fillRect(padX, padY, rectW, rectH);
+      ctx.restore();
+
+      // Pass 2: Tight ambient-occlusion crease right along the canvas/frame edge
+      ctx.save();
+      ctx.shadowColor = `rgba(0, 0, 0, ${contactAlpha.toFixed(2)})`;
+      ctx.shadowBlur = Math.max(4, Math.round(blurPx * 0.32));
+      ctx.shadowOffsetX = 1;
+      ctx.shadowOffsetY = 2;
+      ctx.fillStyle = `rgba(0, 0, 0, ${(contactAlpha * 0.9).toFixed(2)})`;
+      ctx.fillRect(padX, padY, rectW, rectH);
+      ctx.restore();
+
+      tex.update();
+    }
+    mat.albedoTexture = tex;
+    mat.useAlphaFromAlbedoTexture = true;
+  } else {
+    mat.albedoColor = Color3.Black();
+    mat.alpha = 0.28;
+  }
+
+  plane.material = mat;
+
+  return plane;
+}
+
 export async function renderPlacementInScene(
   placement: ResolvedPlacement,
   scene: Scene,
   _onSelect?: (placement: ResolvedPlacement) => void,
+  options: RenderPlacementOptions = {},
 ): Promise<TransformNode> {
   const root = new TransformNode(`placement_${placement.id}`, scene);
   root.position = new Vector3(placement.position.x, placement.position.y, placement.position.z);
@@ -71,17 +152,38 @@ export async function renderPlacementInScene(
     const d = Math.max(artwork.depthCm / 100, 0.015);
     const zOffset = placement.frame?.matboardWidthCm ? 0.008 : 0.004;
 
-    // Neutral stretcher backing box for 3D depth/sides
+    // Soft contact shadow on the wall behind the canvas/frame so depth/relief reads clearly
+    if (options.renderWallShadow !== false) {
+      const frameExtra =
+        placement.frame && placement.frame.type === 'procedural'
+          ? (placement.frame.profileWidthCm + placement.frame.matboardWidthCm) * 2 / 100
+          : 0;
+      const outerD =
+        placement.frame && placement.frame.type === 'procedural'
+          ? Math.max(d, placement.frame.profileDepthCm / 100)
+          : d;
+      const wallShadow = createWallContactShadow(
+        `artwork_shadow_${artwork.id}`,
+        w + frameExtra,
+        h + frameExtra,
+        outerD,
+        scene,
+      );
+      wallShadow.parent = root;
+    }
+
+    // Stretcher backing box for physical 3D depth and customizable canvas edge color
     const canvasBacking = MeshBuilder.CreateBox(
       `artwork_backing_${artwork.id}`,
       { width: w, height: h, depth: d },
       scene,
     );
     canvasBacking.position.z = d / 2 + zOffset;
+    canvasBacking.receiveShadows = true;
     canvasBacking.parent = root;
 
     const backingMat = new PBRMaterial(`artwork_backing_mat_${artwork.id}`, scene);
-    backingMat.albedoColor = Color3.FromHexString('#f3f1eb');
+    backingMat.albedoColor = Color3.FromHexString(artwork.canvasColor || '#e6e2d8');
     backingMat.roughness = 0.88;
     backingMat.metallic = 0;
     canvasBacking.material = backingMat;
@@ -179,7 +281,10 @@ export async function renderPlacementInScene(
 
   // Tag all physical child meshes for reliable picking and FPS camera collisions
   for (const childMesh of root.getChildMeshes()) {
-    const isHelper = childMesh.name.includes('_glass') || childMesh.name.startsWith('sold_dot_');
+    const isHelper =
+      childMesh.name.includes('_glass') ||
+      childMesh.name.startsWith('sold_dot_') ||
+      childMesh.name.startsWith('artwork_shadow_');
     if (isHelper) continue;
     childMesh.isPickable = true;
     childMesh.checkCollisions = true;

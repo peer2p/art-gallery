@@ -62,6 +62,7 @@ export interface ArtworkSpec {
   artistId: string;
   title: string;
   slug: string;
+  workNumber?: string | null;
   kind: 'painting' | 'sculpture';
   description: string;
   year: string | null;
@@ -72,6 +73,7 @@ export interface ArtworkSpec {
   widthCm: number;
   heightCm: number;
   depthCm: number;
+  canvasColor?: string;
   primaryAssetUrl: string | null;
   galleryAssetUrls: string[];
   saleStatus: 'for_sale' | 'not_for_sale' | 'reserved' | 'sold';

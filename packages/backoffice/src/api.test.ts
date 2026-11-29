@@ -30,4 +30,21 @@ describe('@art-gallery/backoffice api client', () => {
     const headers = (init?.headers ?? {}) as Record<string, string>;
     expect(headers['Content-Type']).toBe('application/json');
   });
+
+  it('appends non-empty filter parameters to listPage query strings', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ items: [], total: 0, limit: 20, offset: 0, hasMore: false }), { status: 200 }),
+    );
+
+    await api.listPage('artworks', {
+      limit: 20,
+      offset: 0,
+      sortBy: 'title',
+      sortDir: 'asc',
+      filters: { artistId: 'artist-uuid-1', ignored: '' },
+    });
+
+    const [url] = fetchMock.mock.calls[0];
+    expect(String(url)).toBe('/api/admin/artworks?limit=20&offset=0&sortBy=title&sortDir=asc&artistId=artist-uuid-1');
+  });
 });

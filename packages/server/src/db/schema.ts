@@ -146,6 +146,7 @@ export const artworks = pgTable('artworks', {
     .references(() => artists.id, { onDelete: 'restrict' }),
   title: text('title').notNull(),
   slug: text('slug').notNull().unique(),
+  workNumber: text('work_number'),
   kind: artworkKindEnum('kind').notNull().default('painting'),
   description: text('description').notNull().default(''),
   year: text('year'),
@@ -156,6 +157,7 @@ export const artworks = pgTable('artworks', {
   widthCm: doublePrecision('width_cm').notNull(),
   heightCm: doublePrecision('height_cm').notNull(),
   depthCm: doublePrecision('depth_cm').notNull().default(3),
+  canvasColor: text('canvas_color').notNull().default('#e6e2d8'),
   weightKg: doublePrecision('weight_kg'),
   primaryAssetId: uuid('primary_asset_id')
     .notNull()

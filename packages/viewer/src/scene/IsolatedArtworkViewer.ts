@@ -56,7 +56,7 @@ export class IsolatedArtworkViewer {
       pedestal: null, // Focus on the sculpture itself in isolated mode
     };
 
-    void renderPlacementInScene(centered, this.scene, () => {});
+    void renderPlacementInScene(centered, this.scene, () => {}, { renderWallShadow: false });
 
     window.addEventListener('resize', this.onResize);
     this.engine.runRenderLoop(() => this.scene.render());

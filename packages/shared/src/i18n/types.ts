@@ -64,6 +64,7 @@ export interface TranslationDictionary {
   // Viewer artwork modal
   'viewer.modalOrbitHint': string;
   'viewer.metaMedium': string;
+  'viewer.metaWorkNumber': string;
   'viewer.metaDimensions': string;
   'viewer.metaEdition': string;
   'viewer.metaFrame': string;
@@ -236,6 +237,8 @@ export interface TranslationDictionary {
   'backoffice.artworks.formCreate': string;
   'backoffice.artworks.formEdit': string;
   'backoffice.artworks.listTitle': string;
+  'backoffice.artworks.filterArtist': string;
+  'backoffice.artworks.allArtists': string;
   'backoffice.artworks.artist': string;
   'backoffice.artworks.kind': string;
   'backoffice.artworks.defaultFrame': string;
@@ -245,8 +248,10 @@ export interface TranslationDictionary {
   'backoffice.artworks.widthCm': string;
   'backoffice.artworks.heightCm': string;
   'backoffice.artworks.depthCm': string;
+  'backoffice.artworks.canvasColor': string;
   'backoffice.artworks.medium': string;
   'backoffice.artworks.mediumPlaceholder': string;
+  'backoffice.artworks.workNumber': string;
   'backoffice.artworks.editionSize': string;
   'backoffice.artworks.placedBadge': string;
   'backoffice.artworks.notPlacedBadge': string;
@@ -281,7 +286,11 @@ export interface TranslationDictionary {
   // Backoffice 3D Placement Editor
   'backoffice.editor.back': string;
   'backoffice.editor.heading': string;
+  'backoffice.editor.selectArtist': string;
   'backoffice.editor.selectArtwork': string;
+  'backoffice.editor.noArtworksForArtist': string;
+  'backoffice.editor.clearArtwork': string;
+  'backoffice.editor.clearedStatus': string;
   'backoffice.editor.selectDecoration': string;
   'backoffice.editor.modeArtworks': string;
   'backoffice.editor.modeDecorations': string;
@@ -314,6 +323,7 @@ export interface TranslationDictionary {
   'columns.preview': string;
   'columns.placed': string;
   'columns.medium': string;
+  'columns.workNumber': string;
   'columns.editionSize': string;
   'columns.name': string;
   'columns.title': string;

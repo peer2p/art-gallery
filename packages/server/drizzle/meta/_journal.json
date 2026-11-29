@@ -22,6 +22,20 @@
       "when": 1795956353758,
       "tag": "0002_bright_scarlet_spider",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1795977549751,
+      "tag": "0003_loud_veda",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1795980724950,
+      "tag": "0004_shocking_talon",
+      "breakpoints": true
     }
   ]
 }
