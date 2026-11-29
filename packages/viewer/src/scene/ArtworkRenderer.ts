@@ -1,6 +1,7 @@
 import {
   Color3,
   DynamicTexture,
+  Mesh,
   MeshBuilder,
   PBRMaterial,
   Scene,
@@ -9,6 +10,7 @@ import {
   Texture,
   TransformNode,
   Vector3,
+  VertexData,
 } from '@babylonjs/core';
 import '@babylonjs/loaders/glTF';
 import type { ResolvedPlacement } from '../types.js';
@@ -56,6 +58,165 @@ function createDemoArtTexture(
 export interface RenderPlacementOptions {
   /** Renders a soft ambient-occlusion contact shadow on the wall behind paintings. Default: true */
   renderWallShadow?: boolean;
+}
+
+interface RoundedPoint2D {
+  x: number;
+  y: number;
+  nx: number;
+  ny: number;
+}
+
+/**
+ * Generates counter-clockwise 2D perimeter points and outward normals for a rounded rectangle.
+ */
+function buildRoundedRectPoints(width: number, height: number, radius: number, segmentsPerCorner = 6): RoundedPoint2D[] {
+  const hw = width / 2;
+  const hh = height / 2;
+  const r = Math.min(Math.max(radius, 0), hw - 0.0005, hh - 0.0005);
+
+  const corners: Array<{ cx: number; cy: number; startAngle: number; endAngle: number }> = [
+    { cx: hw - r, cy: hh - r, startAngle: 0, endAngle: Math.PI / 2 },
+    { cx: -hw + r, cy: hh - r, startAngle: Math.PI / 2, endAngle: Math.PI },
+    { cx: -hw + r, cy: -hh + r, startAngle: Math.PI, endAngle: (Math.PI * 3) / 2 },
+    { cx: hw - r, cy: -hh + r, startAngle: (Math.PI * 3) / 2, endAngle: Math.PI * 2 },
+  ];
+
+  const pts: RoundedPoint2D[] = [];
+  for (const c of corners) {
+    for (let s = 0; s <= segmentsPerCorner; s++) {
+      const angle = c.startAngle + ((c.endAngle - c.startAngle) * s) / segmentsPerCorner;
+      const cos = Math.cos(angle);
+      const sin = Math.sin(angle);
+      pts.push({
+        x: c.cx + r * cos,
+        y: c.cy + r * sin,
+        nx: cos,
+        ny: sin,
+      });
+    }
+  }
+  return pts;
+}
+
+function createRoundedCanvasBacking(
+  name: string,
+  width: number,
+  height: number,
+  depth: number,
+  radius: number,
+  scene: Scene,
+): Mesh {
+  if (radius <= 0.0002) {
+    return MeshBuilder.CreateBox(name, { width, height, depth }, scene);
+  }
+
+  const pts = buildRoundedRectPoints(width, height, radius, 6);
+  const n = pts.length;
+  const hd = depth / 2;
+
+  const positions: number[] = [];
+  const normals: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+
+  // 1. Side ribbon (smooth normals around rounded corners)
+  for (let i = 0; i < n; i++) {
+    const p = pts[i];
+    const u = i / n;
+    positions.push(p.x, p.y, -hd, p.x, p.y, hd);
+    normals.push(p.nx, p.ny, 0, p.nx, p.ny, 0);
+    uvs.push(u, 0, u, 1);
+  }
+  for (let i = 0; i < n; i++) {
+    const next = (i + 1) % n;
+    const b0 = i * 2;
+    const f0 = i * 2 + 1;
+    const b1 = next * 2;
+    const f1 = next * 2 + 1;
+    indices.push(b0, f0, b1, b1, f0, f1);
+  }
+
+  // 2. Front cap (+Z)
+  const frontCenterIdx = positions.length / 3;
+  positions.push(0, 0, hd);
+  normals.push(0, 0, 1);
+  uvs.push(0.5, 0.5);
+  for (let i = 0; i < n; i++) {
+    const p = pts[i];
+    positions.push(p.x, p.y, hd);
+    normals.push(0, 0, 1);
+    uvs.push((p.x + width / 2) / width, (p.y + height / 2) / height);
+  }
+  for (let i = 0; i < n; i++) {
+    const next = (i + 1) % n;
+    indices.push(frontCenterIdx, frontCenterIdx + 1 + next, frontCenterIdx + 1 + i);
+  }
+
+  // 3. Back cap (-Z)
+  const backCenterIdx = positions.length / 3;
+  positions.push(0, 0, -hd);
+  normals.push(0, 0, -1);
+  uvs.push(0.5, 0.5);
+  for (let i = 0; i < n; i++) {
+    const p = pts[i];
+    positions.push(p.x, p.y, -hd);
+    normals.push(0, 0, -1);
+    uvs.push((p.x + width / 2) / width, (p.y + height / 2) / height);
+  }
+  for (let i = 0; i < n; i++) {
+    const next = (i + 1) % n;
+    indices.push(backCenterIdx, backCenterIdx + 1 + i, backCenterIdx + 1 + next);
+  }
+
+  const mesh = new Mesh(name, scene);
+  const vd = new VertexData();
+  vd.positions = positions;
+  vd.normals = normals;
+  vd.uvs = uvs;
+  vd.indices = indices;
+  vd.applyToMesh(mesh);
+  return mesh;
+}
+
+function createRoundedCanvasFront(
+  name: string,
+  width: number,
+  height: number,
+  radius: number,
+  scene: Scene,
+): Mesh {
+  if (radius <= 0.0002) {
+    return MeshBuilder.CreatePlane(name, { width, height }, scene);
+  }
+
+  const pts = buildRoundedRectPoints(width, height, radius, 6);
+  const n = pts.length;
+
+  const positions: number[] = [0, 0, 0];
+  const normals: number[] = [0, 0, -1];
+  const uvs: number[] = [0.5, 0.5];
+  const indices: number[] = [];
+
+  for (let i = 0; i < n; i++) {
+    const p = pts[i];
+    positions.push(p.x, p.y, 0);
+    normals.push(0, 0, -1);
+    uvs.push((p.x + width / 2) / width, (p.y + height / 2) / height);
+  }
+  for (let i = 0; i < n; i++) {
+    const next = (i + 1) % n;
+    indices.push(0, 1 + i, 1 + next);
+  }
+
+  const mesh = new Mesh(name, scene);
+  const vd = new VertexData();
+  vd.positions = positions;
+  vd.normals = normals;
+  vd.uvs = uvs;
+  vd.indices = indices;
+  vd.applyToMesh(mesh);
+  return mesh;
 }
 
 function createWallContactShadow(
@@ -150,6 +311,7 @@ export async function renderPlacementInScene(
     const w = artwork.widthCm / 100;
     const h = artwork.heightCm / 100;
     const d = Math.max(artwork.depthCm / 100, 0.015);
+    const cornerRadiusM = Math.max(0, (artwork.cornerRadiusMm ?? 3) / 1000);
     const zOffset = placement.frame?.matboardWidthCm ? 0.008 : 0.004;
 
     // Soft contact shadow on the wall behind the canvas/frame so depth/relief reads clearly
@@ -172,10 +334,13 @@ export async function renderPlacementInScene(
       wallShadow.parent = root;
     }
 
-    // Stretcher backing box for physical 3D depth and customizable canvas edge color
-    const canvasBacking = MeshBuilder.CreateBox(
+    // Stretcher backing box for physical 3D depth, rounded corners, and customizable canvas edge color
+    const canvasBacking = createRoundedCanvasBacking(
       `artwork_backing_${artwork.id}`,
-      { width: w, height: h, depth: d },
+      w,
+      h,
+      d,
+      cornerRadiusM,
       scene,
     );
     canvasBacking.position.z = d / 2 + zOffset;
@@ -188,10 +353,12 @@ export async function renderPlacementInScene(
     backingMat.metallic = 0;
     canvasBacking.material = backingMat;
 
-    // Front artwork plane facing +Z (rotation.y = Math.PI) so UVs are upright and unmirrored
-    const canvasFront = MeshBuilder.CreatePlane(
+    // Front artwork surface facing +Z (rotation.y = Math.PI) so UVs are upright and unmirrored
+    const canvasFront = createRoundedCanvasFront(
       `artwork_${artwork.id}`,
-      { width: w, height: h },
+      w,
+      h,
+      cornerRadiusM,
       scene,
     );
     canvasFront.position.z = d + zOffset + 0.001;

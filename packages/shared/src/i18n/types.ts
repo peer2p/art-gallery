@@ -248,6 +248,7 @@ export interface TranslationDictionary {
   'backoffice.artworks.widthCm': string;
   'backoffice.artworks.heightCm': string;
   'backoffice.artworks.depthCm': string;
+  'backoffice.artworks.cornerRadiusMm': string;
   'backoffice.artworks.canvasColor': string;
   'backoffice.artworks.medium': string;
   'backoffice.artworks.mediumPlaceholder': string;

@@ -238,6 +238,7 @@ export const en: TranslationDictionary = {
   'backoffice.artworks.widthCm': 'Width (cm)',
   'backoffice.artworks.heightCm': 'Height (cm)',
   'backoffice.artworks.depthCm': 'Depth (cm)',
+  'backoffice.artworks.cornerRadiusMm': 'Corner Radius (mm)',
   'backoffice.artworks.canvasColor': 'Canvas Edge Color',
   'backoffice.artworks.medium': 'Technique / Medium',
   'backoffice.artworks.mediumPlaceholder': 'Select or enter custom technique…',

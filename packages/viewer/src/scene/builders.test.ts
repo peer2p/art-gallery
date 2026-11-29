@@ -1,4 +1,4 @@
-import { Color3, NullEngine, PBRMaterial, Scene, VertexBuffer } from '@babylonjs/core';
+import { Color3, NullEngine, PBRMaterial, Scene, VertexBuffer, VertexData } from '@babylonjs/core';
 import { createTranslator } from '@art-gallery/shared';
 import { describe, expect, it } from 'vitest';
 import type { FrameSpec, PedestalSpec, ResolvedPlacement } from '../types.js';
@@ -123,13 +123,26 @@ describe('@art-gallery/viewer 3D builders & UI utils', () => {
     expect(frontMesh).toBeDefined();
     expect(frontMesh!.rotation.y).toBeCloseTo(Math.PI, 4);
 
+    const h = TEST_PAINTING_PLACEMENT.artwork.heightCm / 100;
+    const w = TEST_PAINTING_PLACEMENT.artwork.widthCm / 100;
     const positions = frontMesh!.getVerticesData(VertexBuffer.PositionKind)!;
     const uvs = frontMesh!.getVerticesData(VertexBuffer.UVKind)!;
+    const indices = frontMesh!.getIndices()!;
+    // Verify triangle winding faces -Z in local space (matching CreatePlane so rotation.y=PI faces +Z into the room)
+    const computedNormals: number[] = [];
+    VertexData.ComputeNormals(positions, indices, computedNormals);
+    expect(computedNormals[2]).toBeCloseTo(-1, 3);
+    // Default 3mm rounded canvas has smooth corner vertices (> 4) and exact upright planar UVs
+    expect(positions.length / 3).toBeGreaterThan(4);
     for (let i = 0; i < positions.length / 3; i++) {
+      const x = positions[i * 3];
       const y = positions[i * 3 + 1];
+      const u = uvs[i * 2];
       const v = uvs[i * 2 + 1];
-      if (y > 0) expect(v).toBe(1);
-      if (y < 0) expect(v).toBe(0);
+      expect(u).toBeCloseTo((x + w / 2) / w, 4);
+      expect(v).toBeCloseTo((y + h / 2) / h, 4);
+      // No sharp corner vertex at exact (±w/2, ±h/2)
+      expect(Math.abs(x) === w / 2 && Math.abs(y) === h / 2).toBe(false);
     }
 
     const shadowMesh = root.getChildMeshes().find((m) => m.name === `artwork_shadow_${TEST_PAINTING_PLACEMENT.artwork.id}`);
@@ -165,11 +178,14 @@ describe('@art-gallery/viewer 3D builders & UI utils', () => {
       frame: null,
       artwork: {
         ...TEST_PAINTING_PLACEMENT.artwork,
+        cornerRadiusMm: 0,
         canvasColor: '#1f2937',
       },
     };
 
     const root = await renderPlacementInScene(customPlacement, scene, undefined, { renderWallShadow: false });
+    const front = root.getChildMeshes().find((m) => m.name === `artwork_${customPlacement.artwork.id}`);
+    expect(front!.getTotalVertices()).toBe(4);
     const backing = root.getChildMeshes().find((m) => m.name === `artwork_backing_${customPlacement.artwork.id}`);
     expect(backing).toBeDefined();
     const mat = backing!.material as PBRMaterial;

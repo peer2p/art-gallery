@@ -73,6 +73,7 @@ export interface ArtworkSpec {
   widthCm: number;
   heightCm: number;
   depthCm: number;
+  cornerRadiusMm?: number;
   canvasColor?: string;
   primaryAssetUrl: string | null;
   galleryAssetUrls: string[];

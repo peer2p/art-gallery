@@ -268,6 +268,7 @@ export const createArtworkSchema = z.object({
   widthCm: z.number().positive().max(2000),
   heightCm: z.number().positive().max(2000),
   depthCm: z.number().positive().max(2000).default(3),
+  cornerRadiusMm: z.number().min(0).max(200).default(3),
   canvasColor: hexColorSchema.default('#e6e2d8'),
   weightKg: z.number().positive().max(10000).nullable().optional(),
   primaryAssetId: uuidSchema,

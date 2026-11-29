@@ -157,6 +157,7 @@ export const artworks = pgTable('artworks', {
   widthCm: doublePrecision('width_cm').notNull(),
   heightCm: doublePrecision('height_cm').notNull(),
   depthCm: doublePrecision('depth_cm').notNull().default(3),
+  cornerRadiusMm: doublePrecision('corner_radius_mm').notNull().default(3),
   canvasColor: text('canvas_color').notNull().default('#e6e2d8'),
   weightKg: doublePrecision('weight_kg'),
   primaryAssetId: uuid('primary_asset_id')

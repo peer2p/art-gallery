@@ -1,0 +1,1 @@
+ALTER TABLE "artworks" ADD COLUMN "corner_radius_mm" double precision DEFAULT 3 NOT NULL;

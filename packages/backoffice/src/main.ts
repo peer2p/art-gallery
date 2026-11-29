@@ -814,6 +814,7 @@ function renderMasterForm(
           <div class="bo-field"><label>${escapeHtml(t('backoffice.artworks.widthCm'))}</label><input name="widthCm" type="number" step="any" value="${String(selected?.widthCm ?? 100)}" required /></div>
           <div class="bo-field"><label>${escapeHtml(t('backoffice.artworks.heightCm'))}</label><input name="heightCm" type="number" step="any" value="${String(selected?.heightCm ?? 80)}" required /></div>
           <div class="bo-field"><label>${escapeHtml(t('backoffice.artworks.depthCm'))}</label><input name="depthCm" type="number" step="any" value="${String(selected?.depthCm ?? 3)}" required /></div>
+          <div class="bo-field"><label>${escapeHtml(t('backoffice.artworks.cornerRadiusMm'))}</label><input name="cornerRadiusMm" type="number" min="0" max="200" step="any" value="${String(selected?.cornerRadiusMm ?? 3)}" /></div>
           <div class="bo-field"><label>${escapeHtml(t('backoffice.artworks.canvasColor'))}</label><input name="canvasColor" type="color" value="${escapeHtml(String(selected?.canvasColor ?? '#e6e2d8'))}" /></div>
         </div>
         <div class="bo-row">
@@ -1195,6 +1196,7 @@ async function buildFormPayload(
       widthCm: Number(fd.get('widthCm')),
       heightCm: Number(fd.get('heightCm')),
       depthCm: Number(fd.get('depthCm')),
+      cornerRadiusMm: Number(fd.get('cornerRadiusMm') ?? 3),
       canvasColor: String(fd.get('canvasColor') || '#e6e2d8'),
       ...(primaryAssetId ? { primaryAssetId } : {}),
       defaultFrameId: String(fd.get('defaultFrameId') || '') || null,

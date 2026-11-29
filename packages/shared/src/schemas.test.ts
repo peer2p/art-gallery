@@ -49,6 +49,7 @@ describe('@art-gallery/shared schemas', () => {
     });
 
     expect(parsed.depthCm).toBe(3);
+    expect(parsed.cornerRadiusMm).toBe(3);
     expect(parsed.canvasColor).toBe('#e6e2d8');
     expect(parsed.currency).toBe('EUR');
     expect(parsed.showPrice).toBe(true);
