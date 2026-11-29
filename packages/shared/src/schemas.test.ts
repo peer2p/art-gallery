@@ -4,7 +4,9 @@ import {
   createExhibitionSchema,
   createFrameSchema,
   createGallerySchema,
+  proceduralGalleryConfigSchema,
 } from './schemas.js';
+import { GALLERY_ARCHITECTURAL_PRESETS, getGalleryArchitecturalPreset } from './galleryPresets.js';
 
 describe('@art-gallery/shared schemas', () => {
   it('validates a procedural gallery with defaults', () => {
@@ -95,5 +97,15 @@ describe('@art-gallery/shared schemas', () => {
 
     expect(parsed.status).toBe('draft');
     expect(parsed.themeConfig.primaryColor).toBe('#111111');
+  });
+
+  it('validates all curated architectural gallery presets against proceduralGalleryConfigSchema', () => {
+    expect(GALLERY_ARCHITECTURAL_PRESETS.length).toBeGreaterThanOrEqual(8);
+    for (const preset of GALLERY_ARCHITECTURAL_PRESETS) {
+      const parsed = proceduralGalleryConfigSchema.parse(preset.config);
+      expect(parsed.widthMeters).toBeGreaterThanOrEqual(3);
+      expect(getGalleryArchitecturalPreset(preset.id)?.id).toBe(preset.id);
+    }
+    expect(getGalleryArchitecturalPreset('nonexistent')).toBeUndefined();
   });
 });

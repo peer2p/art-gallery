@@ -1,4 +1,4 @@
-import type { FloorPreset, MaterialConfig, Translator } from '@art-gallery/shared';
+import type { FloorPreset, MaterialConfig, Translator, WallPreset } from '@art-gallery/shared';
 import type { ApiEntity } from './api.js';
 
 function escapeHtml(input: string): string {
@@ -67,6 +67,7 @@ export interface PbrMaterialDialogOptions {
   value: Partial<MaterialConfig>;
   textures: ApiEntity[];
   showFloorPreset?: boolean;
+  showWallPreset?: boolean;
   t: Translator;
   onSave: (next: MaterialConfig) => void;
 }
@@ -98,7 +99,11 @@ function parseOptionalNumber(raw: FormDataEntryValue | null): number | undefined
   return Number.isFinite(num) ? num : undefined;
 }
 
-export function extractMaterialFromFormData(fd: FormData, showFloorPreset = false): MaterialConfig {
+export function extractMaterialFromFormData(
+  fd: FormData,
+  showFloorPreset = false,
+  showWallPreset = false,
+): MaterialConfig {
   const uScale = Math.max(0.01, Number(fd.get('uScale') || 1));
   const vScale = Math.max(0.01, Number(fd.get('vScale') || 1));
   const bumpTextureAssetId = String(fd.get('bumpTextureAssetId') || '') || null;
@@ -144,13 +149,14 @@ export function extractMaterialFromFormData(fd: FormData, showFloorPreset = fals
     refractionIntensity: Math.min(Math.max(Number(fd.get('refractionIntensity') ?? 0), 0), 1),
     indexOfRefraction: Math.min(Math.max(Number(fd.get('indexOfRefraction') ?? 1.5), 1), 2.5),
     ...(showFloorPreset ? { floorPreset: (String(fd.get('floorPreset') || 'custom') as FloorPreset) } : {}),
+    ...(showWallPreset ? { wallPreset: (String(fd.get('wallPreset') || 'custom') as WallPreset) } : {}),
   };
 
   return config;
 }
 
 export function openPbrMaterialDialog(opts: PbrMaterialDialogOptions): void {
-  const { label, value, textures, showFloorPreset = false, t, onSave } = opts;
+  const { label, value, textures, showFloorPreset = false, showWallPreset = false, t, onSave } = opts;
   const dialog = document.createElement('dialog');
   dialog.className = 'bo-material-dialog';
   dialog.setAttribute('closedby', 'any');
@@ -158,6 +164,7 @@ export function openPbrMaterialDialog(opts: PbrMaterialDialogOptions): void {
   const noneLabel = t('backoffice.material.noTexture');
   const bumpId = value.bumpTextureAssetId ?? value.normalTextureAssetId ?? null;
   const floorPreset = value.floorPreset ?? 'custom';
+  const wallPreset = value.wallPreset ?? 'custom';
 
   dialog.innerHTML = `
     <form class="bo-material-form" method="dialog">
@@ -211,7 +218,28 @@ export function openPbrMaterialDialog(opts: PbrMaterialDialogOptions): void {
                       <option value="white_resin" ${floorPreset === 'white_resin' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.floorPresetWhiteResin'))}</option>
                       <option value="polished_concrete" ${floorPreset === 'polished_concrete' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.floorPresetConcrete'))}</option>
                       <option value="warm_oak" ${floorPreset === 'warm_oak' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.floorPresetOak'))}</option>
+                      <option value="herringbone_parquet" ${floorPreset === 'herringbone_parquet' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.floorPresetHerringbone'))}</option>
+                      <option value="mosaic_parquet" ${floorPreset === 'mosaic_parquet' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.floorPresetMosaicParquet'))}</option>
+                      <option value="terrazzo_dark" ${floorPreset === 'terrazzo_dark' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.floorPresetTerrazzoDark'))}</option>
+                      <option value="terrazzo_light" ${floorPreset === 'terrazzo_light' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.floorPresetTerrazzoLight'))}</option>
+                      <option value="slate_tiles" ${floorPreset === 'slate_tiles' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.floorPresetSlateTiles'))}</option>
+                      <option value="striped_stone" ${floorPreset === 'striped_stone' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.floorPresetStripedStone'))}</option>
+                      <option value="bleached_oak_runners" ${floorPreset === 'bleached_oak_runners' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.floorPresetBleachedOakRunners'))}</option>
                       <option value="custom" ${floorPreset === 'custom' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.floorPresetCustom'))}</option>
+                    </select>
+                  </div>
+                </div>`
+              : ''
+          }
+          ${
+            showWallPreset
+              ? `<div class="bo-row">
+                  <div class="bo-field">
+                    <label>${escapeHtml(t('backoffice.galleries.wallPreset'))}</label>
+                    <select name="wallPreset">
+                      <option value="custom" ${wallPreset === 'custom' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.wallPresetCustom'))}</option>
+                      <option value="plaster_matte" ${wallPreset === 'plaster_matte' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.wallPresetPlasterMatte'))}</option>
+                      <option value="raw_concrete" ${wallPreset === 'raw_concrete' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.wallPresetRawConcrete'))}</option>
                     </select>
                   </div>
                 </div>`
@@ -306,7 +334,7 @@ export function openPbrMaterialDialog(opts: PbrMaterialDialogOptions): void {
   form?.addEventListener('submit', (e) => {
     e.preventDefault();
     const fd = new FormData(form);
-    const next = extractMaterialFromFormData(fd, showFloorPreset);
+    const next = extractMaterialFromFormData(fd, showFloorPreset, showWallPreset);
     onSave(next);
     dialog.close();
   });

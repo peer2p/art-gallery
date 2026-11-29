@@ -3,6 +3,7 @@ import type {
   ExhibitionThemeConfig,
   GalleryModelMetadata,
   MaterialConfig,
+  ProceduralDecorationKind,
   ProceduralGalleryConfig,
   SpotlightConfig,
   Vector3,
@@ -112,7 +113,7 @@ export interface DecorationSpec {
   id: string;
   name: string;
   type: 'gltf' | 'procedural';
-  proceduralKind: 'museum_bench' | 'plant_pot' | 'info_kiosk' | null;
+  proceduralKind: ProceduralDecorationKind | null;
   modelAssetUrl: string | null;
   scale: number;
   alignX: number;

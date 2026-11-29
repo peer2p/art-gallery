@@ -48,4 +48,20 @@ describe('@art-gallery/backoffice materialDialog', () => {
     expect(mat.clearCoatIntensity).toBe(0.4);
     expect(mat.refractionIntensity).toBe(0.15);
   });
+
+  it('extracts floorPreset and wallPreset when enabled', () => {
+    const floorFd = new FormData();
+    floorFd.set('albedoColor', '#a87d50');
+    floorFd.set('floorPreset', 'herringbone_parquet');
+    const floorMat = extractMaterialFromFormData(floorFd, true, false);
+    expect(floorMat.floorPreset).toBe('herringbone_parquet');
+    expect(floorMat.wallPreset).toBeUndefined();
+
+    const wallFd = new FormData();
+    wallFd.set('albedoColor', '#9c968d');
+    wallFd.set('wallPreset', 'raw_concrete');
+    const wallMat = extractMaterialFromFormData(wallFd, false, true);
+    expect(wallMat.wallPreset).toBe('raw_concrete');
+    expect(wallMat.floorPreset).toBeUndefined();
+  });
 });

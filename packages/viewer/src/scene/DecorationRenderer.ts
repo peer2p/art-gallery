@@ -8,6 +8,7 @@ import {
   Vector3,
 } from '@babylonjs/core';
 import '@babylonjs/loaders/glTF';
+import type { ProceduralDecorationKind } from '@art-gallery/shared';
 import type { DecorationSpec } from '../types.js';
 import type { FloorPlan } from './procedural/FloorPlanGenerator.js';
 
@@ -98,7 +99,7 @@ export function computeDistributedDecorationPositions(
 
 function buildProceduralDecorationMeshes(
   name: string,
-  kind: 'museum_bench' | 'plant_pot' | 'info_kiosk',
+  kind: ProceduralDecorationKind,
   root: TransformNode,
   scene: Scene,
 ): void {
@@ -162,6 +163,92 @@ function buildProceduralDecorationMeshes(
     screen.rotation.x = 0.45;
     screen.material = panelMat;
     screen.parent = root;
+    return;
+  }
+
+  if (kind === 'sculpture_platform') {
+    const deckMat = new PBRMaterial(`${name}_deck_mat`, scene);
+    deckMat.albedoColor = Color3.FromHexString('#f5f4f0');
+    deckMat.roughness = 0.65;
+    deckMat.metallic = 0.02;
+
+    const ribMat = new PBRMaterial(`${name}_rib_mat`, scene);
+    ribMat.albedoColor = Color3.FromHexString('#c8a97e');
+    ribMat.roughness = 0.6;
+    ribMat.metallic = 0;
+
+    const deck = MeshBuilder.CreateBox(`${name}_deck`, { width: 3.4, height: 0.08, depth: 2.0 }, scene);
+    deck.position.y = 0.44;
+    deck.material = deckMat;
+    deck.parent = root;
+
+    for (let i = -3; i <= 3; i++) {
+      const rib = MeshBuilder.CreateBox(`${name}_rib_${i}`, { width: 0.06, height: 0.4, depth: 1.84 }, scene);
+      rib.position = new Vector3(i * 0.48, 0.2, 0);
+      rib.material = ribMat;
+      rib.parent = root;
+    }
+
+    const spine = MeshBuilder.CreateBox(`${name}_spine`, { width: 3.2, height: 0.36, depth: 0.08 }, scene);
+    spine.position.y = 0.2;
+    spine.material = ribMat;
+    spine.parent = root;
+    return;
+  }
+
+  if (kind === 'display_vitrine') {
+    const plinthMat = new PBRMaterial(`${name}_plinth_mat`, scene);
+    plinthMat.albedoColor = Color3.FromHexString('#f4f4f2');
+    plinthMat.roughness = 0.72;
+    plinthMat.metallic = 0;
+
+    const glassMat = new PBRMaterial(`${name}_glass_mat`, scene);
+    glassMat.albedoColor = Color3.FromHexString('#e8f4f8');
+    glassMat.roughness = 0.08;
+    glassMat.metallic = 0.1;
+    glassMat.alpha = 0.28;
+    glassMat.transparencyMode = PBRMaterial.PBRMATERIAL_ALPHABLEND;
+
+    const plinth = MeshBuilder.CreateBox(`${name}_plinth`, { width: 0.9, height: 0.95, depth: 0.9 }, scene);
+    plinth.position.y = 0.475;
+    plinth.material = plinthMat;
+    plinth.parent = root;
+
+    const hood = MeshBuilder.CreateBox(`${name}_hood`, { width: 0.86, height: 0.85, depth: 0.86 }, scene);
+    hood.position.y = 0.95 + 0.425;
+    hood.material = glassMat;
+    hood.parent = root;
+    return;
+  }
+
+  if (kind === 'reception_desk') {
+    const bodyMat = new PBRMaterial(`${name}_desk_mat`, scene);
+    bodyMat.albedoColor = Color3.FromHexString('#f8f8f6');
+    bodyMat.roughness = 0.25;
+    bodyMat.metallic = 0.05;
+    bodyMat.clearCoat.isEnabled = true;
+    bodyMat.clearCoat.intensity = 0.45;
+    bodyMat.clearCoat.roughness = 0.14;
+
+    const kickMat = new PBRMaterial(`${name}_kick_mat`, scene);
+    kickMat.albedoColor = Color3.FromHexString('#3f3f46');
+    kickMat.roughness = 0.55;
+    kickMat.metallic = 0.2;
+
+    const kick = MeshBuilder.CreateBox(`${name}_kick`, { width: 2.32, height: 0.1, depth: 0.78 }, scene);
+    kick.position.y = 0.05;
+    kick.material = kickMat;
+    kick.parent = root;
+
+    const mainBody = MeshBuilder.CreateBox(`${name}_body`, { width: 2.4, height: 0.9, depth: 0.85 }, scene);
+    mainBody.position.y = 0.55;
+    mainBody.material = bodyMat;
+    mainBody.parent = root;
+
+    const upperCounter = MeshBuilder.CreateBox(`${name}_counter`, { width: 1.5, height: 0.18, depth: 0.36 }, scene);
+    upperCounter.position = new Vector3(-0.35, 1.09, -0.24);
+    upperCounter.material = bodyMat;
+    upperCounter.parent = root;
     return;
   }
 

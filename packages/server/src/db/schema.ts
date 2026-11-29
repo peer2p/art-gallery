@@ -35,6 +35,9 @@ export const proceduralDecorationKindEnum = pgEnum('procedural_decoration_kind',
   'museum_bench',
   'plant_pot',
   'info_kiosk',
+  'sculpture_platform',
+  'display_vitrine',
+  'reception_desk',
 ]);
 export const artworkKindEnum = pgEnum('artwork_kind', ['painting', 'sculpture']);
 export const saleStatusEnum = pgEnum('sale_status', ['for_sale', 'not_for_sale', 'reserved', 'sold']);

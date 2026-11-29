@@ -1,5 +1,5 @@
 import { Color3, DynamicTexture, PBRMaterial, Scene, Texture } from '@babylonjs/core';
-import type { FloorPreset, MaterialConfig } from '@art-gallery/shared';
+import type { FloorPreset, MaterialConfig, WallPreset } from '@art-gallery/shared';
 
 /**
  * Converts a color temperature in Kelvin (2400K - 7000K) to a normalized Babylon Color3.
@@ -112,6 +112,212 @@ function createProceduralFloorTexture(
       ctx.lineTo(seamX, (row + 1) * plankH);
       ctx.stroke();
     }
+  } else if (preset === 'herringbone_parquet') {
+    // Classic European herringbone oak parquet
+    ctx.fillStyle = '#a87d50';
+    ctx.fillRect(0, 0, 512, 512);
+    const cell = 64;
+    for (let gy = -2; gy < 10; gy++) {
+      for (let gx = -2; gx < 10; gx++) {
+        const tone = ((gx * 13 + gy * 7 + 100) % 5) * 6;
+        ctx.fillStyle = `rgb(${168 + tone}, ${126 + Math.round(tone * 0.8)}, ${82 + Math.round(tone * 0.5)})`;
+        ctx.strokeStyle = 'rgba(72, 46, 24, 0.28)';
+        ctx.lineWidth = 1.5;
+        const isEven = (gx + gy) % 2 === 0;
+        const x = gx * cell;
+        const y = gy * cell;
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(isEven ? Math.PI / 4 : -Math.PI / 4);
+        ctx.fillRect(0, 0, cell * 1.42, cell * 0.45);
+        ctx.strokeRect(0, 0, cell * 1.42, cell * 0.45);
+        ctx.restore();
+      }
+    }
+  } else if (preset === 'mosaic_parquet') {
+    // Alternating 5-finger industrial mosaic oak parquet blocks
+    ctx.fillStyle = '#a47240';
+    ctx.fillRect(0, 0, 512, 512);
+    const blockSize = 128;
+    const fingers = 5;
+    const fingerSize = blockSize / fingers;
+    for (let by = 0; by < 4; by++) {
+      for (let bx = 0; bx < 4; bx++) {
+        const vertical = (bx + by) % 2 === 0;
+        for (let f = 0; f < fingers; f++) {
+          const tone = ((bx * 7 + by * 11 + f * 5) % 5) * 7;
+          ctx.fillStyle = `rgb(${156 + tone}, ${110 + Math.round(tone * 0.75)}, ${62 + Math.round(tone * 0.45)})`;
+          const fx = vertical ? bx * blockSize + f * fingerSize : bx * blockSize;
+          const fy = vertical ? by * blockSize : by * blockSize + f * fingerSize;
+          const fw = vertical ? fingerSize - 1 : blockSize - 1;
+          const fh = vertical ? blockSize - 1 : fingerSize - 1;
+          ctx.fillRect(fx, fy, fw, fh);
+        }
+      }
+    }
+  } else if (preset === 'terrazzo_dark') {
+    // Dark charcoal terrazzo with mineral aggregate flecks
+    ctx.fillStyle = '#4e5156';
+    ctx.fillRect(0, 0, 512, 512);
+    const chipColors = ['#d4d4d8', '#a1a1aa', '#71717a', '#27272a', '#c8b8a6', '#e4e4e7'];
+    for (let i = 0; i < 480; i++) {
+      const x = (i * 197 + (i % 7) * 23) % 512;
+      const y = (i * 313 + (i % 11) * 19) % 512;
+      const r = 2 + (i % 5);
+      ctx.fillStyle = chipColors[i % chipColors.length];
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate((i * 0.7) % Math.PI);
+      ctx.scale(1, 0.65);
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  } else if (preset === 'terrazzo_light') {
+    // Light museum terrazzo with warm aggregate speckles
+    ctx.fillStyle = '#d3cfc7';
+    ctx.fillRect(0, 0, 512, 512);
+    const chipColors = ['#8c867d', '#a8a298', '#5c5852', '#ebe8e1', '#b7a994'];
+    for (let i = 0; i < 520; i++) {
+      const x = (i * 173 + (i % 9) * 29) % 512;
+      const y = (i * 277 + (i % 13) * 17) % 512;
+      const r = 2 + (i % 4);
+      ctx.fillStyle = chipColors[i % chipColors.length];
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate((i * 0.9) % Math.PI);
+      ctx.scale(1, 0.7);
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  } else if (preset === 'slate_tiles') {
+    // Staggered running-bond rectangular dark slate/basalt tiles
+    ctx.fillStyle = '#393c40';
+    ctx.fillRect(0, 0, 512, 512);
+    const tileW = 256;
+    const tileH = 128;
+    for (let row = 0; row < 4; row++) {
+      const offset = row % 2 === 0 ? 0 : tileW / 2;
+      for (let col = -1; col < 3; col++) {
+        const shade = ((row * 11 + col * 7 + 20) % 5) * 4;
+        ctx.fillStyle = `rgb(${66 + shade}, ${70 + shade}, ${75 + shade})`;
+        ctx.fillRect(col * tileW + offset + 3, row * tileH + 3, tileW - 6, tileH - 6);
+      }
+    }
+  } else if (preset === 'striped_stone') {
+    // Variegated longitudinal travertine & basalt stone bands
+    const bandW = 64;
+    const bandPalette = ['#8c8376', '#4a4641', '#a3998b', '#5d5750', '#968d7f', '#3f3c38', '#aea597', '#68625a'];
+    for (let b = 0; b < 8; b++) {
+      ctx.fillStyle = bandPalette[b % bandPalette.length];
+      ctx.fillRect(b * bandW, 0, bandW, 512);
+      ctx.strokeStyle = 'rgba(20, 18, 16, 0.25)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(b * bandW, 0, bandW, 512);
+      for (let seg = 0; seg < 4; seg++) {
+        const y = ((seg * 128 + b * 47) % 512);
+        ctx.beginPath();
+        ctx.moveTo(b * bandW, y);
+        ctx.lineTo((b + 1) * bandW, y);
+        ctx.stroke();
+      }
+    }
+  } else if (preset === 'bleached_oak_runners') {
+    // Pale bleached oak planks with crisp dark architectural ventilation runner strips
+    ctx.fillStyle = '#d8cbb8';
+    ctx.fillRect(0, 0, 512, 512);
+    const plankW = 32;
+    for (let col = 0; col < 16; col++) {
+      const tone = ((col * 7) % 4) * 5;
+      ctx.fillStyle = `rgb(${208 + tone}, ${194 + tone}, ${175 + tone})`;
+      ctx.fillRect(col * plankW + 1, 0, plankW - 2, 512);
+      ctx.strokeStyle = 'rgba(130, 114, 96, 0.16)';
+      ctx.lineWidth = 1;
+      const jointY = ((col * 139) % 420) + 40;
+      ctx.beginPath();
+      ctx.moveTo(col * plankW, jointY);
+      ctx.lineTo((col + 1) * plankW, jointY);
+      ctx.stroke();
+    }
+    // Parallel dark architectural floor runner strips
+    for (const rx of [112, 384]) {
+      ctx.fillStyle = '#5c5349';
+      ctx.fillRect(rx, 0, 16, 512);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
+      for (let y = 0; y < 512; y += 8) {
+        ctx.fillRect(rx + 2, y, 12, 2);
+      }
+    }
+  }
+
+  tex.update();
+  return tex;
+}
+
+function createProceduralWallTexture(
+  name: string,
+  preset: WallPreset,
+  baseHex: string,
+  scene: Scene,
+): Texture | null {
+  if (typeof document === 'undefined' || preset === 'custom') return null;
+
+  const tex = new DynamicTexture(name, { width: 512, height: 512 }, scene, true);
+  const ctx = tex.getContext();
+
+  if (preset === 'raw_concrete') {
+    // Board-formed architectural concrete with panel seams and tie holes
+    ctx.fillStyle = baseHex || '#9c968d';
+    ctx.fillRect(0, 0, 512, 512);
+    for (let i = 0; i < 360; i++) {
+      const x = (i * 113) % 512;
+      const y = (i * 191) % 512;
+      const r = 6 + (i % 18);
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.045)' : 'rgba(35,32,28,0.05)';
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // Formwork panel joints
+    ctx.strokeStyle = 'rgba(42, 38, 34, 0.24)';
+    ctx.lineWidth = 2;
+    for (let y = 0; y <= 512; y += 128) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(512, y);
+      ctx.stroke();
+    }
+    for (let x = 0; x <= 512; x += 256) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, 512);
+      ctx.stroke();
+    }
+    // Recessed formwork tie-rod dimples
+    ctx.fillStyle = 'rgba(38, 35, 32, 0.32)';
+    for (const ty of [64, 192, 320, 448]) {
+      for (const tx of [64, 192, 320, 448]) {
+        ctx.beginPath();
+        ctx.arc(tx, ty, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  } else if (preset === 'plaster_matte') {
+    // Subtle hand-troweled museum plaster tinted with albedoColor
+    ctx.fillStyle = baseHex || '#f5f4f0';
+    ctx.fillRect(0, 0, 512, 512);
+    for (let i = 0; i < 220; i++) {
+      const x = (i * 97) % 512;
+      const y = (i * 157) % 512;
+      const r = 16 + (i % 28);
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.035)' : 'rgba(0,0,0,0.025)';
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
 
   tex.update();
@@ -165,6 +371,13 @@ export function createPbrMaterial(
       applyTextureTransform(procTex, config);
       mat.albedoTexture = procTex;
       // Preserve procedural texture colors without double-tinting
+      mat.albedoColor = Color3.White();
+    }
+  } else if (!isFloor && config.wallPreset && config.wallPreset !== 'custom') {
+    const procTex = createProceduralWallTexture(`${name}_wall_proc`, config.wallPreset, config.albedoColor, scene);
+    if (procTex) {
+      applyTextureTransform(procTex, config);
+      mat.albedoTexture = procTex;
       mat.albedoColor = Color3.White();
     }
   }

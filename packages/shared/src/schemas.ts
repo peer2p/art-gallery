@@ -25,6 +25,19 @@ export const floorPresetSchema = z.enum([
   'charcoal_tiles',
   'polished_concrete',
   'warm_oak',
+  'herringbone_parquet',
+  'mosaic_parquet',
+  'terrazzo_dark',
+  'terrazzo_light',
+  'slate_tiles',
+  'striped_stone',
+  'bleached_oak_runners',
+]);
+
+export const wallPresetSchema = z.enum([
+  'custom',
+  'plaster_matte',
+  'raw_concrete',
 ]);
 
 export const materialConfigSchema = z.object({
@@ -59,6 +72,7 @@ export const materialConfigSchema = z.object({
   clearCoatIndexOfRefraction: z.number().min(1).max(2.5).optional(),
   environmentIntensity: z.number().min(0).max(2).optional(),
   floorPreset: floorPresetSchema.optional(),
+  wallPreset: wallPresetSchema.optional(),
 });
 
 // --- Assets ---
@@ -76,7 +90,14 @@ export const assetVariantsSchema = z.object({
 export const galleryModelTypeSchema = z.enum(['procedural', 'gltf']);
 
 export const decorationTypeSchema = z.enum(['gltf', 'procedural']);
-export const proceduralDecorationKindSchema = z.enum(['museum_bench', 'plant_pot', 'info_kiosk']);
+export const proceduralDecorationKindSchema = z.enum([
+  'museum_bench',
+  'plant_pot',
+  'info_kiosk',
+  'sculpture_platform',
+  'display_vitrine',
+  'reception_desk',
+]);
 
 export const createDecorationSchema = z.object({
   name: z.string().min(1).max(160),
@@ -112,7 +133,21 @@ export const galleryLayoutTypeSchema = z.enum([
   'angled_loop',
 ]);
 
-export const ceilingStyleSchema = z.enum(['flat_recessed', 'skylight_beams', 'coffered']);
+export const ceilingStyleSchema = z.enum([
+  'flat_recessed',
+  'skylight_beams',
+  'coffered',
+  'luminous_grid',
+  'pitched_truss_skylight',
+  'wood_slat_perimeter_skylight',
+  'exposed_joists',
+  'baffle_skylight',
+]);
+export const columnStyleSchema = z.enum(['none', 'square_concrete', 'round_concrete', 'cast_iron']);
+export const skirtingStyleSchema = z.enum(['flush', 'shadow_gap', 'vent_grille']);
+export const portalFrameStyleSchema = z.enum(['frameless', 'wood_trim']);
+export const windowStyleSchema = z.enum(['none', 'industrial_end_window', 'corner_slit', 'low_ribbon']);
+export const trackStyleSchema = z.enum(['wall_wash', 'perimeter_loop', 'recessed_slot', 'suspended_cable']);
 export const shadowQualitySchema = z.enum(['low', 'medium', 'high']);
 
 export const proceduralGalleryConfigSchema = z.object({
@@ -156,7 +191,15 @@ export const proceduralGalleryConfigSchema = z.object({
   beamSpacingMeters: z.number().min(1.2).max(4.5).optional(),
   skirtingHeightCm: z.number().min(0).max(25).optional(),
   skirtingColor: hexColorSchema.optional(),
+  skirtingStyle: skirtingStyleSchema.optional(),
   trackRailsEnabled: z.boolean().optional(),
+  trackStyle: trackStyleSchema.optional(),
+  columnStyle: columnStyleSchema.optional(),
+  portalFrameStyle: portalFrameStyleSchema.optional(),
+  windowStyle: windowStyleSchema.optional(),
+  accentWallColor: hexColorSchema.nullable().optional(),
+  partitionEdgeColor: hexColorSchema.nullable().optional(),
+  upperCoveHeightMeters: z.number().min(0).max(3).optional(),
 
   // V2 Lighting, Shadows & Post-Processing
   ambientIntensity: z.number().min(0.05).max(1.5).optional(),
@@ -412,6 +455,7 @@ export type MaterialConfig = z.infer<typeof materialConfigSchema>;
 export type AssetKind = z.infer<typeof assetKindSchema>;
 export type AssetVariants = z.infer<typeof assetVariantsSchema>;
 export type FloorPreset = z.infer<typeof floorPresetSchema>;
+export type WallPreset = z.infer<typeof wallPresetSchema>;
 export type DecorationType = z.infer<typeof decorationTypeSchema>;
 export type ProceduralDecorationKind = z.infer<typeof proceduralDecorationKindSchema>;
 export type CreateDecorationInput = z.infer<typeof createDecorationSchema>;
@@ -419,6 +463,11 @@ export type GalleryDecorationRule = z.infer<typeof galleryDecorationRuleSchema>;
 export type CreateDecorationPlacementInput = z.infer<typeof createDecorationPlacementSchema>;
 export type GalleryLayoutType = z.infer<typeof galleryLayoutTypeSchema>;
 export type CeilingStyle = z.infer<typeof ceilingStyleSchema>;
+export type ColumnStyle = z.infer<typeof columnStyleSchema>;
+export type SkirtingStyle = z.infer<typeof skirtingStyleSchema>;
+export type PortalFrameStyle = z.infer<typeof portalFrameStyleSchema>;
+export type WindowStyle = z.infer<typeof windowStyleSchema>;
+export type TrackStyle = z.infer<typeof trackStyleSchema>;
 export type ShadowQuality = z.infer<typeof shadowQualitySchema>;
 export type ProceduralGalleryConfig = z.infer<typeof proceduralGalleryConfigSchema>;
 export type GalleryModelMetadata = z.infer<typeof galleryModelMetadataSchema>;

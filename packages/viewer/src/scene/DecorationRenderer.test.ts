@@ -47,7 +47,14 @@ describe('@art-gallery/viewer DecorationRenderer & distribution', () => {
     const engine = new NullEngine();
     const scene = new Scene(engine);
 
-    for (const kind of ['museum_bench', 'plant_pot', 'info_kiosk'] as const) {
+    for (const kind of [
+      'museum_bench',
+      'plant_pot',
+      'info_kiosk',
+      'sculpture_platform',
+      'display_vitrine',
+      'reception_desk',
+    ] as const) {
       const node = await renderDecorationInScene(
         `test_${kind}`,
         {

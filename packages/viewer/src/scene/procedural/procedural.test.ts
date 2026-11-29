@@ -1,5 +1,5 @@
 import { NullEngine, PBRMaterial, Scene, Texture, UniversalCamera, Vector3 } from '@babylonjs/core';
-import { proceduralGalleryConfigSchema } from '@art-gallery/shared';
+import { GALLERY_ARCHITECTURAL_PRESETS, proceduralGalleryConfigSchema } from '@art-gallery/shared';
 import { describe, expect, it } from 'vitest';
 import { buildArchitecture } from './ArchitectureBuilder.js';
 import { generateFloorPlan } from './FloorPlanGenerator.js';
@@ -203,6 +203,64 @@ describe('@art-gallery/viewer procedural gallery V2', () => {
 
     rig.dispose();
     scene.dispose();
+    engine.dispose();
+  });
+
+  it('builds 100% PBR architecture for every architectural preset including new ceilings, columns, windows, portals, and accents', () => {
+    const engine = new NullEngine();
+
+    for (const preset of GALLERY_ARCHITECTURAL_PRESETS) {
+      const scene = new Scene(engine);
+      const parsed = proceduralGalleryConfigSchema.parse(preset.config);
+      const plan = generateFloorPlan(parsed);
+      const built = buildArchitecture(plan, parsed, scene);
+
+      expect(built.floorMeshes.length).toBeGreaterThanOrEqual(plan.rooms.length);
+      expect(built.wallMeshes.length).toBeGreaterThan(0);
+
+      for (const mesh of built.allMeshes) {
+        if (mesh.material) {
+          expect(mesh.material).toBeInstanceOf(PBRMaterial);
+        }
+      }
+
+      if (parsed.ceilingStyle === 'luminous_grid') {
+        expect(built.allMeshes.some((m) => m.name.startsWith('luminous_diffuser_'))).toBe(true);
+      } else if (parsed.ceilingStyle === 'pitched_truss_skylight') {
+        expect(built.allMeshes.some((m) => m.name.startsWith('truss_lower_'))).toBe(true);
+      } else if (parsed.ceilingStyle === 'wood_slat_perimeter_skylight') {
+        expect(built.allMeshes.some((m) => m.name.startsWith('wood_slat_'))).toBe(true);
+      } else if (parsed.ceilingStyle === 'exposed_joists') {
+        expect(built.allMeshes.some((m) => m.name.startsWith('joist_'))).toBe(true);
+      } else if (parsed.ceilingStyle === 'baffle_skylight') {
+        expect(built.allMeshes.some((m) => m.name.startsWith('baffle_'))).toBe(true);
+      }
+
+      if (parsed.columnStyle === 'cast_iron') {
+        expect(built.allMeshes.some((m) => m.name.startsWith('column_iron_'))).toBe(true);
+      } else if (parsed.columnStyle === 'round_concrete') {
+        expect(built.allMeshes.some((m) => m.name.startsWith('column_rnd_'))).toBe(true);
+      }
+
+      if (parsed.portalFrameStyle === 'wood_trim') {
+        expect(built.allMeshes.some((m) => m.name.startsWith('portal_trim_top_'))).toBe(true);
+      }
+      if (parsed.partitionEdgeColor && parsed.partitionWalls) {
+        expect(built.allMeshes.some((m) => m.name.startsWith('partition_edge_'))).toBe(true);
+      }
+      if ((parsed.upperCoveHeightMeters ?? 0) > 0) {
+        expect(built.allMeshes.some((m) => m.name.startsWith('upper_cove_'))).toBe(true);
+      }
+      if (parsed.skirtingStyle === 'vent_grille') {
+        expect(built.allMeshes.some((m) => m.name.startsWith('skirting_vent_'))).toBe(true);
+      }
+      if (parsed.windowStyle && parsed.windowStyle !== 'none') {
+        expect(built.allMeshes.some((m) => m.name.startsWith('window_'))).toBe(true);
+      }
+
+      scene.dispose();
+    }
+
     engine.dispose();
   });
 });

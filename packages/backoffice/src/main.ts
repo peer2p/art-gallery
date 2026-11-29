@@ -2,8 +2,11 @@ import './styles.css';
 import {
   createTranslator,
   detectBrowserLocale,
+  GALLERY_ARCHITECTURAL_PRESETS,
+  getGalleryArchitecturalPreset,
   type ArtistLink,
   type MaterialConfig,
+  type ProceduralGalleryConfig,
   type TranslationKey,
 } from '@art-gallery/shared';
 import { api, type ApiEntity } from './api.js';
@@ -568,6 +571,13 @@ function renderMasterForm(
     const ceilingMat: MaterialConfig = { ...defaultCeiling, ...((proc.ceilingMaterial ?? {}) as Partial<MaterialConfig>) };
     const layoutType = String(proc.layoutType ?? 'angled_loop');
     const ceilingStyle = String(proc.ceilingStyle ?? 'skylight_beams');
+    const skirtingStyle = String(proc.skirtingStyle ?? 'flush');
+    const trackStyle = String(proc.trackStyle ?? 'wall_wash');
+    const columnStyle = String(proc.columnStyle ?? 'none');
+    const portalFrameStyle = String(proc.portalFrameStyle ?? 'frameless');
+    const windowStyle = String(proc.windowStyle ?? 'none');
+    const accentWallColor = typeof proc.accentWallColor === 'string' && proc.accentWallColor ? proc.accentWallColor : null;
+    const partitionEdgeColor = typeof proc.partitionEdgeColor === 'string' && proc.partitionEdgeColor ? proc.partitionEdgeColor : null;
 
     const renderMatSummaryCard = (slot: 'floor' | 'wall' | 'ceiling', labelKey: TranslationKey, mat: MaterialConfig) => {
       const bump = mat.bumpTextureAssetId ?? mat.normalTextureAssetId;
@@ -595,6 +605,23 @@ function renderMasterForm(
           <div class="bo-field"><label>${escapeHtml(t('columns.name'))}</label><input name="name" required value="${escapeHtml(String(selected?.name ?? ''))}" /></div>
           <div class="bo-field"><label>${escapeHtml(t('columns.slug'))}</label><input name="slug" required value="${escapeHtml(String(selected?.slug ?? ''))}" /></div>
         </div>
+
+        <fieldset class="bo-fieldset">
+          <legend>${escapeHtml(t('backoffice.galleries.presetSection'))}</legend>
+          <div class="bo-row">
+            <div class="bo-field">
+              <select data-gallery-preset-select>
+                <option value="">${escapeHtml(t('backoffice.galleries.presetPlaceholder'))}</option>
+                ${GALLERY_ARCHITECTURAL_PRESETS.map(
+                  (preset) => `<option value="${escapeHtml(preset.id)}">${escapeHtml(t(preset.labelKey))}</option>`,
+                ).join('')}
+              </select>
+            </div>
+            <div class="bo-field">
+              <button type="button" class="bo-btn bo-btn--secondary" data-apply-gallery-preset>${escapeHtml(t('backoffice.galleries.presetApply'))}</button>
+            </div>
+          </div>
+        </fieldset>
 
         <fieldset class="bo-fieldset">
           <legend>${escapeHtml(t('backoffice.galleries.layoutSection'))}</legend>
@@ -629,15 +656,68 @@ function renderMasterForm(
             <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.ceilingStyle'))}</label>
               <select name="ceilingStyle">
                 <option value="skylight_beams" ${ceilingStyle === 'skylight_beams' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.ceilingSkylightBeams'))}</option>
+                <option value="luminous_grid" ${ceilingStyle === 'luminous_grid' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.ceilingLuminousGrid'))}</option>
+                <option value="pitched_truss_skylight" ${ceilingStyle === 'pitched_truss_skylight' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.ceilingPitchedTrussSkylight'))}</option>
+                <option value="wood_slat_perimeter_skylight" ${ceilingStyle === 'wood_slat_perimeter_skylight' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.ceilingWoodSlatPerimeterSkylight'))}</option>
+                <option value="exposed_joists" ${ceilingStyle === 'exposed_joists' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.ceilingExposedJoists'))}</option>
+                <option value="baffle_skylight" ${ceilingStyle === 'baffle_skylight' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.ceilingBaffleSkylight'))}</option>
                 <option value="flat_recessed" ${ceilingStyle === 'flat_recessed' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.ceilingFlat'))}</option>
                 <option value="coffered" ${ceilingStyle === 'coffered' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.ceilingCoffered'))}</option>
               </select>
             </div>
+            <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.columnStyle'))}</label>
+              <select name="columnStyle">
+                <option value="none" ${columnStyle === 'none' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.columnStyleNone'))}</option>
+                <option value="square_concrete" ${columnStyle === 'square_concrete' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.columnStyleSquareConcrete'))}</option>
+                <option value="round_concrete" ${columnStyle === 'round_concrete' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.columnStyleRoundConcrete'))}</option>
+                <option value="cast_iron" ${columnStyle === 'cast_iron' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.columnStyleCastIron'))}</option>
+              </select>
+            </div>
+            <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.portalFrameStyle'))}</label>
+              <select name="portalFrameStyle">
+                <option value="frameless" ${portalFrameStyle === 'frameless' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.portalFrameFrameless'))}</option>
+                <option value="wood_trim" ${portalFrameStyle === 'wood_trim' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.portalFrameWoodTrim'))}</option>
+              </select>
+            </div>
+            <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.windowStyle'))}</label>
+              <select name="windowStyle">
+                <option value="none" ${windowStyle === 'none' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.windowStyleNone'))}</option>
+                <option value="industrial_end_window" ${windowStyle === 'industrial_end_window' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.windowStyleIndustrialEnd'))}</option>
+                <option value="corner_slit" ${windowStyle === 'corner_slit' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.windowStyleCornerSlit'))}</option>
+                <option value="low_ribbon" ${windowStyle === 'low_ribbon' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.windowStyleLowRibbon'))}</option>
+              </select>
+            </div>
+          </div>
+          <div class="bo-row">
+            <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.skirtingStyle'))}</label>
+              <select name="skirtingStyle">
+                <option value="flush" ${skirtingStyle === 'flush' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.skirtingStyleFlush'))}</option>
+                <option value="shadow_gap" ${skirtingStyle === 'shadow_gap' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.skirtingStyleShadowGap'))}</option>
+                <option value="vent_grille" ${skirtingStyle === 'vent_grille' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.skirtingStyleVentGrille'))}</option>
+              </select>
+            </div>
             <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.skirtingHeightCm'))}</label><input name="skirtingHeightCm" type="number" min="0" max="25" value="${String(proc.skirtingHeightCm ?? 10)}" /></div>
             <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.skirtingColor'))}</label>${renderColorInput('skirtingColor', String(proc.skirtingColor ?? '#3f3f46'), '#3f3f46')}</div>
+            <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.upperCoveHeightMeters'))}</label><input name="upperCoveHeightMeters" type="number" min="0" max="3" step="any" value="${String(proc.upperCoveHeightMeters ?? 0)}" /></div>
           </div>
           <div class="bo-row">
             <div class="bo-field"><label><input name="trackRailsEnabled" type="checkbox" ${proc.trackRailsEnabled !== false ? 'checked' : ''} /> ${escapeHtml(t('backoffice.galleries.trackRailsEnabled'))}</label></div>
+            <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.trackStyle'))}</label>
+              <select name="trackStyle">
+                <option value="wall_wash" ${trackStyle === 'wall_wash' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.trackStyleWallWash'))}</option>
+                <option value="perimeter_loop" ${trackStyle === 'perimeter_loop' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.trackStylePerimeterLoop'))}</option>
+                <option value="recessed_slot" ${trackStyle === 'recessed_slot' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.trackStyleRecessedSlot'))}</option>
+                <option value="suspended_cable" ${trackStyle === 'suspended_cable' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.trackStyleSuspendedCable'))}</option>
+              </select>
+            </div>
+            <div class="bo-field">
+              <label><input type="checkbox" name="enableAccentWallColor" ${accentWallColor ? 'checked' : ''} /> ${escapeHtml(t('backoffice.galleries.accentWallColor'))}</label>
+              ${renderColorInput('accentWallColor', accentWallColor ?? '#4f5d47', '#4f5d47')}
+            </div>
+            <div class="bo-field">
+              <label><input type="checkbox" name="enablePartitionEdgeColor" ${partitionEdgeColor ? 'checked' : ''} /> ${escapeHtml(t('backoffice.galleries.partitionEdgeColor'))}</label>
+              ${renderColorInput('partitionEdgeColor', partitionEdgeColor ?? '#d9480f', '#d9480f')}
+            </div>
           </div>
         </fieldset>
 
@@ -776,6 +856,9 @@ function renderMasterForm(
               <option value="museum_bench" ${procKind === 'museum_bench' ? 'selected' : ''}>${escapeHtml(t('backoffice.decorations.kindBench'))}</option>
               <option value="plant_pot" ${procKind === 'plant_pot' ? 'selected' : ''}>${escapeHtml(t('backoffice.decorations.kindPlantPot'))}</option>
               <option value="info_kiosk" ${procKind === 'info_kiosk' ? 'selected' : ''}>${escapeHtml(t('backoffice.decorations.kindInfoKiosk'))}</option>
+              <option value="sculpture_platform" ${procKind === 'sculpture_platform' ? 'selected' : ''}>${escapeHtml(t('backoffice.decorations.kindSculpturePlatform'))}</option>
+              <option value="display_vitrine" ${procKind === 'display_vitrine' ? 'selected' : ''}>${escapeHtml(t('backoffice.decorations.kindDisplayVitrine'))}</option>
+              <option value="reception_desk" ${procKind === 'reception_desk' ? 'selected' : ''}>${escapeHtml(t('backoffice.decorations.kindReceptionDesk'))}</option>
             </select>
           </div>
         </div>
@@ -1107,6 +1190,7 @@ function bindMasterFormEvents(
           value: current,
           textures: refs.texturesList,
           showFloorPreset: slot === 'floor',
+          showWallPreset: slot === 'wall',
           t,
           onSave: (next) => {
             hiddenInput.value = JSON.stringify(next);
@@ -1120,6 +1204,77 @@ function bindMasterFormEvents(
           },
         });
       });
+    });
+
+    const applyPresetBtn = form.querySelector<HTMLButtonElement>('[data-apply-gallery-preset]');
+    const presetSelect = form.querySelector<HTMLSelectElement>('[data-gallery-preset-select]');
+    applyPresetBtn?.addEventListener('click', () => {
+      const preset = getGalleryArchitecturalPreset(presetSelect?.value ?? '');
+      if (!preset) return;
+      const cfg: ProceduralGalleryConfig = preset.config;
+
+      const setField = (name: string, val: string | number | undefined) => {
+        if (val === undefined) return;
+        const el = form.querySelector<HTMLInputElement | HTMLSelectElement>(`[name="${name}"]`);
+        if (el) el.value = String(val);
+      };
+      const setCheck = (name: string, checked: boolean) => {
+        const el = form.querySelector<HTMLInputElement>(`input[name="${name}"]`);
+        if (el) el.checked = checked;
+      };
+      const setColor = (name: string, hex: string) => {
+        const swatch = form.querySelector<HTMLInputElement>(`input[type="color"][name="${name}"]`);
+        if (!swatch) return;
+        swatch.value = hex;
+        const hexText = swatch.closest('[data-color-control]')?.querySelector<HTMLInputElement>('[data-color-hex]');
+        if (hexText) hexText.value = hex;
+      };
+      const setMat = (slot: 'floor' | 'wall' | 'ceiling', mat: MaterialConfig) => {
+        const hidden = form.querySelector<HTMLInputElement>(`input[name="${slot}MaterialJson"]`);
+        if (hidden) hidden.value = JSON.stringify(mat);
+        const chip = form.querySelector<HTMLElement>(`[data-mat-chip="${slot}"]`);
+        if (chip) chip.style.background = mat.albedoColor;
+        const metaEl = form.querySelector<HTMLElement>(`[data-mat-meta="${slot}"]`);
+        if (metaEl) {
+          const bump = mat.bumpTextureAssetId ?? mat.normalTextureAssetId;
+          metaEl.textContent = `${mat.albedoColor} · R:${mat.roughness} M:${mat.metallic}${mat.albedoTextureAssetId ? ' · Tex' : ''}${bump ? ' · Bump' : ''}`;
+        }
+      };
+
+      setField('layoutType', cfg.layoutType ?? 'angled_loop');
+      setField('roomCount', cfg.roomCount ?? 1);
+      setField('widthMeters', cfg.widthMeters);
+      setField('depthMeters', cfg.depthMeters);
+      setField('heightMeters', cfg.heightMeters);
+      setCheck('corridorsBetweenRooms', Boolean(cfg.corridorsBetweenRooms));
+      setField('corridorWidthMeters', cfg.corridorWidthMeters ?? 3.6);
+      setField('corridorLengthMeters', cfg.corridorLengthMeters ?? 5);
+      setField('portalWidthMeters', cfg.portalWidthMeters ?? 4.2);
+      setField('wallThicknessMeters', cfg.wallThicknessMeters ?? 0.35);
+      setCheck('partitionWalls', Boolean(cfg.partitionWalls));
+      setField('ceilingStyle', cfg.ceilingStyle ?? 'skylight_beams');
+      setField('columnStyle', cfg.columnStyle ?? 'none');
+      setField('portalFrameStyle', cfg.portalFrameStyle ?? 'frameless');
+      setField('windowStyle', cfg.windowStyle ?? 'none');
+      setField('skirtingStyle', cfg.skirtingStyle ?? 'flush');
+      setField('skirtingHeightCm', cfg.skirtingHeightCm ?? 10);
+      setColor('skirtingColor', cfg.skirtingColor ?? '#3f3f46');
+      setField('upperCoveHeightMeters', cfg.upperCoveHeightMeters ?? 0);
+      setCheck('trackRailsEnabled', cfg.trackRailsEnabled !== false);
+      setField('trackStyle', cfg.trackStyle ?? 'wall_wash');
+      setCheck('enableAccentWallColor', Boolean(cfg.accentWallColor));
+      if (cfg.accentWallColor) setColor('accentWallColor', cfg.accentWallColor);
+      setCheck('enablePartitionEdgeColor', Boolean(cfg.partitionEdgeColor));
+      if (cfg.partitionEdgeColor) setColor('partitionEdgeColor', cfg.partitionEdgeColor);
+      setField('lightingPreset', cfg.lightingPreset ?? 'warm_museum');
+      setField('spotColorTempKelvin', cfg.spotColorTempKelvin ?? 3600);
+      setField('spotIntensity', cfg.spotIntensity ?? 1.3);
+      setField('ambientIntensity', cfg.ambientIntensity ?? 0.65);
+      setCheck('shadowsEnabled', cfg.shadowsEnabled !== false);
+      setCheck('bloomEnabled', cfg.bloomEnabled !== false);
+      setMat('wall', cfg.wallMaterial);
+      setMat('floor', cfg.floorMaterial);
+      setMat('ceiling', cfg.ceilingMaterial);
     });
   }
 
@@ -1272,9 +1427,19 @@ async function buildFormPayload(
         wallThicknessMeters: Number(fd.get('wallThicknessMeters') || 0.35),
         partitionWalls: fd.get('partitionWalls') === 'on',
         ceilingStyle: String(fd.get('ceilingStyle') || 'skylight_beams'),
+        columnStyle: String(fd.get('columnStyle') || 'none'),
+        portalFrameStyle: String(fd.get('portalFrameStyle') || 'frameless'),
+        windowStyle: String(fd.get('windowStyle') || 'none'),
+        skirtingStyle: String(fd.get('skirtingStyle') || 'flush'),
         skirtingHeightCm: Number(fd.get('skirtingHeightCm') ?? 10),
         skirtingColor: String(fd.get('skirtingColor') || '#3f3f46'),
+        upperCoveHeightMeters: Math.max(0, Math.min(3, Number(fd.get('upperCoveHeightMeters') ?? 0))),
         trackRailsEnabled: fd.get('trackRailsEnabled') === 'on',
+        trackStyle: String(fd.get('trackStyle') || 'wall_wash'),
+        accentWallColor:
+          fd.get('enableAccentWallColor') === 'on' ? String(fd.get('accentWallColor') || '#4f5d47') : null,
+        partitionEdgeColor:
+          fd.get('enablePartitionEdgeColor') === 'on' ? String(fd.get('partitionEdgeColor') || '#d9480f') : null,
         lightingPreset: String(fd.get('lightingPreset') || 'warm_museum'),
         spotColorTempKelvin: Number(fd.get('spotColorTempKelvin') || 3600),
         spotIntensity: Number(fd.get('spotIntensity') ?? 1.3),
