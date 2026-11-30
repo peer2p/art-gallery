@@ -1,39 +1,81 @@
 import {
   AbstractMesh,
   Animation,
+  Color3,
   Color4,
   CubicEase,
   EasingFunction,
   Engine,
   FreeCameraMouseInput,
+  LinesMesh,
+  Mesh,
+  MeshBuilder,
   Scene,
   SceneLoader,
+  StandardMaterial,
   TransformNode,
   UniversalCamera,
   Vector3,
 } from '@babylonjs/core';
 import '@babylonjs/loaders/glTF';
 import type { ProceduralGalleryConfig, Vector3 as Vec3Dto } from '@art-gallery/shared';
-import type { ExhibitionPayload, ResolvedDecorationPlacement, ResolvedPlacement } from '../types.js';
+import type { DecorationSpec, ExhibitionPayload, ResolvedDecorationPlacement, ResolvedPlacement } from '../types.js';
 import { renderPlacementInScene } from './ArtworkRenderer.js';
 import {
   computeDistributedDecorationPositions,
   renderDecorationInScene,
 } from './DecorationRenderer.js';
+import {
+  clampDecorationToRoomAndWalls,
+  computeAlignedArtworkPosition,
+  computeArtworkPreviewBounds,
+  computeRotatedHalfExtents,
+  DEFAULT_REFERENCE_LINES,
+  getProceduralDecorationFootprint,
+  stepRotationDeg,
+  wallSegmentToObstacle,
+  type ArtworkAlignMode,
+  type ArtworkPreviewBounds,
+  type ArtworkPreviewSpec,
+  type ClampedDecorationPosition,
+  type GuideGridOptions,
+  type WallObstacle,
+} from './PlacementHelpers.js';
 import { buildArchitecture } from './procedural/ArchitectureBuilder.js';
-import { generateFloorPlan } from './procedural/FloorPlanGenerator.js';
+import { generateFloorPlan, type FloorPlan } from './procedural/FloorPlanGenerator.js';
 import { buildLightingRig, type LightingRigHandle } from './procedural/LightingRig.js';
+
+export {
+  clampDecorationToRoomAndWalls,
+  computeAlignedArtworkPosition,
+  computeArtworkPreviewBounds,
+  computeRotatedHalfExtents,
+  DEFAULT_REFERENCE_LINES,
+  getProceduralDecorationFootprint,
+  stepRotationDeg,
+  wallSegmentToObstacle,
+  type ArtworkAlignMode,
+  type ArtworkPreviewBounds,
+  type ArtworkPreviewSpec,
+  type ClampedDecorationPosition,
+  type GuideGridOptions,
+  type WallObstacle,
+};
+
+export type EditCategory = 'artworks' | 'decorations';
 
 export interface SurfacePickResult {
   placementType: 'wall' | 'floor';
   position: Vec3Dto;
   rotation: Vec3Dto;
   surfaceMeshName: string;
+  wallHeightMeters?: number;
 }
 
 export interface GalleryEngineCallbacks {
   onSelectPlacement?: (placement: ResolvedPlacement) => void;
   onRemovePlacement?: (placement: ResolvedPlacement) => void;
+  onSelectDecorationPlacement?: (placement: ResolvedDecorationPlacement) => void;
   onRemoveDecorationPlacement?: (placement: ResolvedDecorationPlacement) => void;
   onSurfacePick?: (pick: SurfacePickResult) => void;
 }
@@ -85,6 +127,37 @@ export class GalleryEngine {
   private placements: ResolvedPlacement[] = [];
   private decorationPlacements: ResolvedDecorationPlacement[] = [];
   private editMode = false;
+  private editCategory: EditCategory = 'artworks';
+  private currentPlan: FloorPlan | null = null;
+  private wallObstacles: WallObstacle[] = [];
+  private wallHeightMeters = 4.6;
+  private guideGridOptions: GuideGridOptions = {
+    enabled: false,
+    alignMode: 'eye_level',
+    referenceLineMeters: DEFAULT_REFERENCE_LINES.eye_level,
+    gridStepMeters: 0.25,
+    snapHorizontal: true,
+  };
+  private guideGridMeshes: LinesMesh[] = [];
+  private artworkPreviewSpec: ArtworkPreviewSpec | null = null;
+  private artworkPreviewBounds: ArtworkPreviewBounds | null = null;
+  private artworkPreviewNode: TransformNode | null = null;
+  private artworkPreviewMat: StandardMaterial | null = null;
+  private lastHoverArtworkSurface: {
+    placementType: 'wall' | 'floor';
+    x: number;
+    y: number;
+    z: number;
+    rotationY: number;
+    wallHeightMeters: number;
+  } | null = null;
+  private decorationPreviewSpec: DecorationSpec | null = null;
+  private decorationPreviewRotDeg = 0;
+  private decorationPreviewNode: TransformNode | null = null;
+  private decorationPreviewMat: StandardMaterial | null = null;
+  private lastHoverFloorPoint: { x: number; z: number } | null = null;
+  private selectedDecorationPlacementId: string | null = null;
+  private selectionRingMesh: Mesh | null = null;
   private callbacks: GalleryEngineCallbacks;
   private apiBase: string;
 
@@ -132,6 +205,129 @@ export class GalleryEngine {
 
   public setEditMode(enabled: boolean): void {
     this.editMode = enabled;
+    if (!enabled) {
+      this.disposeGuideGrid();
+      this.disposeArtworkPreview();
+      this.disposeDecorationPreview();
+      this.setSelectedDecorationPlacement(null);
+    }
+  }
+
+  public setEditCategory(category: EditCategory): void {
+    this.editCategory = category;
+    if (category !== 'artworks') {
+      this.disposeArtworkPreview();
+    } else if (this.artworkPreviewSpec) {
+      if (!this.artworkPreviewNode) {
+        this.rebuildArtworkPreviewMesh();
+      }
+      if (this.lastHoverArtworkSurface) {
+        this.updateArtworkPreviewAt(this.lastHoverArtworkSurface);
+      }
+    }
+    if (category !== 'decorations') {
+      this.disposeDecorationPreview();
+      this.setSelectedDecorationPlacement(null);
+    } else if (this.decorationPreviewSpec && this.lastHoverFloorPoint) {
+      this.updateDecorationPreviewAt(this.lastHoverFloorPoint.x, this.lastHoverFloorPoint.z);
+    }
+  }
+
+  public setGuideGrid(options: GuideGridOptions): void {
+    this.guideGridOptions = { ...options };
+    this.rebuildGuideGrid();
+    if (
+      this.editMode &&
+      this.editCategory === 'artworks' &&
+      this.artworkPreviewNode?.isEnabled() &&
+      this.lastHoverArtworkSurface
+    ) {
+      this.updateArtworkPreviewAt(this.lastHoverArtworkSurface);
+    }
+  }
+
+  public setArtworkPreview(spec: ArtworkPreviewSpec | null): void {
+    this.artworkPreviewSpec = spec;
+    if (!spec || this.editCategory !== 'artworks') {
+      this.artworkPreviewBounds = null;
+      this.disposeArtworkPreview();
+      return;
+    }
+    this.artworkPreviewBounds = computeArtworkPreviewBounds(spec);
+    this.rebuildArtworkPreviewMesh();
+    if (this.lastHoverArtworkSurface) {
+      this.updateArtworkPreviewAt(this.lastHoverArtworkSurface);
+    }
+  }
+
+  public getWallHeightMeters(): number {
+    return this.wallHeightMeters;
+  }
+
+  public resize(): void {
+    this.engine.resize();
+  }
+
+  public setDecorationPreview(spec: DecorationSpec | null, rotationYDeg: number): void {
+    this.decorationPreviewSpec = spec;
+    this.decorationPreviewRotDeg = stepRotationDeg(rotationYDeg, 0);
+    if (!spec || this.editCategory !== 'decorations') {
+      this.disposeDecorationPreview();
+      return;
+    }
+    this.rebuildDecorationPreviewMesh();
+    if (this.lastHoverFloorPoint) {
+      this.updateDecorationPreviewAt(this.lastHoverFloorPoint.x, this.lastHoverFloorPoint.z);
+    }
+  }
+
+  public setSelectedDecorationPlacement(placementId: string | null): void {
+    this.selectedDecorationPlacementId = placementId;
+    this.selectionRingMesh?.dispose();
+    this.selectionRingMesh = null;
+
+    if (!placementId) return;
+    const placement = this.decorationPlacements.find((p) => p.id === placementId);
+    if (!placement) return;
+
+    const fp = getProceduralDecorationFootprint(placement.decoration.proceduralKind);
+    const scale = Math.max(0.01, (placement.decoration.scale || 1) * (placement.scaleOverride || 1));
+    const radius = Math.max(fp.width, fp.depth) * scale * 0.55 + 0.14;
+    const ring = MeshBuilder.CreateTorus(
+      'editor_dec_selection_ring',
+      { diameter: radius * 2, thickness: 0.045, tessellation: 36 },
+      this.scene,
+    );
+    ring.position = new Vector3(placement.position.x, 0.03, placement.position.z);
+    const mat = new StandardMaterial('editor_dec_selection_mat', this.scene);
+    mat.diffuseColor = new Color3(0.96, 0.62, 0.04);
+    mat.emissiveColor = new Color3(0.96, 0.62, 0.04);
+    mat.disableLighting = true;
+    ring.material = mat;
+    ring.isPickable = false;
+    this.selectionRingMesh = ring;
+  }
+
+  public clampDecorationPosition(
+    x: number,
+    z: number,
+    decoration: DecorationSpec,
+    rotationYRad: number,
+    scaleOverride = 1,
+  ): ClampedDecorationPosition {
+    const baseFootprint =
+      decoration.type === 'procedural'
+        ? getProceduralDecorationFootprint(decoration.proceduralKind)
+        : { width: 0.9, depth: 0.9 };
+    const finalScale = Math.max(0.01, (decoration.scale || 1) * (scaleOverride || 1));
+    const { halfX, halfZ } = computeRotatedHalfExtents(
+      baseFootprint.width,
+      baseFootprint.depth,
+      finalScale,
+      rotationYRad,
+    );
+    const rooms = this.currentPlan?.rooms ?? [];
+    return clampDecorationToRoomAndWalls(x, z, halfX, halfZ, rooms, this.wallObstacles);
   }
 
   public async loadExhibition(payload: ExhibitionPayload): Promise<void> {
@@ -146,9 +342,29 @@ export class GalleryEngine {
     if (gallery.modelType === 'gltf' && gallery.modelAssetUrl) {
       await this.loadGltfRoom(gallery.modelAssetUrl, gallery.modelMetadata);
       const fallbackPlan = generateFloorPlan({ ...roomConfig, layoutType: 'single_hall', roomCount: 1 });
+      this.currentPlan = null;
+      this.wallHeightMeters = roomConfig.heightMeters ?? 4.6;
+      this.wallObstacles = this.wallMeshes
+        .map((m) => {
+          m.computeWorldMatrix(true);
+          const bb = m.getBoundingInfo()?.boundingBox;
+          if (!bb) return null;
+          return {
+            minX: bb.minimumWorld.x,
+            maxX: bb.maximumWorld.x,
+            minZ: bb.minimumWorld.z,
+            maxZ: bb.maximumWorld.z,
+          };
+        })
+        .filter((o): o is WallObstacle => o !== null);
       this.lightingRig = buildLightingRig(fallbackPlan, roomConfig, [], this.camera, this.scene);
     } else {
       const plan = generateFloorPlan(roomConfig);
+      this.currentPlan = plan;
+      this.wallHeightMeters = roomConfig.heightMeters ?? 4.6;
+      this.wallObstacles = plan.walls
+        .filter((w) => w.side === 'partition')
+        .map((w) => wallSegmentToObstacle(w));
       const built = buildArchitecture(plan, roomConfig, this.scene, this.apiBase);
       this.floorMeshes = built.floorMeshes;
       this.wallMeshes = built.wallMeshes;
@@ -197,6 +413,10 @@ export class GalleryEngine {
     for (const decPlacement of this.decorationPlacements) {
       await this.addOrUpdateDecorationPlacement(decPlacement);
     }
+
+    if (this.guideGridOptions.enabled) {
+      this.rebuildGuideGrid();
+    }
   }
 
   public async addOrUpdateDecorationPlacement(placement: ResolvedDecorationPlacement): Promise<void> {
@@ -207,7 +427,9 @@ export class GalleryEngine {
     } else {
       this.decorationPlacements.push(placement);
     }
-    const rotY = placement.rotation.y || ((placement.decoration.rotationYDeg ?? 0) * Math.PI) / 180;
+    const rotY = Number.isFinite(placement.rotation?.y)
+      ? placement.rotation.y
+      : ((placement.decoration.rotationYDeg ?? 0) * Math.PI) / 180;
     const node = await renderDecorationInScene(
       placement.id,
       placement.decoration,
@@ -219,12 +441,18 @@ export class GalleryEngine {
     );
     for (const m of node.getChildMeshes()) this.lightingRig?.addShadowCaster(m);
     this.decorationNodes.set(placement.id, node);
+    if (this.selectedDecorationPlacementId === placement.id) {
+      this.setSelectedDecorationPlacement(placement.id);
+    }
   }
 
   public removeDecorationPlacement(placementId: string): void {
     this.decorationNodes.get(placementId)?.dispose();
     this.decorationNodes.delete(placementId);
     this.decorationPlacements = this.decorationPlacements.filter((p) => p.id !== placementId);
+    if (this.selectedDecorationPlacementId === placementId) {
+      this.setSelectedDecorationPlacement(null);
+    }
   }
 
   public async addOrUpdatePlacement(placement: ResolvedPlacement): Promise<void> {
@@ -235,7 +463,7 @@ export class GalleryEngine {
     } else {
       this.placements.push(placement);
     }
-    const node = await renderPlacementInScene(placement, this.scene, () => {});
+    const node = await renderPlacementInScene(placement, this.scene, () => {}, { apiBase: this.apiBase });
     for (const childMesh of node.getChildMeshes()) {
       childMesh.receiveShadows = true;
       this.lightingRig?.addShadowCaster(childMesh);
@@ -275,6 +503,12 @@ export class GalleryEngine {
   }
 
   private clearSceneContent(): void {
+    this.disposeGuideGrid();
+    this.disposeArtworkPreview();
+    this.disposeDecorationPreview();
+    this.lastHoverArtworkSurface = null;
+    this.lastHoverFloorPoint = null;
+    this.setSelectedDecorationPlacement(null);
     this.lightingRig?.dispose();
     this.lightingRig = null;
     for (const node of this.placementNodes.values()) node.dispose();
@@ -282,10 +516,386 @@ export class GalleryEngine {
     for (const node of this.decorationNodes.values()) node.dispose();
     this.decorationNodes.clear();
     this.decorationPlacements = [];
+    this.currentPlan = null;
+    this.wallObstacles = [];
     for (const mesh of [...this.scene.meshes]) mesh.dispose();
     for (const light of [...this.scene.lights]) light.dispose();
     this.floorMeshes = [];
     this.wallMeshes = [];
+  }
+
+  private disposeGuideGrid(): void {
+    for (const line of this.guideGridMeshes) line.dispose();
+    this.guideGridMeshes = [];
+  }
+
+  private rebuildGuideGrid(): void {
+    this.disposeGuideGrid();
+    if (!this.guideGridOptions.enabled || !this.currentPlan) return;
+
+    const displayWalls = this.currentPlan.walls.filter((w) => w.isDisplayWall);
+    if (displayWalls.length === 0) return;
+
+    const gridLines: Vector3[][] = [];
+    const accentLines: Vector3[][] = [];
+    const majorStep = Math.max(0.25, this.guideGridOptions.gridStepMeters * 2);
+
+    for (const seg of displayWalls) {
+      const tangentX = Math.cos(seg.rotationY);
+      const tangentZ = -Math.sin(seg.rotationY);
+      const normalX = Math.sin(seg.rotationY);
+      const normalZ = Math.cos(seg.rotationY);
+      const sides = seg.side === 'partition' ? [1, -1] : [1];
+      const halfL = seg.length / 2;
+      const offsetDist = seg.thickness / 2 + 0.012;
+
+      for (const sideSign of sides) {
+        const baseX = seg.centerX + normalX * sideSign * offsetDist;
+        const baseZ = seg.centerZ + normalZ * sideSign * offsetDist;
+
+        // Vertical grid lines along wall length
+        for (let u = -Math.floor(halfL / majorStep) * majorStep; u <= halfL - 0.01; u += majorStep) {
+          if (Math.abs(u) > halfL - 0.01) continue;
+          const x = baseX + tangentX * u;
+          const z = baseZ + tangentZ * u;
+          gridLines.push([new Vector3(x, 0.05, z), new Vector3(x, seg.height - 0.05, z)]);
+        }
+
+        // Horizontal grid lines along wall height
+        for (let y = majorStep; y < seg.height - 0.05; y += majorStep) {
+          gridLines.push([
+            new Vector3(baseX - tangentX * halfL, y, baseZ - tangentZ * halfL),
+            new Vector3(baseX + tangentX * halfL, y, baseZ + tangentZ * halfL),
+          ]);
+        }
+
+        // Highlighted alignment reference line
+        const refY =
+          this.guideGridOptions.alignMode === 'wall_center'
+            ? seg.height / 2
+            : this.guideGridOptions.alignMode === 'free' || this.guideGridOptions.alignMode === 'grid'
+              ? null
+              : this.guideGridOptions.referenceLineMeters;
+
+        if (refY !== null && refY > 0.05 && refY < seg.height - 0.05) {
+          const accentOffset = seg.thickness / 2 + 0.016;
+          const ax = seg.centerX + normalX * sideSign * accentOffset;
+          const az = seg.centerZ + normalZ * sideSign * accentOffset;
+          accentLines.push([
+            new Vector3(ax - tangentX * halfL, refY, az - tangentZ * halfL),
+            new Vector3(ax + tangentX * halfL, refY, az + tangentZ * halfL),
+          ]);
+        }
+      }
+    }
+
+    if (gridLines.length > 0) {
+      const mesh = MeshBuilder.CreateLineSystem('editor_guide_grid', { lines: gridLines }, this.scene);
+      mesh.color = new Color3(0.32, 0.56, 0.88);
+      mesh.alpha = 0.42;
+      mesh.isPickable = false;
+      this.guideGridMeshes.push(mesh);
+    }
+
+    if (accentLines.length > 0) {
+      const refMesh = MeshBuilder.CreateLineSystem('editor_guide_ref_line', { lines: accentLines }, this.scene);
+      refMesh.color = new Color3(0.96, 0.62, 0.04);
+      refMesh.alpha = 0.92;
+      refMesh.isPickable = false;
+      this.guideGridMeshes.push(refMesh);
+    }
+  }
+
+  private disposeArtworkPreview(): void {
+    this.artworkPreviewNode?.dispose();
+    this.artworkPreviewNode = null;
+    this.artworkPreviewMat?.dispose();
+    this.artworkPreviewMat = null;
+  }
+
+  private rebuildArtworkPreviewMesh(): void {
+    this.disposeArtworkPreview();
+    if (!this.artworkPreviewSpec || !this.artworkPreviewBounds) return;
+
+    const bounds = this.artworkPreviewBounds;
+    const root = new TransformNode('editor_art_preview_root', this.scene);
+    const mat = new StandardMaterial('editor_art_preview_mat', this.scene);
+    mat.diffuseColor = new Color3(0.12, 0.58, 0.96);
+    mat.emissiveColor = new Color3(0.12, 0.58, 0.96);
+    mat.alpha = 0.16;
+    mat.disableLighting = true;
+    mat.backFaceCulling = false;
+
+    const w = bounds.outerWidth;
+    const h = bounds.outerHeight;
+    const d = bounds.outerDepth;
+    const hw = w / 2;
+    const hh = h / 2;
+
+    if (this.artworkPreviewSpec.kind === 'painting') {
+      const zBack = 0.006;
+      const zFront = zBack + d;
+
+      const box = MeshBuilder.CreateBox(
+        'editor_art_preview_box',
+        { width: w, height: h, depth: d },
+        this.scene,
+      );
+      box.position.z = (zBack + zFront) / 2;
+      box.material = mat;
+      box.isPickable = false;
+      box.parent = root;
+
+      const c000 = new Vector3(-hw, -hh, zBack);
+      const c100 = new Vector3(hw, -hh, zBack);
+      const c110 = new Vector3(hw, hh, zBack);
+      const c010 = new Vector3(-hw, hh, zBack);
+      const c001 = new Vector3(-hw, -hh, zFront);
+      const c101 = new Vector3(hw, -hh, zFront);
+      const c111 = new Vector3(hw, hh, zFront);
+      const c011 = new Vector3(-hw, hh, zFront);
+
+      const crossArm = Math.min(0.08, Math.min(w, h) * 0.18);
+      const zCross = zFront + 0.002;
+      const outerEdges: Vector3[][] = [
+        [c000, c100],
+        [c100, c110],
+        [c110, c010],
+        [c010, c000],
+        [c001, c101],
+        [c101, c111],
+        [c111, c011],
+        [c011, c001],
+        [c000, c001],
+        [c100, c101],
+        [c110, c111],
+        [c010, c011],
+        [new Vector3(-crossArm, 0, zCross), new Vector3(crossArm, 0, zCross)],
+        [new Vector3(0, -crossArm, zCross), new Vector3(0, crossArm, zCross)],
+      ];
+
+      const wire = MeshBuilder.CreateLineSystem(
+        'editor_art_preview_wireframe',
+        { lines: outerEdges },
+        this.scene,
+      );
+      wire.color = new Color3(0.12, 0.58, 0.96);
+      wire.alpha = 0.95;
+      wire.isPickable = false;
+      wire.parent = root;
+
+      if (bounds.hasFrame) {
+        const ihw = bounds.innerWidth / 2;
+        const ihh = bounds.innerHeight / 2;
+        const innerLines: Vector3[][] = [
+          [new Vector3(-ihw, -ihh, zCross), new Vector3(ihw, -ihh, zCross)],
+          [new Vector3(ihw, -ihh, zCross), new Vector3(ihw, ihh, zCross)],
+          [new Vector3(ihw, ihh, zCross), new Vector3(-ihw, ihh, zCross)],
+          [new Vector3(-ihw, ihh, zCross), new Vector3(-ihw, -ihh, zCross)],
+        ];
+        const innerWire = MeshBuilder.CreateLineSystem(
+          'editor_art_preview_inner_wireframe',
+          { lines: innerLines },
+          this.scene,
+        );
+        innerWire.color = new Color3(0.96, 0.62, 0.04);
+        innerWire.alpha = 0.8;
+        innerWire.isPickable = false;
+        innerWire.parent = root;
+      }
+    } else {
+      const hd = d / 2;
+      const yMin = 0.005;
+      const yMax = h;
+
+      const box = MeshBuilder.CreateBox(
+        'editor_art_preview_box',
+        { width: w, height: h, depth: d },
+        this.scene,
+      );
+      box.position.y = h / 2;
+      box.material = mat;
+      box.isPickable = false;
+      box.parent = root;
+
+      const b0 = new Vector3(-hw, yMin, -hd);
+      const b1 = new Vector3(hw, yMin, -hd);
+      const b2 = new Vector3(hw, yMin, hd);
+      const b3 = new Vector3(-hw, yMin, hd);
+      const t0 = new Vector3(-hw, yMax, -hd);
+      const t1 = new Vector3(hw, yMax, -hd);
+      const t2 = new Vector3(hw, yMax, hd);
+      const t3 = new Vector3(-hw, yMax, hd);
+
+      const wire = MeshBuilder.CreateLineSystem(
+        'editor_art_preview_wireframe',
+        {
+          lines: [
+            [b0, b1],
+            [b1, b2],
+            [b2, b3],
+            [b3, b0],
+            [t0, t1],
+            [t1, t2],
+            [t2, t3],
+            [t3, t0],
+            [b0, t0],
+            [b1, t1],
+            [b2, t2],
+            [b3, t3],
+          ],
+        },
+        this.scene,
+      );
+      wire.color = new Color3(0.12, 0.58, 0.96);
+      wire.alpha = 0.95;
+      wire.isPickable = false;
+      wire.parent = root;
+
+      if (bounds.pedestalHeight > 0) {
+        const py = bounds.pedestalHeight;
+        const p0 = new Vector3(-hw, py, -hd);
+        const p1 = new Vector3(hw, py, -hd);
+        const p2 = new Vector3(hw, py, hd);
+        const p3 = new Vector3(-hw, py, hd);
+        const pedLine = MeshBuilder.CreateLineSystem(
+          'editor_art_preview_pedestal_line',
+          {
+            lines: [
+              [p0, p1],
+              [p1, p2],
+              [p2, p3],
+              [p3, p0],
+            ],
+          },
+          this.scene,
+        );
+        pedLine.color = new Color3(0.96, 0.62, 0.04);
+        pedLine.alpha = 0.85;
+        pedLine.isPickable = false;
+        pedLine.parent = root;
+      }
+    }
+
+    root.setEnabled(false);
+    this.artworkPreviewNode = root;
+    this.artworkPreviewMat = mat;
+  }
+
+  private updateArtworkPreviewAt(surface: {
+    placementType: 'wall' | 'floor';
+    x: number;
+    y: number;
+    z: number;
+    rotationY: number;
+    wallHeightMeters: number;
+  }): void {
+    if (!this.artworkPreviewSpec || !this.artworkPreviewBounds || !this.artworkPreviewNode) return;
+
+    if (this.artworkPreviewSpec.kind === 'painting') {
+      if (surface.placementType !== 'wall') {
+        this.artworkPreviewNode.setEnabled(false);
+        return;
+      }
+      const aligned = computeAlignedArtworkPosition(
+        {
+          x: surface.x,
+          y: surface.y,
+          z: surface.z,
+          rotationY: surface.rotationY,
+        },
+        this.artworkPreviewBounds.outerHeight,
+        surface.wallHeightMeters,
+        this.guideGridOptions,
+      );
+      this.artworkPreviewNode.position = new Vector3(aligned.x, aligned.y, aligned.z);
+      this.artworkPreviewNode.rotation = new Vector3(0, surface.rotationY, 0);
+      this.artworkPreviewNode.setEnabled(true);
+      return;
+    }
+
+    if (surface.placementType !== 'floor') {
+      this.artworkPreviewNode.setEnabled(false);
+      return;
+    }
+    this.artworkPreviewNode.position = new Vector3(surface.x, 0, surface.z);
+    this.artworkPreviewNode.rotation = new Vector3(0, 0, 0);
+    this.artworkPreviewNode.setEnabled(true);
+  }
+
+  private disposeDecorationPreview(): void {
+    this.decorationPreviewNode?.dispose();
+    this.decorationPreviewNode = null;
+    this.decorationPreviewMat?.dispose();
+    this.decorationPreviewMat = null;
+  }
+
+  private rebuildDecorationPreviewMesh(): void {
+    this.disposeDecorationPreview();
+    if (!this.decorationPreviewSpec) return;
+
+    const baseFp =
+      this.decorationPreviewSpec.type === 'procedural'
+        ? getProceduralDecorationFootprint(this.decorationPreviewSpec.proceduralKind)
+        : { width: 0.9, depth: 0.9 };
+    const scale = Math.max(0.01, this.decorationPreviewSpec.scale || 1);
+    const w = baseFp.width * scale;
+    const d = baseFp.depth * scale;
+
+    const root = new TransformNode('editor_dec_preview_root', this.scene);
+    const mat = new StandardMaterial('editor_dec_preview_mat', this.scene);
+    mat.diffuseColor = new Color3(0.15, 0.65, 0.95);
+    mat.emissiveColor = new Color3(0.15, 0.65, 0.95);
+    mat.alpha = 0.35;
+    mat.disableLighting = true;
+
+    const footprint = MeshBuilder.CreateBox(
+      'editor_dec_preview_box',
+      { width: w, height: 0.06, depth: d },
+      this.scene,
+    );
+    footprint.position.y = 0.035;
+    footprint.material = mat;
+    footprint.isPickable = false;
+    footprint.parent = root;
+
+    // Facing arrow indicator along local +Z so 45° rotation steps are immediately clear
+    const arrow = MeshBuilder.CreateBox(
+      'editor_dec_preview_dir',
+      { width: Math.min(0.22, w * 0.35), height: 0.08, depth: Math.min(0.32, d * 0.45) },
+      this.scene,
+    );
+    arrow.position = new Vector3(0, 0.05, d / 2 + 0.12);
+    arrow.material = mat;
+    arrow.isPickable = false;
+    arrow.parent = root;
+
+    root.rotation.y = (this.decorationPreviewRotDeg * Math.PI) / 180;
+    root.setEnabled(false);
+
+    this.decorationPreviewNode = root;
+    this.decorationPreviewMat = mat;
+  }
+
+  private updateDecorationPreviewAt(rawX: number, rawZ: number): void {
+    if (!this.decorationPreviewSpec || !this.decorationPreviewNode || !this.decorationPreviewMat) return;
+    const rotRad = (this.decorationPreviewRotDeg * Math.PI) / 180;
+    const clamped = this.clampDecorationPosition(rawX, rawZ, this.decorationPreviewSpec, rotRad, 1);
+
+    this.decorationPreviewNode.position = new Vector3(clamped.x, 0, clamped.z);
+    this.decorationPreviewNode.rotation.y = rotRad;
+    this.decorationPreviewNode.setEnabled(true);
+
+    if (clamped.blocked) {
+      this.decorationPreviewMat.diffuseColor = new Color3(0.9, 0.2, 0.2);
+      this.decorationPreviewMat.emissiveColor = new Color3(0.9, 0.2, 0.2);
+    } else if (clamped.snappedToCorner) {
+      this.decorationPreviewMat.diffuseColor = new Color3(0.13, 0.77, 0.37);
+      this.decorationPreviewMat.emissiveColor = new Color3(0.13, 0.77, 0.37);
+    } else {
+      this.decorationPreviewMat.diffuseColor = new Color3(0.15, 0.65, 0.95);
+      this.decorationPreviewMat.emissiveColor = new Color3(0.15, 0.65, 0.95);
+    }
   }
 
   private async loadGltfRoom(
@@ -354,8 +964,80 @@ export class GalleryEngine {
     const onPointerMove = (evt: PointerEvent) => {
       if (isPointerDown) return;
       const hoverPick = pickAtClient(evt.clientX, evt.clientY);
-      const hoveredPlacement = findPlacementId(hoverPick?.pickedMesh ?? null);
+      const pickedMesh = hoverPick?.pickedMesh ?? null;
+
+      if (this.editMode && this.editCategory === 'decorations') {
+        const hoveredDec = findDecorationPlacementId(pickedMesh);
+        if (hoveredDec) {
+          this.canvas.style.cursor = 'pointer';
+          this.decorationPreviewNode?.setEnabled(false);
+          return;
+        }
+        if (hoverPick?.hit && pickedMesh && hoverPick.pickedPoint && this.floorMeshes.includes(pickedMesh)) {
+          this.canvas.style.cursor = 'crosshair';
+          this.lastHoverFloorPoint = { x: hoverPick.pickedPoint.x, z: hoverPick.pickedPoint.z };
+          this.updateDecorationPreviewAt(hoverPick.pickedPoint.x, hoverPick.pickedPoint.z);
+        } else {
+          this.canvas.style.cursor = 'default';
+          this.decorationPreviewNode?.setEnabled(false);
+        }
+        return;
+      }
+
+      if (this.editMode && this.editCategory === 'artworks') {
+        const hoveredPlacement = findPlacementId(pickedMesh);
+        if (hoveredPlacement) {
+          this.canvas.style.cursor = 'pointer';
+          this.artworkPreviewNode?.setEnabled(false);
+          return;
+        }
+        if (this.artworkPreviewSpec && hoverPick?.hit && pickedMesh && hoverPick.pickedPoint) {
+          const isWall = this.wallMeshes.includes(pickedMesh);
+          const isFloor = this.floorMeshes.includes(pickedMesh);
+          if (this.artworkPreviewSpec.kind === 'painting' && isWall) {
+            const normal = hoverPick.getNormal(true) ?? new Vector3(0, 0, 1);
+            const rotY = Math.atan2(normal.x, normal.z);
+            const wallSegment = this.currentPlan?.walls.find((w) => w.id === pickedMesh.name);
+            const surface = {
+              placementType: 'wall' as const,
+              x: hoverPick.pickedPoint.x,
+              y: hoverPick.pickedPoint.y,
+              z: hoverPick.pickedPoint.z,
+              rotationY: rotY,
+              wallHeightMeters: wallSegment?.height ?? this.wallHeightMeters,
+            };
+            this.lastHoverArtworkSurface = surface;
+            this.updateArtworkPreviewAt(surface);
+            this.canvas.style.cursor = 'crosshair';
+            return;
+          }
+          if (this.artworkPreviewSpec.kind === 'sculpture' && isFloor) {
+            const surface = {
+              placementType: 'floor' as const,
+              x: hoverPick.pickedPoint.x,
+              y: 0,
+              z: hoverPick.pickedPoint.z,
+              rotationY: 0,
+              wallHeightMeters: this.wallHeightMeters,
+            };
+            this.lastHoverArtworkSurface = surface;
+            this.updateArtworkPreviewAt(surface);
+            this.canvas.style.cursor = 'crosshair';
+            return;
+          }
+        }
+        this.canvas.style.cursor = 'default';
+        this.artworkPreviewNode?.setEnabled(false);
+        return;
+      }
+
+      const hoveredPlacement = findPlacementId(pickedMesh);
       this.canvas.style.cursor = hoveredPlacement ? 'pointer' : 'default';
+    };
+
+    const onPointerLeave = () => {
+      this.artworkPreviewNode?.setEnabled(false);
+      this.decorationPreviewNode?.setEnabled(false);
     };
 
     const onPointerUp = () => {
@@ -378,9 +1060,15 @@ export class GalleryEngine {
       const mesh = pick.pickedMesh;
       const decorationPlacementId = findDecorationPlacementId(mesh);
       if (decorationPlacementId && this.editMode) {
-        const decPlacement = this.decorationPlacements.find((p) => p.id === decorationPlacementId);
-        if (decPlacement) {
-          this.callbacks.onRemoveDecorationPlacement?.(decPlacement);
+        if (this.editCategory === 'decorations') {
+          const decPlacement = this.decorationPlacements.find((p) => p.id === decorationPlacementId);
+          if (decPlacement) {
+            if (this.callbacks.onSelectDecorationPlacement) {
+              this.callbacks.onSelectDecorationPlacement(decPlacement);
+            } else {
+              this.callbacks.onRemoveDecorationPlacement?.(decPlacement);
+            }
+          }
         }
         return;
       }
@@ -390,7 +1078,9 @@ export class GalleryEngine {
         const placement = this.placements.find((p) => p.id === placementId);
         if (placement) {
           if (this.editMode) {
-            this.callbacks.onRemovePlacement?.(placement);
+            if (this.editCategory === 'artworks') {
+              this.callbacks.onRemovePlacement?.(placement);
+            }
           } else {
             this.callbacks.onSelectPlacement?.(placement);
           }
@@ -404,15 +1094,17 @@ export class GalleryEngine {
       if (this.editMode && (isWall || isFloor)) {
         const normal = pick.getNormal(true) ?? new Vector3(0, 0, 1);
         const rotY = isWall ? Math.atan2(normal.x, normal.z) : 0;
+        const wallSegment = isWall ? this.currentPlan?.walls.find((w) => w.id === mesh.name) : undefined;
         this.callbacks.onSurfacePick?.({
           placementType: isWall ? 'wall' : 'floor',
           position: {
             x: Number(pick.pickedPoint.x.toFixed(3)),
-            y: isWall ? Number(Math.max(1.5, pick.pickedPoint.y).toFixed(3)) : 0,
+            y: isWall ? Number(pick.pickedPoint.y.toFixed(3)) : 0,
             z: Number(pick.pickedPoint.z.toFixed(3)),
           },
           rotation: { x: 0, y: Number(rotY.toFixed(3)), z: 0 },
           surfaceMeshName: mesh.name,
+          wallHeightMeters: wallSegment?.height ?? this.wallHeightMeters,
         });
         return;
       }
@@ -427,12 +1119,14 @@ export class GalleryEngine {
     this.canvas.addEventListener('pointerdown', onPointerDown);
     this.canvas.addEventListener('pointermove', onPointerMove);
     this.canvas.addEventListener('pointerup', onPointerUp);
+    this.canvas.addEventListener('pointerleave', onPointerLeave);
     this.canvas.addEventListener('click', onClick);
 
     this.cleanupPointerListeners = () => {
       this.canvas.removeEventListener('pointerdown', onPointerDown);
       this.canvas.removeEventListener('pointermove', onPointerMove);
       this.canvas.removeEventListener('pointerup', onPointerUp);
+      this.canvas.removeEventListener('pointerleave', onPointerLeave);
       this.canvas.removeEventListener('click', onClick);
     };
   }
@@ -459,6 +1153,10 @@ export class GalleryEngine {
   }
 
   public dispose(): void {
+    this.disposeGuideGrid();
+    this.disposeArtworkPreview();
+    this.disposeDecorationPreview();
+    this.setSelectedDecorationPlacement(null);
     this.lightingRig?.dispose();
     this.lightingRig = null;
     window.removeEventListener('resize', this.onResize);

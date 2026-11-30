@@ -6,6 +6,7 @@ import {
   createArtistSchema,
   createArtworkSchema,
   createDecorationPlacementSchema,
+  updateDecorationPlacementSchema,
   createDecorationSchema,
   createExhibitionSchema,
   createFrameSchema,
@@ -78,6 +79,20 @@ async function queryPaginated<TCol extends string, TRow = Record<string, unknown
   return buildPaginatedResponse(mapped, Number(total ?? 0), parsed.limit, parsed.offset);
 }
 
+async function queryById<TRow = Record<string, unknown>>(
+  db: Database,
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  table: any,
+  idColumn: AnyColumn,
+  rawId: string,
+  extraWhere?: SQL,
+): Promise<TRow | null> {
+  if (!uuidSchema.safeParse(rawId).success) return null;
+  const whereExpr = extraWhere ? and(eq(idColumn, rawId), extraWhere) : eq(idColumn, rawId);
+  const [row] = (await db.select().from(table).where(whereExpr).limit(1)) as TRow[];
+  return row ?? null;
+}
+
 export function registerAdminRoutes(app: FastifyInstance, db: Database, config: AppConfig): void {
   const preHandler = requireAdmin(config);
 
@@ -95,6 +110,12 @@ export function registerAdminRoutes(app: FastifyInstance, db: Database, config: 
       'createdAt',
       request.query,
     );
+  });
+
+  app.get<{ Params: { id: string } }>('/api/admin/galleries/:id', { preHandler }, async (request, reply) => {
+    const row = await queryById(db, galleries, galleries.id, request.params.id);
+    if (!row) return reply.status(404).send({ error: 'Gallery not found' });
+    return row;
   });
 
   app.post('/api/admin/galleries', { preHandler }, async (request, reply) => {
@@ -145,6 +166,15 @@ export function registerAdminRoutes(app: FastifyInstance, db: Database, config: 
     );
   });
 
+  app.get<{ Params: { id: string } }>('/api/admin/artists/:id', { preHandler }, async (request, reply) => {
+    const row = await queryById<typeof artists.$inferSelect>(db, artists, artists.id, request.params.id);
+    if (!row) return reply.status(404).send({ error: 'Artist not found' });
+    return {
+      ...row,
+      avatarUrl: row.avatarAssetId ? `/api/assets/${row.avatarAssetId}/file` : null,
+    };
+  });
+
   app.post('/api/admin/artists', { preHandler }, async (request, reply) => {
     const parsed = createArtistSchema.safeParse(request.body);
     if (!parsed.success) return reply.status(400).send({ error: 'Validation failed', details: parsed.error.flatten() });
@@ -193,6 +223,12 @@ export function registerAdminRoutes(app: FastifyInstance, db: Database, config: 
     );
   });
 
+  app.get<{ Params: { id: string } }>('/api/admin/frames/:id', { preHandler }, async (request, reply) => {
+    const row = await queryById(db, frames, frames.id, request.params.id);
+    if (!row) return reply.status(404).send({ error: 'Frame not found' });
+    return row;
+  });
+
   app.post('/api/admin/frames', { preHandler }, async (request, reply) => {
     const parsed = createFrameSchema.safeParse(request.body);
     if (!parsed.success) return reply.status(400).send({ error: 'Validation failed', details: parsed.error.flatten() });
@@ -233,6 +269,12 @@ export function registerAdminRoutes(app: FastifyInstance, db: Database, config: 
       'createdAt',
       request.query,
     );
+  });
+
+  app.get<{ Params: { id: string } }>('/api/admin/pedestals/:id', { preHandler }, async (request, reply) => {
+    const row = await queryById(db, pedestals, pedestals.id, request.params.id);
+    if (!row) return reply.status(404).send({ error: 'Pedestal not found' });
+    return row;
   });
 
   app.post('/api/admin/pedestals', { preHandler }, async (request, reply) => {
@@ -283,6 +325,15 @@ export function registerAdminRoutes(app: FastifyInstance, db: Database, config: 
         modelAssetUrl: row.modelAssetId ? `/api/assets/${row.modelAssetId}/file` : null,
       }),
     );
+  });
+
+  app.get<{ Params: { id: string } }>('/api/admin/decorations/:id', { preHandler }, async (request, reply) => {
+    const row = await queryById<typeof decorations.$inferSelect>(db, decorations, decorations.id, request.params.id);
+    if (!row) return reply.status(404).send({ error: 'Decoration not found' });
+    return {
+      ...row,
+      modelAssetUrl: row.modelAssetId ? `/api/assets/${row.modelAssetId}/file` : null,
+    };
   });
 
   app.post('/api/admin/decorations', { preHandler }, async (request, reply) => {
@@ -337,6 +388,21 @@ export function registerAdminRoutes(app: FastifyInstance, db: Database, config: 
       }),
       eq(assets.kind, 'texture'),
     );
+  });
+
+  app.get<{ Params: { id: string } }>('/api/admin/textures/:id', { preHandler }, async (request, reply) => {
+    const row = await queryById<typeof assets.$inferSelect>(
+      db,
+      assets,
+      assets.id,
+      request.params.id,
+      eq(assets.kind, 'texture'),
+    );
+    if (!row) return reply.status(404).send({ error: 'Texture not found' });
+    return {
+      ...row,
+      url: `/api/assets/${row.id}/file`,
+    };
   });
 
   app.delete<{ Params: { id: string } }>('/api/admin/textures/:id', { preHandler }, async (request, reply) => {
@@ -399,6 +465,22 @@ export function registerAdminRoutes(app: FastifyInstance, db: Database, config: 
     );
   });
 
+  app.get<{ Params: { id: string } }>('/api/admin/artworks/:id', { preHandler }, async (request, reply) => {
+    const row = await queryById<typeof artworks.$inferSelect>(db, artworks, artworks.id, request.params.id);
+    if (!row) return reply.status(404).send({ error: 'Artwork not found' });
+    const [{ value: placementCountRaw }] = await db
+      .select({ value: count() })
+      .from(exhibitionPlacements)
+      .where(eq(exhibitionPlacements.artworkId, row.id));
+    const placementCount = Number(placementCountRaw ?? 0);
+    return {
+      ...row,
+      primaryAssetUrl: `/api/assets/${row.primaryAssetId}/file`,
+      placementCount,
+      isPlaced: placementCount > 0,
+    };
+  });
+
   app.post('/api/admin/artworks', { preHandler }, async (request, reply) => {
     const parsed = createArtworkSchema.safeParse(request.body);
     if (!parsed.success) return reply.status(400).send({ error: 'Validation failed', details: parsed.error.flatten() });
@@ -444,6 +526,12 @@ export function registerAdminRoutes(app: FastifyInstance, db: Database, config: 
       'createdAt',
       request.query,
     );
+  });
+
+  app.get<{ Params: { id: string } }>('/api/admin/exhibitions/:id', { preHandler }, async (request, reply) => {
+    const row = await queryById(db, exhibitions, exhibitions.id, request.params.id);
+    if (!row) return reply.status(404).send({ error: 'Exhibition not found' });
+    return row;
   });
 
   app.post('/api/admin/exhibitions', { preHandler }, async (request, reply) => {
@@ -594,6 +682,22 @@ export function registerAdminRoutes(app: FastifyInstance, db: Database, config: 
     },
   );
 
+  app.patch<{ Params: { id: string } }>(
+    '/api/admin/decoration-placements/:id',
+    { preHandler },
+    async (request, reply) => {
+      const parsed = updateDecorationPlacementSchema.safeParse(request.body);
+      if (!parsed.success) return reply.status(400).send({ error: 'Validation failed', details: parsed.error.flatten() });
+      const [updated] = await db
+        .update(exhibitionDecorationPlacements)
+        .set(parsed.data)
+        .where(eq(exhibitionDecorationPlacements.id, request.params.id))
+        .returning();
+      if (!updated) return reply.status(404).send({ error: 'Decoration placement not found' });
+      return updated;
+    },
+  );
+
   app.delete<{ Params: { id: string } }>(
     '/api/admin/decoration-placements/:id',
     { preHandler },
@@ -624,6 +728,12 @@ export function registerAdminRoutes(app: FastifyInstance, db: Database, config: 
     );
   });
 
+  app.get<{ Params: { id: string } }>('/api/admin/inquiries/:id', { preHandler }, async (request, reply) => {
+    const row = await queryById(db, inquiries, inquiries.id, request.params.id);
+    if (!row) return reply.status(404).send({ error: 'Inquiry not found' });
+    return row;
+  });
+
   app.patch<{ Params: { id: string } }>('/api/admin/inquiries/:id', { preHandler }, async (request, reply) => {
     const parsed = updateInquirySchema.safeParse(request.body);
     if (!parsed.success) return reply.status(400).send({ error: 'Validation failed', details: parsed.error.flatten() });
@@ -649,6 +759,12 @@ export function registerAdminRoutes(app: FastifyInstance, db: Database, config: 
       'createdAt',
       request.query,
     );
+  });
+
+  app.get<{ Params: { id: string } }>('/api/admin/subscribers/:id', { preHandler }, async (request, reply) => {
+    const row = await queryById(db, newsletterSubscribers, newsletterSubscribers.id, request.params.id);
+    if (!row) return reply.status(404).send({ error: 'Subscriber not found' });
+    return row;
   });
 
   // --- Instance Settings ---

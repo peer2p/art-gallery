@@ -10,6 +10,7 @@ import {
   type TranslationKey,
 } from '@art-gallery/shared';
 import { api, type ApiEntity } from './api.js';
+import { ActivityTracker, mountActivityBanner, setButtonBusy } from './activityIndicator.js';
 import { DecorationPreviewViewer } from '@art-gallery/viewer/decoration-preview';
 import type { DecorationSpec } from '@art-gallery/viewer/types';
 import { PlacementEditor3D, sortArtistsByName } from './editor3d.js';
@@ -17,18 +18,16 @@ import { ListController } from './listController.js';
 import { getGalleryUrl } from './urls.js';
 import { stripFileExtension, toArtworkSlug } from './filenameUtils.js';
 import { bindColorControls, openPbrMaterialDialog, renderColorInput } from './materialDialog.js';
-
-type SectionId =
-  | 'exhibitions'
-  | 'galleries'
-  | 'artists'
-  | 'artworks'
-  | 'frames'
-  | 'pedestals'
-  | 'decorations'
-  | 'textures'
-  | 'inquiries'
-  | 'subscribers';
+import {
+  buildBackofficeUrl,
+  DEFAULT_SORT_BY,
+  DEFAULT_SORT_DIR,
+  isModifiedNavigationClick,
+  normalizeBasePath,
+  parseBackofficeRoute,
+  type BackofficeRoute,
+  type SectionId,
+} from './router.js';
 
 interface ColumnDef {
   key: string;
@@ -55,17 +54,77 @@ const NAV_ITEMS: { id: SectionId; labelKey: TranslationKey }[] = [
   { id: 'subscribers', labelKey: 'backoffice.nav.subscribers' },
 ];
 
+const BASE_PATH = normalizeBasePath(
+  (import.meta as ImportMeta & { env?: { BASE_URL?: string } }).env?.BASE_URL || '/backoffice/',
+);
 const root = document.querySelector<HTMLDivElement>('#backoffice-root')!;
-let activeSection: SectionId = 'exhibitions';
+const activityTracker = new ActivityTracker();
+mountActivityBanner(activityTracker, document.body);
+let isAuthenticated = false;
+let activeRoute: BackofficeRoute = parseBackofficeRoute(
+  window.location.pathname,
+  window.location.search,
+  BASE_PATH,
+).route;
 let activeEditor: PlacementEditor3D | null = null;
 let activeDecorationPreview: DecorationPreviewViewer | null = null;
 let activeObserver: IntersectionObserver | null = null;
 let adminEmail = '';
+let navigationToken = 0;
+
+function syncUrl(route: BackofficeRoute, mode: 'push' | 'replace' = 'push'): void {
+  const nextUrl = buildBackofficeUrl(route, BASE_PATH);
+  const currentUrl = `${window.location.pathname}${window.location.search}`;
+  if (currentUrl !== nextUrl) {
+    if (mode === 'push') {
+      window.history.pushState(null, '', nextUrl);
+    } else {
+      window.history.replaceState(null, '', nextUrl);
+    }
+  }
+  activeRoute = route;
+}
+
+function updateSidebarActiveState(section: SectionId): void {
+  root.querySelectorAll<HTMLAnchorElement>('a[data-section]').forEach((link) => {
+    const isActive = link.dataset.section === section;
+    link.dataset.active = String(isActive);
+    if (isActive) {
+      link.setAttribute('aria-current', 'page');
+    } else {
+      link.removeAttribute('aria-current');
+    }
+  });
+}
+
+async function navigate(route: BackofficeRoute, mode: 'push' | 'replace' = 'push'): Promise<void> {
+  syncUrl(route, mode);
+  await renderRoute(route);
+}
+
+async function renderRoute(route: BackofficeRoute): Promise<void> {
+  const token = ++navigationToken;
+  activeRoute = route;
+  updateSidebarActiveState(route.section);
+  const main = document.querySelector<HTMLElement>('#bo-main-content');
+  if (!main) return;
+  await mountSection(main, route, token);
+}
+
+window.addEventListener('popstate', () => {
+  if (!isAuthenticated) return;
+  const parsed = parseBackofficeRoute(window.location.pathname, window.location.search, BASE_PATH);
+  if (!parsed.canonical) {
+    syncUrl(parsed.route, 'replace');
+  }
+  void renderRoute(parsed.route);
+});
 
 async function boot(): Promise<void> {
   try {
     const session = await api.me();
     if (session.authenticated) {
+      isAuthenticated = true;
       adminEmail = session.email ?? '';
       await renderShell();
       return;
@@ -73,6 +132,7 @@ async function boot(): Promise<void> {
   } catch {
     // Show login screen when unauthenticated or server unavailable
   }
+  isAuthenticated = false;
   renderLogin();
 }
 
@@ -106,11 +166,17 @@ function renderLogin(errorMsg = ''): void {
       return;
     }
     const fd = new FormData(form);
+    const submitBtn = form.querySelector<HTMLButtonElement>('button[type="submit"]');
+    const restoreBtn = setButtonBusy(submitBtn, t('backoffice.status.loading'));
     try {
-      const res = await api.login(String(fd.get('email') ?? ''), String(fd.get('password') ?? ''));
+      const res = await activityTracker.track(t('backoffice.status.loading'), () =>
+        api.login(String(fd.get('email') ?? ''), String(fd.get('password') ?? '')),
+      );
+      isAuthenticated = true;
       adminEmail = res.email;
       await renderShell();
     } catch {
+      restoreBtn();
       renderLogin(t('backoffice.loginFailed'));
     }
   });
@@ -119,18 +185,29 @@ function renderLogin(errorMsg = ''): void {
 async function renderShell(): Promise<void> {
   cleanupActiveSection();
 
+  const parsed = parseBackofficeRoute(window.location.pathname, window.location.search, BASE_PATH);
+  if (!parsed.canonical) {
+    syncUrl(parsed.route, 'replace');
+  } else {
+    activeRoute = parsed.route;
+  }
+
   root.innerHTML = `
     <div class="bo-layout">
       <aside class="bo-sidebar">
         <h1>${escapeHtml(t('backoffice.title'))}</h1>
         <p class="bo-user">${escapeHtml(adminEmail)}</p>
-        ${NAV_ITEMS.map(
-          (item) => `
-          <button type="button" class="bo-nav-btn" data-section="${item.id}" data-active="${item.id === activeSection}">
-            ${escapeHtml(t(item.labelKey))}
-          </button>
-        `,
-        ).join('')}
+        <nav class="bo-nav" aria-label="${escapeHtml(t('backoffice.title'))}">
+          ${NAV_ITEMS.map((item) => {
+            const isActive = item.id === activeRoute.section;
+            const href = buildBackofficeUrl({ section: item.id, entityId: null, view: 'list' }, BASE_PATH);
+            return `
+            <a class="bo-nav-btn" href="${escapeHtml(href)}" data-section="${item.id}" data-active="${isActive}"${isActive ? ' aria-current="page"' : ''}>
+              ${escapeHtml(t(item.labelKey))}
+            </a>
+          `;
+          }).join('')}
+        </nav>
         <div class="bo-sidebar-footer">
           <a class="bo-nav-btn" href="${escapeHtml(getGalleryUrl(window.location))}">${escapeHtml(t('backoffice.openGallery'))}</a>
           <button type="button" class="bo-nav-btn" data-logout>${escapeHtml(t('backoffice.logout'))}</button>
@@ -142,20 +219,23 @@ async function renderShell(): Promise<void> {
     </div>
   `;
 
-  root.querySelectorAll<HTMLButtonElement>('[data-section]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      activeSection = btn.dataset.section as SectionId;
-      void renderShell();
+  root.querySelectorAll<HTMLAnchorElement>('a[data-section]').forEach((link) => {
+    link.addEventListener('click', (e) => {
+      if (isModifiedNavigationClick(e)) return;
+      e.preventDefault();
+      const section = link.dataset.section as SectionId;
+      void navigate({ section, entityId: null, view: 'list' }, 'push');
     });
   });
 
   root.querySelector('[data-logout]')?.addEventListener('click', async () => {
     await api.logout();
+    isAuthenticated = false;
+    cleanupActiveSection();
     renderLogin();
   });
 
-  const main = document.querySelector<HTMLElement>('#bo-main-content')!;
-  await mountSection(main, activeSection);
+  await renderRoute(activeRoute);
 }
 
 function cleanupActiveSection(): void {
@@ -167,11 +247,22 @@ function cleanupActiveSection(): void {
   activeObserver = null;
 }
 
-async function mountSection(main: HTMLElement, section: SectionId): Promise<void> {
+async function mountSection(main: HTMLElement, route: BackofficeRoute, token: number): Promise<void> {
   cleanupActiveSection();
+  const { section } = route;
+  main.innerHTML = `<div class="bo-card">${escapeHtml(t('common.loading'))}</div>`;
 
   try {
-    const controller = new ListController((opts) => api.listPage(section, opts), 'createdAt', 'desc', 20);
+    const controller = new ListController(
+      (opts) => api.listPage(section, opts),
+      route.sortBy ?? DEFAULT_SORT_BY,
+      route.sortDir ?? DEFAULT_SORT_DIR,
+      20,
+    );
+    if (section === 'artworks' && route.artistId) {
+      controller.filters.artistId = route.artistId;
+    }
+
     const [
       ,
       galleriesList,
@@ -181,18 +272,111 @@ async function mountSection(main: HTMLElement, section: SectionId): Promise<void
       artworksList,
       decorationsList,
       texturesList,
-    ] = await Promise.all([
-      controller.loadInitial(),
-      section === 'exhibitions' ? api.listAll('galleries') : Promise.resolve([]),
-      section === 'artworks' || section === 'exhibitions' ? api.listAll('artists') : Promise.resolve([]),
-      section === 'artworks' || section === 'exhibitions' ? api.listAll('frames') : Promise.resolve([]),
-      section === 'artworks' || section === 'exhibitions' ? api.listAll('pedestals') : Promise.resolve([]),
-      section === 'exhibitions' ? api.listAll('artworks') : Promise.resolve([]),
-      section === 'galleries' || section === 'exhibitions' ? api.listAll('decorations') : Promise.resolve([]),
-      section === 'galleries' ? api.listAll('textures') : Promise.resolve([]),
-    ]);
+    ] = await activityTracker.track(t('backoffice.status.loading'), () =>
+      Promise.all([
+        controller.loadInitial(),
+        section === 'exhibitions' ? api.listAll('galleries') : Promise.resolve([]),
+        section === 'artworks' || section === 'exhibitions' ? api.listAll('artists') : Promise.resolve([]),
+        section === 'artworks' || section === 'exhibitions' ? api.listAll('frames') : Promise.resolve([]),
+        section === 'artworks' || section === 'exhibitions' ? api.listAll('pedestals') : Promise.resolve([]),
+        section === 'exhibitions' ? api.listAll('artworks') : Promise.resolve([]),
+        section === 'galleries' || section === 'exhibitions' ? api.listAll('decorations') : Promise.resolve([]),
+        section === 'galleries' || section === 'frames' ? api.listAll('textures') : Promise.resolve([]),
+      ]),
+    );
+
+    if (token !== navigationToken) return;
 
     const refs = { galleriesList, artistsList, framesList, pedestalsList, artworksList, decorationsList, texturesList };
+
+    const openExhibitionEditor = (ex: ApiEntity, gallery: ApiEntity) => {
+      activeObserver?.disconnect();
+      activeObserver = null;
+      activeDecorationPreview?.dispose();
+      activeDecorationPreview = null;
+      activeEditor?.dispose();
+      activeEditor = new PlacementEditor3D(
+        main,
+        ex,
+        gallery,
+        refs.artworksList,
+        refs.artistsList,
+        refs.framesList,
+        refs.pedestalsList,
+        refs.decorationsList,
+        t,
+        () => void navigate({ section: 'exhibitions', entityId: null, view: 'list' }, 'push'),
+      );
+      void activeEditor.mount();
+    };
+
+    if (section === 'exhibitions' && route.view === 'editor3d' && route.entityId) {
+      let ex = controller.items.find((item) => item.id === route.entityId) ?? null;
+      if (!ex) {
+        try {
+          ex = await api.getById('exhibitions', route.entityId);
+        } catch {
+          ex = null;
+        }
+      }
+      if (token !== navigationToken) return;
+
+      let gallery = ex ? refs.galleriesList.find((g) => g.id === ex.galleryId) ?? null : null;
+      if (ex && !gallery && typeof ex.galleryId === 'string') {
+        try {
+          gallery = await api.getById('galleries', ex.galleryId);
+        } catch {
+          gallery = null;
+        }
+      }
+      if (token !== navigationToken) return;
+
+      if (ex && gallery) {
+        openExhibitionEditor(ex, gallery);
+        return;
+      }
+
+      // Exhibition or gallery could not be found -> fall back cleanly to the exhibitions list
+      syncUrl({ section: 'exhibitions', entityId: null, view: 'list' }, 'replace');
+    } else if (route.entityId) {
+      const inLoadedPage = controller.items.find((item) => item.id === route.entityId) ?? null;
+      if (inLoadedPage) {
+        controller.selectRow(inLoadedPage.id);
+      } else {
+        let fetched: ApiEntity | null = null;
+        try {
+          fetched = await api.getById(section, route.entityId);
+        } catch {
+          fetched = null;
+        }
+        if (token !== navigationToken) return;
+        if (fetched) {
+          controller.selectRow(fetched.id, fetched);
+        } else {
+          controller.selectRow(null);
+          syncUrl(
+            {
+              section,
+              entityId: null,
+              view: 'list',
+              artistId: section === 'artworks' ? controller.filters.artistId || undefined : undefined,
+              sortBy: controller.sortBy,
+              sortDir: controller.sortDir,
+            },
+            'replace',
+          );
+        }
+      }
+    }
+
+    const buildCurrentListRoute = (selectedId: string | null = controller.selectedId): BackofficeRoute => ({
+      section,
+      entityId: selectedId,
+      view: 'list',
+      artistId: section === 'artworks' ? controller.filters.artistId || undefined : undefined,
+      sortBy: controller.sortBy,
+      sortDir: controller.sortDir,
+    });
 
     const rerender = () => {
       activeObserver?.disconnect();
@@ -243,12 +427,13 @@ async function mountSection(main: HTMLElement, section: SectionId): Promise<void
         }
       }
 
-      bindMasterFormEvents(main, section, controller, refs, rerender);
-      bindTableEvents(main, section, controller, refs, rerender);
+      bindMasterFormEvents(main, section, controller, refs, buildCurrentListRoute, rerender);
+      bindTableEvents(main, section, controller, refs, buildCurrentListRoute, openExhibitionEditor, rerender);
     };
 
     rerender();
   } catch (err) {
+    if (token !== navigationToken) return;
     main.innerHTML = `
       <div class="bo-card">
         <h2>${escapeHtml(t('backoffice.connectionErrorTitle'))}</h2>
@@ -778,7 +963,18 @@ function renderMasterForm(
   }
 
   if (section === 'frames') {
-    const mat = (selected?.materialConfig ?? {}) as Record<string, unknown>;
+    const defaultFrameMat: MaterialConfig = {
+      albedoColor: '#5c4028',
+      roughness: 0.45,
+      metallic: 0.05,
+      uvScale: 1,
+    };
+    const frameMat: MaterialConfig = {
+      ...defaultFrameMat,
+      ...((selected?.materialConfig ?? {}) as Partial<MaterialConfig>),
+    };
+    const frameBump = frameMat.bumpTextureAssetId ?? frameMat.normalTextureAssetId;
+    const frameMeta = `${frameMat.albedoColor} · R:${frameMat.roughness} M:${frameMat.metallic}${frameMat.albedoTextureAssetId ? ' · Tex' : ''}${frameBump ? ' · Bump' : ''}`;
     return `
       <form class="bo-card" data-master-form>
         <h2>${escapeHtml(t(isEdit ? 'backoffice.frames.formEdit' : 'backoffice.frames.formCreate'))}</h2>
@@ -801,7 +997,19 @@ function renderMasterForm(
           <div class="bo-field"><label>${escapeHtml(t('backoffice.frames.matboardWidthCm'))}</label><input name="matboardWidthCm" type="number" step="any" value="${String(selected?.matboardWidthCm ?? 0)}" /></div>
         </div>
         <div class="bo-row">
-          <div class="bo-field"><label>${escapeHtml(t('backoffice.frames.frameColor'))}</label>${renderColorInput('albedoColor', String(mat.albedoColor ?? '#5c4028'), '#5c4028')}</div>
+          <div class="bo-field">
+            <div class="bo-material-card" data-mat-card="frame">
+              <div class="bo-material-card-head">
+                <span class="bo-material-chip" data-mat-chip="frame" style="background:${escapeHtml(frameMat.albedoColor)}"></span>
+                <div>
+                  <strong>${escapeHtml(t('backoffice.frames.frameMaterial'))}</strong>
+                  <div class="bo-muted" data-mat-meta="frame">${escapeHtml(frameMeta)}</div>
+                </div>
+              </div>
+              <input type="hidden" name="frameMaterialJson" value="${escapeHtml(JSON.stringify(frameMat))}" />
+              <button type="button" class="bo-btn bo-btn--secondary" data-edit-material="frame">${escapeHtml(t('backoffice.galleries.editMaterial'))}</button>
+            </div>
+          </div>
           <div class="bo-field"><label>${escapeHtml(t('backoffice.frames.matboardColor'))}</label>${renderColorInput('matboardColor', String(selected?.matboardColor ?? '#f7f5ef'), '#f7f5ef')}</div>
           <div class="bo-field"><label><input name="hasGlass" type="checkbox" ${selected?.hasGlass ? 'checked' : ''} /> ${escapeHtml(t('backoffice.frames.hasGlass'))}</label></div>
         </div>
@@ -1110,7 +1318,7 @@ function renderPaginatedTable(
                     ? `<td class="bo-table-actions">
                         ${
                           section === 'exhibitions'
-                            ? `<button type="button" class="bo-btn bo-btn--primary" data-open-editor="${row.id}">${escapeHtml(t('backoffice.exhibitions.placeIn3d'))}</button>`
+                            ? `<a class="bo-btn bo-btn--primary" href="${escapeHtml(buildBackofficeUrl({ section: 'exhibitions', entityId: row.id, view: 'editor3d' }, BASE_PATH))}" data-open-editor="${row.id}">${escapeHtml(t('backoffice.exhibitions.placeIn3d'))}</a>`
                             : ''
                         }
                         ${
@@ -1146,12 +1354,14 @@ function bindMasterFormEvents(
   section: SectionId,
   controller: ListController,
   refs: { texturesList: ApiEntity[] },
+  buildCurrentListRoute: (selectedId?: string | null) => BackofficeRoute,
   rerender: () => void,
 ): void {
   bindColorControls(main);
 
   main.querySelector('[data-cancel-edit]')?.addEventListener('click', () => {
     controller.selectRow(null);
+    syncUrl(buildCurrentListRoute(null), 'push');
     rerender();
   });
 
@@ -1278,6 +1488,38 @@ function bindMasterFormEvents(
     });
   }
 
+  if (section === 'frames' && form) {
+    const editBtn = form.querySelector<HTMLButtonElement>('[data-edit-material="frame"]');
+    editBtn?.addEventListener('click', () => {
+      const hiddenInput = form.querySelector<HTMLInputElement>('input[name="frameMaterialJson"]');
+      if (!hiddenInput) return;
+      let current: Partial<MaterialConfig> = {};
+      try {
+        current = JSON.parse(hiddenInput.value) as Partial<MaterialConfig>;
+      } catch {
+        current = {};
+      }
+      openPbrMaterialDialog({
+        label: t('backoffice.frames.frameMaterial'),
+        value: current,
+        textures: refs.texturesList,
+        showFloorPreset: false,
+        showWallPreset: false,
+        t,
+        onSave: (next) => {
+          hiddenInput.value = JSON.stringify(next);
+          const chip = form.querySelector<HTMLElement>('[data-mat-chip="frame"]');
+          if (chip) chip.style.background = next.albedoColor;
+          const metaEl = form.querySelector<HTMLElement>('[data-mat-meta="frame"]');
+          if (metaEl) {
+            const bump = next.bumpTextureAssetId ?? next.normalTextureAssetId;
+            metaEl.textContent = `${next.albedoColor} · R:${next.roughness} M:${next.metallic}${next.albedoTextureAssetId ? ' · Tex' : ''}${bump ? ' · Bump' : ''}`;
+          }
+        },
+      });
+    });
+  }
+
   if (section === 'artists' && form) {
     const linksList = form.querySelector<HTMLElement>('[data-artist-links-list]');
     const bindRemoveButtons = () => {
@@ -1322,29 +1564,45 @@ function bindMasterFormEvents(
 
   form?.addEventListener('submit', async (e) => {
     e.preventDefault();
+    const submitBtn = form.querySelector<HTMLButtonElement>('button[type="submit"]');
+    if (submitBtn?.disabled) return;
     const fd = new FormData(form);
+    const restoreBtn = setButtonBusy(submitBtn, t('backoffice.status.saving'));
 
-    if (section === 'textures') {
-      const texFile = fd.get('textureFile') as File | null;
-      if (texFile && texFile.size > 0) {
-        await api.uploadAsset(texFile, 'texture');
-      }
-      await controller.loadInitial();
+    try {
+      await activityTracker.track(
+        t('backoffice.status.saving'),
+        async () => {
+          if (section === 'textures') {
+            const texFile = fd.get('textureFile') as File | null;
+            if (texFile && texFile.size > 0) {
+              await api.uploadAsset(texFile, 'texture');
+            }
+            await controller.loadInitial();
+            return;
+          }
+
+          const selected = controller.selectedItem;
+          const payload = await buildFormPayload(section, fd, selected);
+
+          if (selected) {
+            const updated = await api.update(section, selected.id, payload);
+            await controller.loadInitial();
+            controller.selectRow(updated.id, updated);
+          } else {
+            await api.create(section, payload);
+            await controller.loadInitial();
+          }
+        },
+        {
+          successMessage: t('backoffice.status.saved'),
+          formatError: (err) => t('backoffice.status.actionError', { details: String(err) }),
+        },
+      );
       rerender();
-      return;
+    } catch {
+      restoreBtn();
     }
-
-    const selected = controller.selectedItem;
-    const payload = await buildFormPayload(section, fd, selected);
-
-    if (selected) {
-      await api.update(section, selected.id, payload);
-      controller.selectRow(null);
-    } else {
-      await api.create(section, payload);
-    }
-    await controller.loadInitial();
-    rerender();
   });
 }
 
@@ -1456,6 +1714,21 @@ async function buildFormPayload(
   }
 
   if (section === 'frames') {
+    const defaultFrameMaterial: MaterialConfig = {
+      albedoColor: '#5c4028',
+      roughness: 0.45,
+      metallic: 0.05,
+      uvScale: 1,
+    };
+    let materialConfig: MaterialConfig = defaultFrameMaterial;
+    const rawMat = fd.get('frameMaterialJson');
+    if (typeof rawMat === 'string' && rawMat.trim()) {
+      try {
+        materialConfig = { ...defaultFrameMaterial, ...(JSON.parse(rawMat) as Partial<MaterialConfig>) };
+      } catch {
+        materialConfig = defaultFrameMaterial;
+      }
+    }
     return {
       name: String(fd.get('name')),
       type: 'procedural',
@@ -1466,7 +1739,7 @@ async function buildFormPayload(
       matboardWidthCm: Number(fd.get('matboardWidthCm')),
       matboardColor: String(fd.get('matboardColor')),
       hasGlass: fd.get('hasGlass') === 'on',
-      materialConfig: { albedoColor: String(fd.get('albedoColor')), roughness: 0.45, metallic: 0.05, uvScale: 1 },
+      materialConfig,
     };
   }
 
@@ -1593,12 +1866,15 @@ function bindTableEvents(
     artworksList: ApiEntity[];
     decorationsList: ApiEntity[];
   },
+  buildCurrentListRoute: (selectedId?: string | null) => BackofficeRoute,
+  openExhibitionEditor: (ex: ApiEntity, gallery: ApiEntity) => void,
   rerender: () => void,
 ): void {
   // Artist filter dropdown (Artworks list)
   const artistFilterSelect = main.querySelector<HTMLSelectElement>('[data-filter-artist]');
   artistFilterSelect?.addEventListener('change', async () => {
     await controller.setFilter('artistId', artistFilterSelect.value);
+    syncUrl(buildCurrentListRoute(null), 'replace');
     rerender();
   });
 
@@ -1608,6 +1884,7 @@ function bindTableEvents(
       const col = btn.dataset.sortCol;
       if (!col) return;
       await controller.toggleSort(col);
+      syncUrl(buildCurrentListRoute(), 'replace');
       rerender();
     });
   });
@@ -1617,6 +1894,7 @@ function bindTableEvents(
     tr.addEventListener('click', () => {
       const id = tr.dataset.rowId ?? null;
       controller.selectRow(id);
+      syncUrl(buildCurrentListRoute(id), 'push');
       rerender();
     });
   });
@@ -1626,39 +1904,46 @@ function bindTableEvents(
     btn.addEventListener('click', async (e) => {
       e.stopPropagation();
       const id = btn.dataset.deleteId;
-      if (!id) return;
-      await api.remove(section, id);
-      if (controller.selectedId === id) controller.selectRow(null);
-      await controller.loadInitial();
-      rerender();
+      if (!id || btn.disabled) return;
+      const restoreBtn = setButtonBusy(btn, t('backoffice.status.deleting'));
+      try {
+        await activityTracker.track(
+          t('backoffice.status.deleting'),
+          async () => {
+            await api.remove(section, id);
+            if (controller.selectedId === id) {
+              controller.selectRow(null);
+              syncUrl(buildCurrentListRoute(null), 'replace');
+            }
+            await controller.loadInitial();
+          },
+          {
+            successMessage: t('backoffice.status.deleted'),
+            formatError: (err) => t('backoffice.status.actionError', { details: String(err) }),
+          },
+        );
+        rerender();
+      } catch {
+        restoreBtn();
+      }
     });
   });
 
-  // "Place in 3D" button (uses data-open-editor -> dataset.openEditor)
-  main.querySelectorAll<HTMLButtonElement>('[data-open-editor]').forEach((btn) => {
-    btn.addEventListener('click', (e) => {
+  // "Place in 3D" link (uses data-open-editor -> dataset.openEditor)
+  main.querySelectorAll<HTMLAnchorElement>('[data-open-editor]').forEach((link) => {
+    link.addEventListener('click', (e) => {
       e.stopPropagation();
-      const exId = btn.dataset.openEditor;
+      if (isModifiedNavigationClick(e)) return;
+      e.preventDefault();
+      const exId = link.dataset.openEditor;
+      if (!exId) return;
       const ex = controller.items.find((i) => i.id === exId);
       if (!ex) return;
       const gallery = refs.galleriesList.find((g) => g.id === ex.galleryId);
       if (!gallery) return;
 
-      activeObserver?.disconnect();
-      activeObserver = null;
-      activeEditor = new PlacementEditor3D(
-        main,
-        ex,
-        gallery,
-        refs.artworksList,
-        refs.artistsList,
-        refs.framesList,
-        refs.pedestalsList,
-        refs.decorationsList,
-        t,
-        () => void mountSection(main, 'exhibitions'),
-      );
-      void activeEditor.mount();
+      syncUrl({ section: 'exhibitions', entityId: ex.id, view: 'editor3d' }, 'push');
+      openExhibitionEditor(ex, gallery);
     });
   });
 

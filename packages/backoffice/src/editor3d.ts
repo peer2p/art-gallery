@@ -1,4 +1,15 @@
-import { GalleryEngine, type SurfacePickResult } from '@art-gallery/viewer/engine';
+import {
+  computeAlignedArtworkPosition,
+  computeArtworkPreviewBounds,
+  DEFAULT_REFERENCE_LINES,
+  GalleryEngine,
+  stepRotationDeg,
+  type ArtworkAlignMode,
+  type ArtworkPreviewSpec,
+  type EditCategory,
+  type GuideGridOptions,
+  type SurfacePickResult,
+} from '@art-gallery/viewer/engine';
 import type {
   DecorationSpec,
   ExhibitionPayload,
@@ -8,10 +19,10 @@ import type {
 import type { Translator } from '@art-gallery/shared';
 import { api, type ApiEntity } from './api.js';
 
-type EditorMode = 'artworks' | 'decorations';
-
 export function sortArtistsByName(artists: ApiEntity[]): ApiEntity[] {
-  return [...artists].sort((a, b) => String(a.name ?? '').localeCompare(String(b.name ?? ''), undefined, { sensitivity: 'base' }));
+  return [...artists].sort((a, b) =>
+    String(a.name ?? '').localeCompare(String(b.name ?? ''), undefined, { sensitivity: 'base' }),
+  );
 }
 
 export function filterArtworksByArtist(artworks: ApiEntity[], artistId: string): ApiEntity[] {
@@ -25,13 +36,67 @@ export function pickInitialArtistId(artists: ApiEntity[], artworks: ApiEntity[])
   return firstWithWorks?.id ?? sorted[0]?.id ?? '';
 }
 
+export function formatAngleDeg(deg: number): string {
+  return `${stepRotationDeg(deg, 0)}°`;
+}
+
+export function buildArtworkPreviewSpec(
+  artwork: ApiEntity,
+  frames: ApiEntity[],
+  pedestals: ApiEntity[],
+): ArtworkPreviewSpec {
+  const kind = artwork.kind === 'sculpture' ? 'sculpture' : 'painting';
+  const frameEntity = artwork.defaultFrameId
+    ? frames.find((f) => f.id === artwork.defaultFrameId) ?? null
+    : null;
+  const pedestalEntity = artwork.defaultPedestalId
+    ? pedestals.find((p) => p.id === artwork.defaultPedestalId) ?? null
+    : null;
+
+  return {
+    kind,
+    widthCm: Number(artwork.widthCm ?? 80),
+    heightCm: Number(artwork.heightCm ?? 80),
+    depthCm: Number(artwork.depthCm ?? 2),
+    frame: frameEntity
+      ? {
+          type: frameEntity.type === 'gltf' ? 'gltf' : 'procedural',
+          profileWidthCm: Number(frameEntity.profileWidthCm ?? 0),
+          profileDepthCm: Number(frameEntity.profileDepthCm ?? 0),
+          matboardWidthCm: Number(frameEntity.matboardWidthCm ?? 0),
+          paddingCm: Number(frameEntity.paddingCm ?? 0),
+        }
+      : null,
+    pedestal: pedestalEntity
+      ? {
+          widthCm: Number(pedestalEntity.widthCm ?? 40),
+          depthCm: Number(pedestalEntity.depthCm ?? 40),
+          heightCm: Number(pedestalEntity.heightCm ?? 100),
+        }
+      : null,
+  };
+}
+
 export class PlacementEditor3D {
   private engine: GalleryEngine | null = null;
-  private mode: EditorMode = 'artworks';
+  private dialog: HTMLDialogElement | null = null;
+  private mode: EditCategory = 'artworks';
   private selectedArtistId = '';
   private selectedArtworkId = '';
   private selectedDecorationId = '';
+  private decorationRotationDeg = 0;
+  private selectedDecorationPlacement: ResolvedDecorationPlacement | null = null;
   private placementsByArtwork = new Map<string, string[]>();
+  private guideGrid: GuideGridOptions = {
+    enabled: false,
+    alignMode: 'eye_level',
+    referenceLineMeters: DEFAULT_REFERENCE_LINES.eye_level,
+    gridStepMeters: 0.25,
+    snapHorizontal: true,
+  };
+  private statusTimer: ReturnType<typeof setTimeout> | null = null;
+  private keydownHandler: ((evt: KeyboardEvent) => void) | null = null;
+  private closed = false;
 
   constructor(
     private readonly container: HTMLElement,
@@ -51,65 +116,156 @@ export class PlacementEditor3D {
     const initialArtworks = filterArtworksByArtist(this.artworks, this.selectedArtistId);
     this.selectedArtworkId = initialArtworks[0]?.id ?? '';
     this.selectedDecorationId = this.decorations[0]?.id ?? '';
+    this.decorationRotationDeg = stepRotationDeg(Number(this.decorations[0]?.rotationYDeg ?? 0), 0);
 
-    this.container.innerHTML = `
+    const dialog = document.createElement('dialog');
+    dialog.className = 'bo-editor-dialog';
+    dialog.setAttribute('aria-labelledby', 'bo-editor-title');
+    dialog.innerHTML = `
       <div class="bo-editor-shell">
-        <div class="bo-editor-bar">
-          <button type="button" class="bo-btn bo-btn--secondary" data-back>${escapeHtml(this.t('backoffice.editor.back'))}</button>
-          <strong>${escapeHtml(this.t('backoffice.editor.heading', { title: String(this.exhibition.title ?? '') }))}</strong>
-          <div class="bo-mode-toggle">
-            <button type="button" class="bo-btn bo-btn--primary" data-mode="artworks">${escapeHtml(this.t('backoffice.editor.modeArtworks'))}</button>
-            <button type="button" class="bo-btn bo-btn--secondary" data-mode="decorations">${escapeHtml(this.t('backoffice.editor.modeDecorations'))}</button>
+        <header class="bo-editor-header">
+          <div class="bo-editor-header-left">
+            <button type="button" class="bo-btn bo-btn--secondary bo-btn--sm" data-back>${escapeHtml(this.t('backoffice.editor.back'))}</button>
+            <h1 id="bo-editor-title" class="bo-editor-title">${escapeHtml(this.t('backoffice.editor.heading', { title: String(this.exhibition.title ?? '') }))}</h1>
           </div>
-          <label class="bo-inline-label" data-artist-picker>
-            ${escapeHtml(this.t('backoffice.editor.selectArtist'))}
-            <select data-artist-select></select>
-          </label>
-          <label class="bo-inline-label" data-artwork-picker>
-            ${escapeHtml(this.t('backoffice.editor.selectArtwork'))}
-            <select data-artwork-select></select>
-          </label>
-          <button type="button" class="bo-btn bo-btn--danger" data-clear-artwork disabled>${escapeHtml(this.t('backoffice.editor.clearArtwork'))}</button>
-          <label class="bo-inline-label" data-decoration-picker hidden>
-            ${escapeHtml(this.t('backoffice.editor.selectDecoration'))}
-            <select data-decoration-select></select>
-          </label>
-          <span class="bo-editor-hint">${escapeHtml(this.t('backoffice.editor.hint'))}</span>
+          <div class="bo-segmented" role="group">
+            <button type="button" class="bo-segmented-btn" data-mode="artworks" aria-pressed="true">${escapeHtml(this.t('backoffice.editor.modeArtworks'))}</button>
+            <button type="button" class="bo-segmented-btn" data-mode="decorations" aria-pressed="false">${escapeHtml(this.t('backoffice.editor.modeDecorations'))}</button>
+          </div>
+          <span class="bo-editor-hint" data-editor-hint>${escapeHtml(this.t('backoffice.editor.hintArtworks'))}</span>
+        </header>
+
+        <div class="bo-editor-toolbar">
+          <div class="bo-editor-panel" data-panel="artworks">
+            <div class="bo-toolbar-group">
+              <label class="bo-inline-label">
+                ${escapeHtml(this.t('backoffice.editor.selectArtist'))}
+                <select data-artist-select></select>
+              </label>
+              <label class="bo-inline-label">
+                ${escapeHtml(this.t('backoffice.editor.selectArtwork'))}
+                <select data-artwork-select></select>
+              </label>
+              <button type="button" class="bo-btn bo-btn--danger bo-btn--sm" data-clear-artwork disabled>${escapeHtml(this.t('backoffice.editor.clearArtwork'))}</button>
+            </div>
+
+            <div class="bo-toolbar-divider" aria-hidden="true"></div>
+
+            <div class="bo-toolbar-group bo-toolbar-group--grid">
+              <button type="button" class="bo-btn bo-btn--secondary bo-btn--sm" data-grid-toggle aria-pressed="false">
+                ${escapeHtml(this.t('backoffice.editor.guideGrid'))}
+              </button>
+              <label class="bo-inline-label" data-grid-controls hidden>
+                ${escapeHtml(this.t('backoffice.editor.alignMode'))}
+                <select data-align-mode>
+                  <option value="eye_level">${escapeHtml(this.t('backoffice.editor.alignEyeLevel'))}</option>
+                  <option value="wall_center">${escapeHtml(this.t('backoffice.editor.alignWallCenter'))}</option>
+                  <option value="top_line">${escapeHtml(this.t('backoffice.editor.alignTopLine'))}</option>
+                  <option value="bottom_line">${escapeHtml(this.t('backoffice.editor.alignBottomLine'))}</option>
+                  <option value="grid">${escapeHtml(this.t('backoffice.editor.alignGrid'))}</option>
+                  <option value="free">${escapeHtml(this.t('backoffice.editor.alignFree'))}</option>
+                </select>
+              </label>
+              <label class="bo-inline-label" data-line-height-wrap hidden>
+                ${escapeHtml(this.t('backoffice.editor.lineHeight'))}
+                <input type="number" class="bo-compact-num" data-line-height min="0.4" max="4.0" step="0.05" value="1.55" />
+              </label>
+            </div>
+          </div>
+
+          <div class="bo-editor-panel" data-panel="decorations" hidden>
+            <div class="bo-toolbar-group">
+              <label class="bo-inline-label">
+                ${escapeHtml(this.t('backoffice.editor.selectDecoration'))}
+                <select data-decoration-select></select>
+              </label>
+              <div class="bo-rot-control">
+                <span class="bo-rot-label">${escapeHtml(this.t('backoffice.editor.rotation'))}</span>
+                <button type="button" class="bo-btn bo-btn--secondary bo-btn--sm" data-dec-rot-left>${escapeHtml(this.t('backoffice.editor.rotateLeft'))}</button>
+                <span class="bo-angle-badge" data-dec-angle>${escapeHtml(formatAngleDeg(this.decorationRotationDeg))}</span>
+                <button type="button" class="bo-btn bo-btn--secondary bo-btn--sm" data-dec-rot-right>${escapeHtml(this.t('backoffice.editor.rotateRight'))}</button>
+              </div>
+            </div>
+
+            <div class="bo-toolbar-group bo-toolbar-group--selected" data-selected-dec-group hidden>
+              <div class="bo-toolbar-divider" aria-hidden="true"></div>
+              <span class="bo-selected-tag" data-selected-dec-name></span>
+              <button type="button" class="bo-btn bo-btn--secondary bo-btn--sm" data-sel-rot-left>${escapeHtml(this.t('backoffice.editor.rotateLeft'))}</button>
+              <span class="bo-angle-badge" data-sel-angle>0°</span>
+              <button type="button" class="bo-btn bo-btn--secondary bo-btn--sm" data-sel-rot-right>${escapeHtml(this.t('backoffice.editor.rotateRight'))}</button>
+              <button type="button" class="bo-btn bo-btn--danger bo-btn--sm" data-sel-remove>${escapeHtml(this.t('backoffice.editor.removeDecoration'))}</button>
+              <button type="button" class="bo-btn bo-btn--secondary bo-btn--sm" data-sel-done>${escapeHtml(this.t('backoffice.editor.deselectDecoration'))}</button>
+            </div>
+          </div>
         </div>
+
         <div class="bo-editor-stage">
           <canvas class="bo-editor-canvas"></canvas>
-          <p class="bo-editor-status" aria-live="polite"></p>
+          <p class="bo-editor-status" aria-live="polite" hidden></p>
         </div>
       </div>
     `;
 
-    this.container.querySelector('[data-back]')?.addEventListener('click', () => {
+    this.dialog = dialog;
+    this.container.appendChild(dialog);
+
+    if (typeof dialog.showModal === 'function') {
+      dialog.showModal();
+    } else {
+      dialog.setAttribute('open', '');
+    }
+
+    dialog.addEventListener('close', () => {
+      if (this.closed) return;
+      this.closed = true;
       this.dispose();
       this.onBack();
     });
 
-    const modeButtons = this.container.querySelectorAll<HTMLButtonElement>('[data-mode]');
-    const artistPicker = this.container.querySelector<HTMLElement>('[data-artist-picker]');
-    const artworkPicker = this.container.querySelector<HTMLElement>('[data-artwork-picker]');
-    const clearArtworkBtn = this.container.querySelector<HTMLButtonElement>('[data-clear-artwork]');
-    const decorationPicker = this.container.querySelector<HTMLElement>('[data-decoration-picker]');
+    dialog.querySelector('[data-back]')?.addEventListener('click', () => {
+      if (typeof dialog.close === 'function' && dialog.open) {
+        dialog.close();
+      } else if (!this.closed) {
+        this.closed = true;
+        this.dispose();
+        this.onBack();
+      }
+    });
+
+    const modeButtons = dialog.querySelectorAll<HTMLButtonElement>('[data-mode]');
+    const artworksPanel = dialog.querySelector<HTMLElement>('[data-panel="artworks"]');
+    const decorationsPanel = dialog.querySelector<HTMLElement>('[data-panel="decorations"]');
+    const hintEl = dialog.querySelector<HTMLElement>('[data-editor-hint]');
+
+    const applyMode = (nextMode: EditCategory) => {
+      this.mode = nextMode;
+      modeButtons.forEach((b) => {
+        b.setAttribute('aria-pressed', String(b.dataset.mode === this.mode));
+      });
+      const isArt = this.mode === 'artworks';
+      if (artworksPanel) artworksPanel.hidden = !isArt;
+      if (decorationsPanel) decorationsPanel.hidden = isArt;
+      if (hintEl) {
+        hintEl.textContent = isArt
+          ? this.t('backoffice.editor.hintArtworks')
+          : this.t('backoffice.editor.hintDecorations');
+      }
+      if (isArt) {
+        this.selectDecorationPlacement(null);
+      }
+      this.engine?.setEditCategory(this.mode);
+      this.syncArtworkPreview();
+      this.syncDecorationPreview();
+    };
+
     modeButtons.forEach((btn) => {
       btn.addEventListener('click', () => {
-        this.mode = (btn.dataset.mode as EditorMode) ?? 'artworks';
-        modeButtons.forEach((b) => {
-          b.className = b.dataset.mode === this.mode ? 'bo-btn bo-btn--primary' : 'bo-btn bo-btn--secondary';
-        });
-        const isArt = this.mode === 'artworks';
-        if (artistPicker) artistPicker.hidden = !isArt;
-        if (artworkPicker) artworkPicker.hidden = !isArt;
-        if (clearArtworkBtn) clearArtworkBtn.hidden = !isArt;
-        if (decorationPicker) decorationPicker.hidden = isArt;
+        applyMode((btn.dataset.mode as EditCategory) ?? 'artworks');
       });
     });
 
-    const statusEl = this.container.querySelector<HTMLParagraphElement>('.bo-editor-status');
-
-    const artistSelect = this.container.querySelector<HTMLSelectElement>('[data-artist-select]');
+    // Artworks controls
+    const artistSelect = dialog.querySelector<HTMLSelectElement>('[data-artist-select]');
     artistSelect?.addEventListener('change', () => {
       this.selectedArtistId = artistSelect.value;
       const filtered = filterArtworksByArtist(this.artworks, this.selectedArtistId);
@@ -117,22 +273,127 @@ export class PlacementEditor3D {
       this.refreshArtworkOptions();
     });
 
-    const artSelect = this.container.querySelector<HTMLSelectElement>('[data-artwork-select]');
+    const artSelect = dialog.querySelector<HTMLSelectElement>('[data-artwork-select]');
     artSelect?.addEventListener('change', () => {
       this.selectedArtworkId = artSelect.value;
       this.updateClearButton();
+      this.syncArtworkPreview();
     });
 
-    clearArtworkBtn?.addEventListener('click', () => {
-      void this.handleClearSelectedArtwork(statusEl);
+    dialog.querySelector<HTMLButtonElement>('[data-clear-artwork]')?.addEventListener('click', () => {
+      void this.handleClearSelectedArtwork();
     });
 
-    const decSelect = this.container.querySelector<HTMLSelectElement>('[data-decoration-select]');
+    // Guide Grid controls
+    const gridToggleBtn = dialog.querySelector<HTMLButtonElement>('[data-grid-toggle]');
+    const gridControls = dialog.querySelector<HTMLElement>('[data-grid-controls]');
+    const alignSelect = dialog.querySelector<HTMLSelectElement>('[data-align-mode]');
+    const lineHeightWrap = dialog.querySelector<HTMLElement>('[data-line-height-wrap]');
+    const lineHeightInput = dialog.querySelector<HTMLInputElement>('[data-line-height]');
+
+    const syncGridUi = () => {
+      if (gridToggleBtn) {
+        gridToggleBtn.setAttribute('aria-pressed', String(this.guideGrid.enabled));
+        gridToggleBtn.className = this.guideGrid.enabled
+          ? 'bo-btn bo-btn--primary bo-btn--sm'
+          : 'bo-btn bo-btn--secondary bo-btn--sm';
+      }
+      if (gridControls) gridControls.hidden = !this.guideGrid.enabled;
+      const needsLineHeight =
+        this.guideGrid.enabled &&
+        (this.guideGrid.alignMode === 'eye_level' ||
+          this.guideGrid.alignMode === 'top_line' ||
+          this.guideGrid.alignMode === 'bottom_line');
+      if (lineHeightWrap) lineHeightWrap.hidden = !needsLineHeight;
+      if (lineHeightInput) lineHeightInput.value = this.guideGrid.referenceLineMeters.toFixed(2);
+      this.engine?.setGuideGrid(this.guideGrid);
+    };
+
+    gridToggleBtn?.addEventListener('click', () => {
+      this.guideGrid.enabled = !this.guideGrid.enabled;
+      syncGridUi();
+    });
+
+    alignSelect?.addEventListener('change', () => {
+      const nextAlign = (alignSelect.value as ArtworkAlignMode) || 'eye_level';
+      this.guideGrid.alignMode = nextAlign;
+      this.guideGrid.referenceLineMeters = DEFAULT_REFERENCE_LINES[nextAlign];
+      syncGridUi();
+    });
+
+    lineHeightInput?.addEventListener('input', () => {
+      const val = Number(lineHeightInput.value);
+      if (Number.isFinite(val) && val >= 0.4 && val <= 4.0) {
+        this.guideGrid.referenceLineMeters = val;
+        this.engine?.setGuideGrid(this.guideGrid);
+      }
+    });
+
+    // Decorations controls
+    const decSelect = dialog.querySelector<HTMLSelectElement>('[data-decoration-select]');
     decSelect?.addEventListener('change', () => {
       this.selectedDecorationId = decSelect.value;
+      const dec = this.decorations.find((d) => d.id === this.selectedDecorationId);
+      this.decorationRotationDeg = stepRotationDeg(Number(dec?.rotationYDeg ?? 0), 0);
+      this.updateDecorationAngleBadge();
+      this.syncDecorationPreview();
     });
 
-    const canvas = this.container.querySelector<HTMLCanvasElement>('.bo-editor-canvas');
+    dialog.querySelector<HTMLButtonElement>('[data-dec-rot-left]')?.addEventListener('click', () => {
+      this.stepNewDecorationRotation(-45);
+    });
+    dialog.querySelector<HTMLButtonElement>('[data-dec-rot-right]')?.addEventListener('click', () => {
+      this.stepNewDecorationRotation(45);
+    });
+
+    dialog.querySelector<HTMLButtonElement>('[data-sel-rot-left]')?.addEventListener('click', () => {
+      void this.handleRotateSelectedDecoration(-45);
+    });
+    dialog.querySelector<HTMLButtonElement>('[data-sel-rot-right]')?.addEventListener('click', () => {
+      void this.handleRotateSelectedDecoration(45);
+    });
+    dialog.querySelector<HTMLButtonElement>('[data-sel-remove]')?.addEventListener('click', () => {
+      if (this.selectedDecorationPlacement) {
+        void this.handleRemoveDecorationPlacement(this.selectedDecorationPlacement);
+      }
+    });
+    dialog.querySelector<HTMLButtonElement>('[data-sel-done]')?.addEventListener('click', () => {
+      this.selectDecorationPlacement(null);
+    });
+
+    // Keyboard shortcuts
+    this.keydownHandler = (evt: KeyboardEvent) => {
+      const tag = (evt.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+
+      if (this.mode === 'decorations') {
+        if (evt.key === 'r' || evt.key === 'R' || evt.key === 'e' || evt.key === 'E') {
+          evt.preventDefault();
+          if (this.selectedDecorationPlacement) {
+            void this.handleRotateSelectedDecoration(45);
+          } else {
+            this.stepNewDecorationRotation(45);
+          }
+        } else if (evt.key === 'q' || evt.key === 'Q') {
+          evt.preventDefault();
+          if (this.selectedDecorationPlacement) {
+            void this.handleRotateSelectedDecoration(-45);
+          } else {
+            this.stepNewDecorationRotation(-45);
+          }
+        } else if ((evt.key === 'Delete' || evt.key === 'Backspace') && this.selectedDecorationPlacement) {
+          evt.preventDefault();
+          void this.handleRemoveDecorationPlacement(this.selectedDecorationPlacement);
+        }
+      } else if (evt.key === 'g' || evt.key === 'G') {
+        evt.preventDefault();
+        this.guideGrid.enabled = !this.guideGrid.enabled;
+        syncGridUi();
+      }
+    };
+    dialog.addEventListener('keydown', this.keydownHandler);
+
+    const canvas = dialog.querySelector<HTMLCanvasElement>('.bo-editor-canvas');
     if (!canvas) return;
 
     try {
@@ -154,23 +415,169 @@ export class PlacementEditor3D {
 
       this.engine = new GalleryEngine(canvas, {
         onSurfacePick: (pick) => {
-          void this.handleSurfacePick(pick, statusEl);
+          void this.handleSurfacePick(pick);
         },
         onRemovePlacement: (placement) => {
-          void this.handleRemovePlacement(placement, statusEl);
+          void this.handleRemovePlacement(placement);
+        },
+        onSelectDecorationPlacement: (placement) => {
+          this.selectDecorationPlacement(placement);
         },
         onRemoveDecorationPlacement: (placement) => {
-          void this.handleRemoveDecorationPlacement(placement, statusEl);
+          void this.handleRemoveDecorationPlacement(placement);
         },
       });
       this.engine.setEditMode(true);
+      this.engine.setEditCategory(this.mode);
+      this.engine.setGuideGrid(this.guideGrid);
 
       const payload = this.buildPayload(existingPlacements, existingDecorationPlacements);
       await this.engine.loadExhibition(payload);
+      this.syncArtworkPreview();
+      requestAnimationFrame(() => this.engine?.resize());
     } catch (err) {
-      if (statusEl) {
-        statusEl.textContent = this.t('backoffice.editor.loadError', { details: String(err) });
-      }
+      this.showStatus(this.t('backoffice.editor.loadError', { details: String(err) }), 8000);
+    }
+  }
+
+  private showStatus(message: string, durationMs = 5000): void {
+    const statusEl = this.dialog?.querySelector<HTMLParagraphElement>('.bo-editor-status');
+    if (!statusEl) return;
+
+    if (this.statusTimer !== null) {
+      clearTimeout(this.statusTimer);
+      this.statusTimer = null;
+    }
+
+    const trimmed = message.trim();
+    if (!trimmed) {
+      statusEl.textContent = '';
+      statusEl.hidden = true;
+      return;
+    }
+
+    statusEl.textContent = trimmed;
+    statusEl.hidden = false;
+
+    if (durationMs > 0) {
+      this.statusTimer = setTimeout(() => {
+        statusEl.textContent = '';
+        statusEl.hidden = true;
+        this.statusTimer = null;
+      }, durationMs);
+    }
+  }
+
+  private stepNewDecorationRotation(deltaDeg: number): void {
+    this.decorationRotationDeg = stepRotationDeg(this.decorationRotationDeg, deltaDeg);
+    this.updateDecorationAngleBadge();
+    this.syncDecorationPreview();
+  }
+
+  private updateDecorationAngleBadge(): void {
+    const badge = this.dialog?.querySelector<HTMLElement>('[data-dec-angle]');
+    if (badge) badge.textContent = formatAngleDeg(this.decorationRotationDeg);
+  }
+
+  private syncArtworkPreview(): void {
+    if (this.mode !== 'artworks' || !this.selectedArtworkId) {
+      this.engine?.setArtworkPreview(null);
+      return;
+    }
+    const artwork = this.artworks.find((a) => a.id === this.selectedArtworkId);
+    if (!artwork) {
+      this.engine?.setArtworkPreview(null);
+      return;
+    }
+    const editionSize = Math.max(1, Number(artwork.editionSize ?? 1));
+    if (this.getPlacedCount(artwork.id) >= editionSize) {
+      this.engine?.setArtworkPreview(null);
+      return;
+    }
+    this.engine?.setArtworkPreview(buildArtworkPreviewSpec(artwork, this.frames, this.pedestals));
+  }
+
+  private syncDecorationPreview(): void {
+    if (this.mode !== 'decorations' || !this.selectedDecorationId) {
+      this.engine?.setDecorationPreview(null, 0);
+      return;
+    }
+    const dec = this.decorations.find((d) => d.id === this.selectedDecorationId);
+    if (!dec) {
+      this.engine?.setDecorationPreview(null, 0);
+      return;
+    }
+    this.engine?.setDecorationPreview(this.toDecorationSpec(dec), this.decorationRotationDeg);
+  }
+
+  private selectDecorationPlacement(placement: ResolvedDecorationPlacement | null): void {
+    this.selectedDecorationPlacement = placement;
+    this.engine?.setSelectedDecorationPlacement(placement?.id ?? null);
+
+    const group = this.dialog?.querySelector<HTMLElement>('[data-selected-dec-group]');
+    const nameEl = this.dialog?.querySelector<HTMLElement>('[data-selected-dec-name]');
+    const angleEl = this.dialog?.querySelector<HTMLElement>('[data-sel-angle]');
+    if (!group) return;
+
+    if (!placement) {
+      group.hidden = true;
+      return;
+    }
+
+    const deg = stepRotationDeg(Math.round(((placement.rotation?.y ?? 0) * 180) / Math.PI), 0);
+    group.hidden = false;
+    if (nameEl) {
+      nameEl.textContent = this.t('backoffice.editor.selectedDecoration', { name: placement.decoration.name });
+    }
+    if (angleEl) {
+      angleEl.textContent = formatAngleDeg(deg);
+    }
+  }
+
+  private async handleRotateSelectedDecoration(deltaDeg: number): Promise<void> {
+    const sel = this.selectedDecorationPlacement;
+    if (!sel) return;
+
+    const currentDeg = Math.round(((sel.rotation?.y ?? 0) * 180) / Math.PI);
+    const nextDeg = stepRotationDeg(currentDeg, deltaDeg);
+    const nextRotRad = Number(((nextDeg * Math.PI) / 180).toFixed(4));
+
+    const clamped = this.engine?.clampDecorationPosition(
+      sel.position.x,
+      sel.position.z,
+      sel.decoration,
+      nextRotRad,
+      sel.scaleOverride,
+    );
+
+    if (clamped?.blocked) {
+      this.showStatus(this.t('backoffice.editor.decorationBlockedStatus', { name: sel.decoration.name }));
+      return;
+    }
+
+    const nextPos = clamped ? { x: clamped.x, y: 0, z: clamped.z } : sel.position;
+    const nextRot = { x: 0, y: nextRotRad, z: 0 };
+
+    try {
+      await api.updateDecorationPlacement(sel.id, {
+        position: nextPos,
+        rotation: nextRot,
+      });
+      const updated: ResolvedDecorationPlacement = {
+        ...sel,
+        position: nextPos,
+        rotation: nextRot,
+      };
+      await this.engine?.addOrUpdateDecorationPlacement(updated);
+      this.selectDecorationPlacement(updated);
+      this.showStatus(
+        this.t('backoffice.editor.decorationRotatedStatus', {
+          name: sel.decoration.name,
+          deg: nextDeg,
+        }),
+      );
+    } catch (err) {
+      this.showStatus(this.t('backoffice.editor.rotateError', { details: String(err) }), 8000);
     }
   }
 
@@ -179,7 +586,7 @@ export class PlacementEditor3D {
   }
 
   private refreshArtistOptions(): void {
-    const select = this.container.querySelector<HTMLSelectElement>('[data-artist-select]');
+    const select = this.dialog?.querySelector<HTMLSelectElement>('[data-artist-select]');
     if (!select) return;
     const sorted = sortArtistsByName(this.artists);
     select.innerHTML = sorted
@@ -191,13 +598,14 @@ export class PlacementEditor3D {
   }
 
   private refreshArtworkOptions(): void {
-    const select = this.container.querySelector<HTMLSelectElement>('[data-artwork-select]');
+    const select = this.dialog?.querySelector<HTMLSelectElement>('[data-artwork-select]');
     if (!select) return;
     const filtered = filterArtworksByArtist(this.artworks, this.selectedArtistId);
     if (filtered.length === 0) {
       this.selectedArtworkId = '';
       select.innerHTML = `<option value="" disabled selected>${escapeHtml(this.t('backoffice.editor.noArtworksForArtist'))}</option>`;
       this.updateClearButton();
+      this.syncArtworkPreview();
       return;
     }
 
@@ -216,16 +624,17 @@ export class PlacementEditor3D {
       })
       .join('');
     this.updateClearButton();
+    this.syncArtworkPreview();
   }
 
   private updateClearButton(): void {
-    const btn = this.container.querySelector<HTMLButtonElement>('[data-clear-artwork]');
+    const btn = this.dialog?.querySelector<HTMLButtonElement>('[data-clear-artwork]');
     if (!btn) return;
     const placedCount = this.selectedArtworkId ? this.getPlacedCount(this.selectedArtworkId) : 0;
     btn.disabled = placedCount === 0;
   }
 
-  private async handleClearSelectedArtwork(statusEl: HTMLParagraphElement | null): Promise<void> {
+  private async handleClearSelectedArtwork(): Promise<void> {
     if (!this.selectedArtworkId) return;
     const placementIds = [...(this.placementsByArtwork.get(this.selectedArtworkId) ?? [])];
     if (placementIds.length === 0) return;
@@ -239,19 +648,19 @@ export class PlacementEditor3D {
       this.placementsByArtwork.delete(this.selectedArtworkId);
       this.refreshArtworkOptions();
 
-      if (statusEl) {
-        statusEl.textContent = this.t('backoffice.editor.clearedStatus', {
+      this.showStatus(
+        this.t('backoffice.editor.clearedStatus', {
           count: placementIds.length,
           title: String(artwork?.title ?? this.selectedArtworkId),
-        });
-      }
+        }),
+      );
     } catch (err) {
-      if (statusEl) statusEl.textContent = this.t('backoffice.editor.removeError', { details: String(err) });
+      this.showStatus(this.t('backoffice.editor.removeError', { details: String(err) }), 8000);
     }
   }
 
   private refreshDecorationOptions(): void {
-    const select = this.container.querySelector<HTMLSelectElement>('[data-decoration-select]');
+    const select = this.dialog?.querySelector<HTMLSelectElement>('[data-decoration-select]');
     if (!select) return;
     select.innerHTML = this.decorations
       .map(
@@ -259,12 +668,10 @@ export class PlacementEditor3D {
           `<option value="${d.id}" ${d.id === this.selectedDecorationId ? 'selected' : ''}>${escapeHtml(String(d.name))} (${escapeHtml(String(d.type))} · ×${String(d.scale ?? 1)})</option>`,
       )
       .join('');
+    this.updateDecorationAngleBadge();
   }
 
-  private async handleRemovePlacement(
-    placement: ResolvedPlacement,
-    statusEl: HTMLParagraphElement | null,
-  ): Promise<void> {
+  private async handleRemovePlacement(placement: ResolvedPlacement): Promise<void> {
     try {
       await api.deletePlacement(placement.id);
       this.engine?.removePlacement(placement.id);
@@ -277,70 +684,92 @@ export class PlacementEditor3D {
       }
       this.refreshArtworkOptions();
 
-      if (statusEl) {
-        statusEl.textContent = this.t('backoffice.editor.removedStatus', {
+      this.showStatus(
+        this.t('backoffice.editor.removedStatus', {
           title: placement.artwork.title,
-        });
-      }
+        }),
+      );
     } catch (err) {
-      if (statusEl) statusEl.textContent = this.t('backoffice.editor.removeError', { details: String(err) });
+      this.showStatus(this.t('backoffice.editor.removeError', { details: String(err) }), 8000);
     }
   }
 
-  private async handleRemoveDecorationPlacement(
-    placement: ResolvedDecorationPlacement,
-    statusEl: HTMLParagraphElement | null,
-  ): Promise<void> {
+  private async handleRemoveDecorationPlacement(placement: ResolvedDecorationPlacement): Promise<void> {
     try {
       await api.deleteDecorationPlacement(placement.id);
       this.engine?.removeDecorationPlacement(placement.id);
-      if (statusEl) {
-        statusEl.textContent = this.t('backoffice.editor.decorationRemovedStatus', {
-          name: placement.decoration.name,
-        });
+      if (this.selectedDecorationPlacement?.id === placement.id) {
+        this.selectDecorationPlacement(null);
       }
+      this.showStatus(
+        this.t('backoffice.editor.decorationRemovedStatus', {
+          name: placement.decoration.name,
+        }),
+      );
     } catch (err) {
-      if (statusEl) statusEl.textContent = this.t('backoffice.editor.removeError', { details: String(err) });
+      this.showStatus(this.t('backoffice.editor.removeError', { details: String(err) }), 8000);
     }
   }
 
-  private async handleSurfacePick(pick: SurfacePickResult, statusEl: HTMLParagraphElement | null): Promise<void> {
+  private async handleSurfacePick(pick: SurfacePickResult): Promise<void> {
     if (this.mode === 'decorations') {
       if (pick.placementType !== 'floor') return;
       if (!this.selectedDecorationId) {
-        if (statusEl) statusEl.textContent = this.t('backoffice.editor.noDecorations');
+        this.showStatus(this.t('backoffice.editor.noDecorations'));
         return;
       }
       const dec = this.decorations.find((d) => d.id === this.selectedDecorationId);
       if (!dec) return;
 
+      const decSpec = this.toDecorationSpec(dec);
+      const rotRad = Number(((this.decorationRotationDeg * Math.PI) / 180).toFixed(4));
+      const clamped = this.engine?.clampDecorationPosition(
+        pick.position.x,
+        pick.position.z,
+        decSpec,
+        rotRad,
+        1,
+      );
+
+      if (clamped?.blocked) {
+        this.showStatus(this.t('backoffice.editor.decorationBlockedStatus', { name: String(dec.name) }));
+        return;
+      }
+
+      const finalX = clamped ? clamped.x : pick.position.x;
+      const finalZ = clamped ? clamped.z : pick.position.z;
+
       try {
         const created = await api.createDecorationPlacement(this.exhibition.id, {
           exhibitionId: this.exhibition.id,
           decorationId: dec.id,
-          position: { x: pick.position.x, y: 0, z: pick.position.z },
-          rotation: { x: 0, y: ((Number(dec.rotationYDeg ?? 0) * Math.PI) / 180), z: 0 },
+          position: { x: finalX, y: 0, z: finalZ },
+          rotation: { x: 0, y: rotRad, z: 0 },
           scaleOverride: 1,
         });
         const resolved = this.resolveDecorationPlacement(created);
         if (resolved) {
           await this.engine?.addOrUpdateDecorationPlacement(resolved);
+          this.selectDecorationPlacement(resolved);
         }
-        if (statusEl) {
-          statusEl.textContent = this.t('backoffice.editor.decorationPlacedStatus', {
+        const statusKey = clamped?.snappedToCorner
+          ? 'backoffice.editor.decorationCornerSnappedStatus'
+          : 'backoffice.editor.decorationPlacedStatus';
+        this.showStatus(
+          this.t(statusKey, {
             name: String(dec.name),
-            x: pick.position.x,
-            z: pick.position.z,
-          });
-        }
+            x: finalX,
+            z: finalZ,
+          }),
+        );
       } catch (err) {
-        if (statusEl) statusEl.textContent = this.t('backoffice.editor.placeError', { details: String(err) });
+        this.showStatus(this.t('backoffice.editor.placeError', { details: String(err) }), 8000);
       }
       return;
     }
 
     if (!this.selectedArtworkId) {
-      if (statusEl) statusEl.textContent = this.t('backoffice.editor.noArtworks');
+      this.showStatus(this.t('backoffice.editor.noArtworks'));
       return;
     }
 
@@ -350,12 +779,12 @@ export class PlacementEditor3D {
     const editionSize = Math.max(1, Number(artwork.editionSize ?? 1));
     const currentCount = this.getPlacedCount(artwork.id);
     if (currentCount >= editionSize) {
-      if (statusEl) {
-        statusEl.textContent = this.t('backoffice.editor.editionLimitReached', {
+      this.showStatus(
+        this.t('backoffice.editor.editionLimitReached', {
           title: String(artwork.title),
           max: editionSize,
-        });
-      }
+        }),
+      );
       return;
     }
 
@@ -366,12 +795,31 @@ export class PlacementEditor3D {
           : 'floor'
         : pick.placementType;
 
+    let finalPosition = pick.position;
+    if (placementType === 'wall') {
+      const previewBounds = computeArtworkPreviewBounds(
+        buildArtworkPreviewSpec(artwork, this.frames, this.pedestals),
+      );
+      const wallHeightMeters = pick.wallHeightMeters ?? this.engine?.getWallHeightMeters() ?? 4.6;
+      finalPosition = computeAlignedArtworkPosition(
+        {
+          x: pick.position.x,
+          y: pick.position.y,
+          z: pick.position.z,
+          rotationY: pick.rotation.y,
+        },
+        previewBounds.outerHeight,
+        wallHeightMeters,
+        this.guideGrid,
+      );
+    }
+
     try {
       const created = await api.createPlacement(this.exhibition.id, {
         exhibitionId: this.exhibition.id,
         artworkId: artwork.id,
         placementType,
-        position: pick.position,
+        position: finalPosition,
         rotation: pick.rotation,
         surfaceMeshName: pick.surfaceMeshName,
       });
@@ -386,17 +834,17 @@ export class PlacementEditor3D {
       this.placementsByArtwork.set(artwork.id, list);
       this.refreshArtworkOptions();
 
-      if (statusEl) {
-        statusEl.textContent = this.t('backoffice.editor.placedStatus', {
+      this.showStatus(
+        this.t('backoffice.editor.placedStatus', {
           title: String(artwork.title),
           surface: pick.surfaceMeshName,
-          x: pick.position.x,
-          y: pick.position.y,
-          z: pick.position.z,
-        });
-      }
+          x: finalPosition.x,
+          y: finalPosition.y,
+          z: finalPosition.z,
+        }),
+      );
     } catch (err) {
-      if (statusEl) statusEl.textContent = this.t('backoffice.editor.placeError', { details: String(err) });
+      this.showStatus(this.t('backoffice.editor.placeError', { details: String(err) }), 8000);
     }
   }
 
@@ -477,7 +925,9 @@ export class PlacementEditor3D {
     const artwork = this.artworks.find((a) => a.id === p.artworkId);
     if (!artwork) return null;
     const artist = this.artists.find((a) => a.id === artwork.artistId) ?? null;
-    const frameId = p.disableFrame ? null : ((p.frameIdOverride as string | null) ?? (artwork.defaultFrameId as string | null));
+    const frameId = p.disableFrame
+      ? null
+      : ((p.frameIdOverride as string | null) ?? (artwork.defaultFrameId as string | null));
     const pedestalId = p.disablePedestal
       ? null
       : ((p.pedestalIdOverride as string | null) ?? (artwork.defaultPedestalId as string | null));
@@ -508,8 +958,24 @@ export class PlacementEditor3D {
   }
 
   public dispose(): void {
+    if (this.statusTimer !== null) {
+      clearTimeout(this.statusTimer);
+      this.statusTimer = null;
+    }
+    if (this.dialog && this.keydownHandler) {
+      this.dialog.removeEventListener('keydown', this.keydownHandler);
+      this.keydownHandler = null;
+    }
     this.engine?.dispose();
     this.engine = null;
+    if (this.dialog) {
+      if (typeof this.dialog.close === 'function' && this.dialog.open) {
+        this.closed = true;
+        this.dialog.close();
+      }
+      this.dialog.remove();
+      this.dialog = null;
+    }
   }
 }
 

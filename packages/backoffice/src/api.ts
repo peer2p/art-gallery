@@ -68,6 +68,9 @@ export const api = {
     return page.items;
   },
 
+  getById: <T = ApiEntity>(resource: string, id: string) =>
+    request<T>(`/api/admin/${resource}/${encodeURIComponent(id)}`),
+
   create: <T = ApiEntity>(resource: string, payload: unknown) =>
     request<T>(`/api/admin/${resource}`, { method: 'POST', body: JSON.stringify(payload) }),
   update: <T = ApiEntity>(resource: string, id: string, payload: unknown) =>
@@ -90,6 +93,11 @@ export const api = {
   createDecorationPlacement: (exhibitionId: string, payload: unknown) =>
     request<ApiEntity>(`/api/admin/exhibitions/${exhibitionId}/decoration-placements`, {
       method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  updateDecorationPlacement: (placementId: string, payload: unknown) =>
+    request<ApiEntity>(`/api/admin/decoration-placements/${placementId}`, {
+      method: 'PATCH',
       body: JSON.stringify(payload),
     }),
   deleteDecorationPlacement: (placementId: string) =>

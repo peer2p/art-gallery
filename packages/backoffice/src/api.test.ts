@@ -47,4 +47,16 @@ describe('@art-gallery/backoffice api client', () => {
     const [url] = fetchMock.mock.calls[0];
     expect(String(url)).toBe('/api/admin/artworks?limit=20&offset=0&sortBy=title&sortDir=asc&artistId=artist-uuid-1');
   });
+
+  it('fetches a single entity by encoded ID via getById', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ id: 'art-1', title: 'Sun' }), { status: 200 }),
+    );
+
+    const entity = await api.getById('artworks', 'art-1');
+
+    expect(entity.id).toBe('art-1');
+    const [url] = fetchMock.mock.calls[0];
+    expect(String(url)).toBe('/api/admin/artworks/art-1');
+  });
 });

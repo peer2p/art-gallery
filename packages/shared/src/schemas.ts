@@ -125,6 +125,8 @@ export const createDecorationPlacementSchema = z.object({
   scaleOverride: z.number().positive().max(50).default(1),
 });
 
+export const updateDecorationPlacementSchema = createDecorationPlacementSchema.partial();
+
 export const galleryLayoutTypeSchema = z.enum([
   'single_hall',
   'enfilade',

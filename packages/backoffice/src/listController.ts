@@ -11,6 +11,7 @@ export class ListController<T extends ApiEntity = ApiEntity> {
   public sortDir: SortDirection;
   public filters: Record<string, string> = {};
   public selectedId: string | null = null;
+  private selectedFallback: T | null = null;
 
   constructor(
     private readonly fetcher: PageFetcher<T>,
@@ -24,7 +25,9 @@ export class ListController<T extends ApiEntity = ApiEntity> {
 
   public get selectedItem(): T | null {
     if (!this.selectedId) return null;
-    return this.items.find((item) => item.id === this.selectedId) ?? null;
+    const fromPage = this.items.find((item) => item.id === this.selectedId);
+    if (fromPage) return fromPage;
+    return this.selectedFallback?.id === this.selectedId ? this.selectedFallback : null;
   }
 
   public async loadInitial(): Promise<void> {
@@ -71,11 +74,13 @@ export class ListController<T extends ApiEntity = ApiEntity> {
       delete this.filters[key];
     }
     this.selectedId = null;
+    this.selectedFallback = null;
     await this.loadInitial();
   }
 
-  public selectRow(id: string | null): T | null {
+  public selectRow(id: string | null, fallbackEntity?: T | null): T | null {
     this.selectedId = id;
+    this.selectedFallback = id ? (fallbackEntity ?? null) : null;
     return this.selectedItem;
   }
 }

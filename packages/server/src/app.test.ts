@@ -66,4 +66,15 @@ describe('@art-gallery/server auth & health', () => {
     expect(meRes.json().authenticated).toBe(true);
     await app.close();
   });
+
+  it('returns 404 for single-entity admin GET when ID is not a valid UUID', async () => {
+    const app = await buildApp(testConfig, { db: stubDb });
+    const res = await app.inject({
+      method: 'GET',
+      url: '/api/admin/galleries/not-a-uuid',
+      headers: { 'x-api-key': 'cms-test-key-123' },
+    });
+    expect(res.statusCode).toBe(404);
+    await app.close();
+  });
 });

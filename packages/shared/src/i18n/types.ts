@@ -105,6 +105,12 @@ export interface TranslationDictionary {
   'backoffice.connectionErrorBody': string;
   'backoffice.editingBanner': string;
   'backoffice.cancelEdit': string;
+  'backoffice.status.saving': string;
+  'backoffice.status.saved': string;
+  'backoffice.status.deleting': string;
+  'backoffice.status.deleted': string;
+  'backoffice.status.loading': string;
+  'backoffice.status.actionError': string;
 
   // Backoffice nav sections
   'backoffice.nav.exhibitions': string;
@@ -312,6 +318,7 @@ export interface TranslationDictionary {
   'backoffice.frames.paddingCm': string;
   'backoffice.frames.matboardWidthCm': string;
   'backoffice.frames.frameColor': string;
+  'backoffice.frames.frameMaterial': string;
   'backoffice.frames.matboardColor': string;
   'backoffice.frames.hasGlass': string;
 
@@ -402,8 +409,29 @@ export interface TranslationDictionary {
   'backoffice.editor.modeDecorations': string;
   'backoffice.editor.noDecorations': string;
   'backoffice.editor.decorationPlacedStatus': string;
+  'backoffice.editor.decorationCornerSnappedStatus': string;
+  'backoffice.editor.decorationBlockedStatus': string;
+  'backoffice.editor.decorationRotatedStatus': string;
   'backoffice.editor.decorationRemovedStatus': string;
   'backoffice.editor.hint': string;
+  'backoffice.editor.hintArtworks': string;
+  'backoffice.editor.hintDecorations': string;
+  'backoffice.editor.guideGrid': string;
+  'backoffice.editor.alignMode': string;
+  'backoffice.editor.alignEyeLevel': string;
+  'backoffice.editor.alignWallCenter': string;
+  'backoffice.editor.alignTopLine': string;
+  'backoffice.editor.alignBottomLine': string;
+  'backoffice.editor.alignGrid': string;
+  'backoffice.editor.alignFree': string;
+  'backoffice.editor.lineHeight': string;
+  'backoffice.editor.rotation': string;
+  'backoffice.editor.rotateLeft': string;
+  'backoffice.editor.rotateRight': string;
+  'backoffice.editor.selectedDecoration': string;
+  'backoffice.editor.removeDecoration': string;
+  'backoffice.editor.deselectDecoration': string;
+  'backoffice.editor.rotateError': string;
   'backoffice.editor.noArtworks': string;
   'backoffice.editor.placedStatus': string;
   'backoffice.editor.removedStatus': string;

@@ -45,10 +45,17 @@ body {
   border-top: 1px solid #27272a;
 }
 
+.bo-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
 .bo-nav-btn {
   display: block;
   background: transparent;
   border: 0;
+  border-inline-start: 3px solid transparent;
   color: #d4d4d8;
   text-align: left;
   padding: 9px 12px;
@@ -59,9 +66,26 @@ body {
 }
 
 .bo-nav-btn:hover,
-.bo-nav-btn[data-active='true'] {
+.bo-nav-btn[data-active='true'],
+.bo-nav-btn[aria-current='page'] {
   background: #27272a;
   color: #ffffff;
+}
+
+.bo-nav-btn[aria-current='page'] {
+  border-inline-start-color: #f59e0b;
+  font-weight: 600;
+}
+
+.bo-nav-btn:focus-visible {
+  outline: 2px solid #f59e0b;
+  outline-offset: 2px;
+}
+
+@media (forced-colors: active) {
+  .bo-nav-btn[aria-current='page'] {
+    border-inline-start-color: Highlight;
+  }
 }
 
 .bo-main {
@@ -330,12 +354,22 @@ body {
 }
 
 .bo-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
   border: 0;
   border-radius: 6px;
   padding: 9px 14px;
   font-size: 13px;
+  text-decoration: none;
   font-weight: 600;
   cursor: pointer;
+}
+
+.bo-btn:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
 }
 
 .bo-btn--primary {
@@ -541,55 +575,227 @@ body {
   gap: 6px;
 }
 
-/* 3D Placement Editor */
+.bo-btn--sm {
+  padding: 6px 10px;
+  font-size: 12px;
+}
+
+/* 3D Placement Editor (Fullscreen Native Dialog Overlay) */
+.bo-editor-dialog {
+  width: 100vw;
+  height: 100dvh;
+  max-width: 100vw;
+  max-height: 100dvh;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: #ffffff;
+  overflow: hidden;
+}
+
+.bo-editor-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.bo-editor-dialog:modal {
+  overscroll-behavior: contain;
+}
+
+.bo-editor-dialog::backdrop {
+  background: rgba(15, 23, 42, 0.72);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
 .bo-editor-shell {
   display: flex;
   flex-direction: column;
-  height: calc(100vh - 56px);
+  width: 100%;
+  height: 100%;
   background: #ffffff;
-  border-radius: 10px;
   overflow: hidden;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08);
 }
 
-.bo-editor-bar {
+.bo-editor-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 16px;
+  background: #18181b;
+  color: #f4f4f5;
+  border-bottom: 1px solid #27272a;
+}
+
+.bo-editor-header-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.bo-editor-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bo-segmented {
+  display: inline-flex;
+  padding: 3px;
+  background: #27272a;
+  border-radius: 8px;
+  gap: 2px;
+}
+
+.bo-segmented-btn {
+  border: 0;
+  border-radius: 6px;
+  padding: 6px 14px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  background: transparent;
+  color: #a1a1aa;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.bo-segmented-btn:hover {
+  color: #ffffff;
+}
+
+.bo-segmented-btn[aria-pressed='true'] {
+  background: #ffffff;
+  color: #18181b;
+}
+
+.bo-editor-hint {
+  font-size: 12px;
+  color: #a1a1aa;
+  white-space: nowrap;
+}
+
+.bo-editor-toolbar {
+  padding: 8px 16px;
+  background: #fafafa;
+  border-bottom: 1px solid #e4e4e7;
+}
+
+.bo-editor-panel {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 12px;
-  padding: 12px 16px;
-  border-bottom: 1px solid #e4e4e7;
+}
+
+.bo-editor-panel[hidden] {
+  display: none;
+}
+
+.bo-toolbar-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.bo-toolbar-group[hidden] {
+  display: none;
+}
+
+.bo-toolbar-divider {
+  width: 1px;
+  height: 24px;
+  background: #d4d4d8;
 }
 
 .bo-inline-label {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  font-size: 13px;
+  gap: 6px;
+  font-size: 12px;
   font-weight: 600;
+  color: #3f3f46;
+}
+
+.bo-inline-label[hidden] {
+  display: none;
 }
 
 .bo-inline-label select {
-  padding: 6px 8px;
+  padding: 5px 8px;
   border-radius: 6px;
   border: 1px solid #d4d4d8;
+  background: #ffffff;
+  font-size: 12px;
+  max-width: 280px;
 }
 
-.bo-editor-hint {
-  margin-left: auto;
+.bo-compact-num {
+  width: 68px;
+  padding: 5px 6px;
+  border-radius: 6px;
+  border: 1px solid #d4d4d8;
+  background: #ffffff;
   font-size: 12px;
-  color: #71717a;
+}
+
+.bo-rot-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.bo-rot-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: #3f3f46;
+}
+
+.bo-angle-badge {
+  display: inline-block;
+  min-width: 42px;
+  text-align: center;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 4px 6px;
+  border-radius: 6px;
+  background: #e4e4e7;
+  color: #18181b;
+}
+
+.bo-selected-tag {
+  font-size: 12px;
+  font-weight: 700;
+  color: #92400e;
+  background: #fef3c7;
+  padding: 4px 8px;
+  border-radius: 6px;
 }
 
 .bo-editor-stage {
   position: relative;
   flex: 1;
+  min-height: 0;
 }
 
 .bo-editor-canvas {
   width: 100%;
   height: 100%;
   display: block;
+  outline: none;
+}
+
+.bo-editor-canvas:focus,
+.bo-editor-canvas:focus-visible {
+  outline: none;
 }
 
 .bo-editor-status {
@@ -598,8 +804,170 @@ body {
   left: 16px;
   margin: 0;
   padding: 8px 12px;
-  background: rgba(24, 24, 27, 0.85);
+  background: rgba(24, 24, 27, 0.88);
   color: #ffffff;
   border-radius: 6px;
   font-size: 13px;
+  pointer-events: none;
+}
+
+.bo-editor-status:empty,
+.bo-editor-status[hidden] {
+  display: none;
+}
+
+/* Native Indeterminate Spinner (<progress class="bo-spinner">) & Server Activity Pill */
+@property --arc-start {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+
+@property --arc-end {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+
+@property --progress-dash-animation {
+  syntax: '*';
+  inherits: false;
+  initial-value: , bo-progress-dash 3s ease-in-out infinite;
+}
+
+progress.bo-spinner:indeterminate::-webkit-progress-bar,
+progress.bo-spinner:indeterminate::-webkit-progress-value,
+progress.bo-spinner:indeterminate::-moz-progress-bar,
+progress.bo-spinner:indeterminate::slider-fill {
+  display: none;
+  background: none;
+}
+
+progress.bo-spinner:indeterminate {
+  --_from: calc(90deg + var(--arc-start, 0deg));
+  --_to: calc(90deg + var(--arc-end, 158deg));
+  --size: 18px;
+  --thickness: 2.5px;
+  --spinner-color: #ffffff;
+  --track-color: rgba(255, 255, 255, 0.25);
+  --spinner-duration: 1.2s;
+  --_used-spinner-duration: var(--spinner-duration);
+
+  display: inline-block;
+  position: relative;
+  width: var(--size);
+  height: var(--size);
+  flex-shrink: 0;
+  border-radius: 50%;
+  appearance: none;
+  background: conic-gradient(
+      from var(--_from),
+      var(--spinner-color) calc(var(--_to) - var(--_from)),
+      transparent 0
+    )
+    var(--track-color);
+
+  @supports (background-clip: border-area) {
+    background-clip: border-area;
+    border: var(--thickness) solid transparent;
+    background-origin: border-box;
+  }
+
+  @supports not (background-clip: border-area) {
+    --clip-boundary: calc(100% - var(--thickness));
+    mask-image: radial-gradient(
+      farthest-side,
+      transparent var(--clip-boundary),
+      black var(--clip-boundary)
+    );
+    border: 0;
+  }
+
+  @media (forced-colors: active) {
+    forced-color-adjust: none;
+    --spinner-color: CanvasText;
+    --track-color: Canvas;
+  }
+
+  animation:
+    bo-progress-spin var(--_used-spinner-duration) linear infinite
+    var(--progress-dash-animation, );
+}
+
+progress.bo-spinner.bo-spinner--sm:indeterminate {
+  --size: 14px;
+  --thickness: 2px;
+}
+
+progress.bo-spinner[hidden] {
+  display: none;
+}
+
+@keyframes bo-progress-spin {
+  to {
+    rotate: 1turn;
+  }
+}
+
+@keyframes bo-progress-dash {
+  from {
+    --arc-start: 0deg;
+    --arc-end: 3deg;
+  }
+  50% {
+    --arc-start: 100deg;
+    --arc-end: 358deg;
+  }
+  to {
+    --arc-start: 360deg;
+    --arc-end: 363deg;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  progress.bo-spinner:indeterminate {
+    --_used-spinner-duration: 6s;
+    --progress-dash-animation: ;
+    --arc-end: 158deg;
+  }
+}
+
+.bo-activity-pill {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 1200;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: #18181b;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 600;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.24);
+  pointer-events: none;
+}
+
+.bo-activity-pill[hidden] {
+  display: none;
+}
+
+.bo-activity-pill[data-state='success'] {
+  background: #166534;
+}
+
+.bo-activity-pill[data-state='error'] {
+  background: #991b1b;
+}
+
+.bo-activity-icon {
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.bo-activity-icon[hidden] {
+  display: none;
 }

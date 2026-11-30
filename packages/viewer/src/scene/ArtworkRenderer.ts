@@ -58,6 +58,8 @@ function createDemoArtTexture(
 export interface RenderPlacementOptions {
   /** Renders a soft ambient-occlusion contact shadow on the wall behind paintings. Default: true */
   renderWallShadow?: boolean;
+  /** Optional API base URL for resolving custom PBR texture assets on frames. */
+  apiBase?: string;
 }
 
 interface RoundedPoint2D {
@@ -383,7 +385,14 @@ export async function renderPlacementInScene(
     canvasFront.material = artMat;
 
     if (placement.frame && placement.frame.type === 'procedural') {
-      const frameNode = buildProceduralFrame(`frame_${placement.id}`, w, h, placement.frame, scene);
+      const frameNode = buildProceduralFrame(
+        `frame_${placement.id}`,
+        w,
+        h,
+        placement.frame,
+        scene,
+        options.apiBase ?? '',
+      );
       frameNode.parent = root;
     }
 

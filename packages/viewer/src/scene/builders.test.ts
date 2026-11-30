@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import type { FrameSpec, PedestalSpec, ResolvedPlacement } from '../types.js';
 import { formatPrice } from '../ui/dialogUtils.js';
 import { renderPlacementInScene } from './ArtworkRenderer.js';
-import { buildProceduralFrame } from './FrameBuilder.js';
+import { buildProceduralFrame, getFrameProfilePoints } from './FrameBuilder.js';
 import { buildProceduralPedestal } from './PedestalBuilder.js';
 
 const TEST_FRAME: FrameSpec = {
@@ -99,6 +99,86 @@ describe('@art-gallery/viewer 3D builders & UI utils', () => {
       scene,
     );
     expect(paddedFrame.getChildMeshes().map((m) => m.name)).toContain('padded_frame_shadow_backing');
+
+    scene.dispose();
+    engine.dispose();
+  });
+
+  it('builds sculpted 45-degree mitered geometry and full PBR materials for ornate and other frame profiles', () => {
+    const engine = new NullEngine();
+    const scene = new Scene(engine);
+
+    const flatProfile = getFrameProfilePoints('flat');
+    const ornateProfile = getFrameProfilePoints('ornate');
+    expect(ornateProfile.length).toBeGreaterThan(flatProfile.length * 2);
+
+    const goldOrnateFrame: FrameSpec = {
+      ...TEST_FRAME,
+      id: 'frame-ornate-gold',
+      name: 'Antique Baroque Gold',
+      profileShape: 'ornate',
+      profileWidthCm: 6.5,
+      profileDepthCm: 4.2,
+      matboardWidthCm: 0,
+      hasGlass: false,
+      materialConfig: {
+        albedoColor: '#c99b3b',
+        roughness: 0.32,
+        metallic: 0.88,
+        clearCoatIntensity: 0.25,
+        clearCoatRoughness: 0.2,
+        uvScale: 1,
+      },
+    };
+
+    const ornateNode = buildProceduralFrame('ornate_gold', 0.8, 1.0, goldOrnateFrame, scene);
+    const flatNode = buildProceduralFrame(
+      'flat_frame',
+      0.8,
+      1.0,
+      { ...goldOrnateFrame, profileShape: 'flat' },
+      scene,
+    );
+
+    const ornateTop = ornateNode.getChildMeshes().find((m) => m.name === 'ornate_gold_top');
+    const flatTop = flatNode.getChildMeshes().find((m) => m.name === 'flat_frame_top');
+    expect(ornateTop).toBeDefined();
+    expect(flatTop).toBeDefined();
+    expect(ornateTop!.getTotalVertices()).toBeGreaterThan(flatTop!.getTotalVertices());
+
+    // Verify full PBR material properties are propagated via createPbrMaterial
+    const mat = ornateTop!.material as PBRMaterial;
+    expect(mat).toBeInstanceOf(PBRMaterial);
+    expect(mat.metallic).toBeCloseTo(0.88, 3);
+    expect(mat.roughness).toBeCloseTo(0.32, 3);
+    expect(mat.clearCoat.isEnabled).toBe(true);
+    expect(mat.clearCoat.intensity).toBeCloseTo(0.25, 3);
+
+    // Verify outward-facing +Z normals on front sculpted faces across all 4 bars
+    for (const suffix of ['top', 'right', 'bottom', 'left']) {
+      const bar = ornateNode.getChildMeshes().find((m) => m.name === `ornate_gold_${suffix}`);
+      expect(bar).toBeDefined();
+      const normals = bar!.getVerticesData(VertexBuffer.NormalKind);
+      expect(normals).toBeTruthy();
+      let hasPositiveZ = false;
+      for (let i = 2; i < normals!.length; i += 3) {
+        if (normals![i] > 0.5) {
+          hasPositiveZ = true;
+          break;
+        }
+      }
+      expect(hasPositiveZ).toBe(true);
+    }
+
+    // Verify beveled profile also builds cleanly
+    const beveledNode = buildProceduralFrame(
+      'beveled_frame',
+      0.8,
+      1.0,
+      { ...goldOrnateFrame, profileShape: 'beveled' },
+      scene,
+    );
+    expect(beveledNode.getChildMeshes().length).toBe(4);
 
     scene.dispose();
     engine.dispose();

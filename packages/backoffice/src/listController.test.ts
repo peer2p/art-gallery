@@ -99,4 +99,25 @@ describe('@art-gallery/backoffice ListController', () => {
     expect(ctrl.filters.artistId).toBeUndefined();
     expect(ctrl.total).toBe(3);
   });
+
+  it('retains the edited item across reloads even when it is not on the first page', async () => {
+    const fetcher = createMockFetcher(dataset);
+    const ctrl = new ListController(fetcher, 'name', 'asc', 2);
+
+    await ctrl.loadInitial();
+    await ctrl.loadNextPage();
+    // '1' (Charlie) is on page 2
+    ctrl.selectRow('1');
+    expect(ctrl.selectedItem?.name).toBe('Charlie');
+
+    const updated: ApiEntity = { id: '1', name: 'Charlie Updated' };
+    await ctrl.loadInitial();
+    // Page 1 only has Alice & Bob, so fallback keeps Charlie Updated selected for consecutive saves
+    ctrl.selectRow(updated.id, updated);
+    expect(ctrl.selectedId).toBe('1');
+    expect(ctrl.selectedItem).toEqual(updated);
+
+    ctrl.selectRow(null);
+    expect(ctrl.selectedItem).toBeNull();
+  });
 });
