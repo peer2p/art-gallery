@@ -389,6 +389,9 @@ export interface TranslationDictionary {
   'backoffice.exhibitions.status': string;
   'backoffice.exhibitions.primaryColor': string;
   'backoffice.exhibitions.accentColor': string;
+  'backoffice.exhibitions.guiBackgroundColor': string;
+  'backoffice.exhibitions.buttonColor': string;
+  'backoffice.exhibitions.buttonTextColor': string;
   'backoffice.exhibitions.headingFont': string;
   'backoffice.exhibitions.posterFile': string;
   'backoffice.exhibitions.guidedTourSpeed': string;

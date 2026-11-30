@@ -13,6 +13,7 @@ import {
   TransformNode,
   UniversalCamera,
   Vector3,
+  type WebXRDefaultExperience,
 } from '@babylonjs/core';
 import '@babylonjs/loaders/glTF';
 import type { ProceduralGalleryConfig, Vector3 as Vec3Dto } from '@art-gallery/shared';
@@ -41,6 +42,7 @@ import {
 import { buildArchitecture } from './procedural/ArchitectureBuilder.js';
 import { generateFloorPlan, type FloorPlan } from './procedural/FloorPlanGenerator.js';
 import { applyEngineRenderQuality } from './renderQuality.js';
+import { isVrSupported } from './vrSupport.js';
 import { buildLightingRig, type LightingRigHandle } from './procedural/LightingRig.js';
 import {
   CameraTourController,
@@ -128,6 +130,7 @@ export class GalleryEngine {
   private readonly onContextMenu = (event: MouseEvent) => event.preventDefault();
   private cleanupPointerListeners: (() => void) | null = null;
   private lightingRig: LightingRigHandle | null = null;
+  private xrExperience: WebXRDefaultExperience | null = null;
   private floorMeshes: AbstractMesh[] = [];
   private wallMeshes: AbstractMesh[] = [];
   private placementNodes = new Map<string, TransformNode>();
@@ -627,11 +630,15 @@ export class GalleryEngine {
   }
 
   public async enableVR(): Promise<boolean> {
-    if (!navigator.xr) return false;
+    if (!(await isVrSupported())) return false;
     try {
-      await this.scene.createDefaultXRExperienceAsync({
-        floorMeshes: this.floorMeshes,
-      });
+      if (!this.xrExperience) {
+        this.xrExperience = await this.scene.createDefaultXRExperienceAsync({
+          floorMeshes: this.floorMeshes,
+          disableDefaultUI: true,
+        });
+      }
+      await this.xrExperience.baseExperience.enterXRAsync('immersive-vr', 'local-floor');
       return true;
     } catch {
       return false;

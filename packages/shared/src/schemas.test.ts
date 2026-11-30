@@ -97,6 +97,9 @@ describe('@art-gallery/shared schemas', () => {
 
     expect(parsed.status).toBe('draft');
     expect(parsed.themeConfig.primaryColor).toBe('#111111');
+    expect(parsed.themeConfig.surfaceColor).toBe('#ffffff');
+    expect(parsed.themeConfig.buttonColor).toBe('#e4e4e7');
+    expect(parsed.themeConfig.buttonTextColor).toBe('#18181b');
     expect(parsed.sceneConfig.guidedTourEnabled).toBe(true);
     expect(parsed.sceneConfig.guidedTourSpeed).toBe(1.2);
     expect(parsed.sceneConfig.guidedTourDwellSeconds).toBe(5);

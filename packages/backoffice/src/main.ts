@@ -1257,6 +1257,11 @@ function renderMasterForm(
         </div>
         <div class="bo-field"><label>${escapeHtml(t('backoffice.exhibitions.primaryColor'))}</label>${renderColorInput('primaryColor', String(theme.primaryColor ?? '#111111'), '#111111')}</div>
         <div class="bo-field"><label>${escapeHtml(t('backoffice.exhibitions.accentColor'))}</label>${renderColorInput('accentColor', String(theme.accentColor ?? '#b45309'), '#b45309')}</div>
+        <div class="bo-field"><label>${escapeHtml(t('backoffice.exhibitions.guiBackgroundColor'))}</label>${renderColorInput('surfaceColor', String(theme.surfaceColor ?? '#ffffff'), '#ffffff')}</div>
+      </div>
+      <div class="bo-row">
+        <div class="bo-field"><label>${escapeHtml(t('backoffice.exhibitions.buttonColor'))}</label>${renderColorInput('buttonColor', String(theme.buttonColor ?? '#e4e4e7'), '#e4e4e7')}</div>
+        <div class="bo-field"><label>${escapeHtml(t('backoffice.exhibitions.buttonTextColor'))}</label>${renderColorInput('buttonTextColor', String(theme.buttonTextColor ?? '#18181b'), '#18181b')}</div>
         <div class="bo-field"><label>${escapeHtml(t('backoffice.exhibitions.headingFont'))}</label><input name="fontFamilyHeading" value="${escapeHtml(String(theme.fontFamilyHeading ?? 'Georgia, serif'))}" /></div>
       </div>
       <div class="bo-row">
@@ -1854,6 +1859,7 @@ async function buildFormPayload(
     const uploaded = await api.uploadAsset(poster, 'image');
     posterAssetId = uploaded.id;
   }
+  const prevTheme = (selected?.themeConfig ?? {}) as Record<string, unknown>;
   const prevScene = (selected?.sceneConfig ?? {}) as Record<string, unknown>;
   const rawSpeed = Number(fd.get('guidedTourSpeed'));
   const guidedTourSpeed = Number.isFinite(rawSpeed) ? Math.max(0, Math.min(5, rawSpeed)) : 1.2;
@@ -1868,8 +1874,12 @@ async function buildFormPayload(
     description: String(fd.get('description') || ''),
     posterAssetId,
     themeConfig: {
+      ...prevTheme,
       primaryColor: String(fd.get('primaryColor')),
       accentColor: String(fd.get('accentColor')),
+      surfaceColor: String(fd.get('surfaceColor')),
+      buttonColor: String(fd.get('buttonColor')),
+      buttonTextColor: String(fd.get('buttonTextColor')),
       fontFamilyHeading: String(fd.get('fontFamilyHeading')),
     },
     sceneConfig: {

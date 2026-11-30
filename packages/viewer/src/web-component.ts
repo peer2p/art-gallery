@@ -1,6 +1,7 @@
 import { createTranslator, detectBrowserLocale, resolveLocale } from '@art-gallery/shared';
 import { sortPlacementsForTour, type GuidedTourState } from './scene/CameraTourController.js';
 import { GalleryEngine } from './scene/GalleryEngine.js';
+import { isVrSupported } from './scene/vrSupport.js';
 import type { ExhibitionPayload } from './types.js';
 import { ArtworkModal } from './ui/ArtworkModal.js';
 import { applyExhibitionTheme } from './ui/dialogUtils.js';
@@ -61,18 +62,17 @@ export class ArtGalleryElement extends HTMLElement {
         </div>
         <div class="ag-toolbar">
           <button type="button" class="ag-btn ag-btn--secondary" data-tour-prev>${t('viewer.tourPrev')}</button>
-          <button type="button" class="ag-btn ag-btn--primary" data-tour-next>${t('viewer.tourNext')}</button>
+          <button type="button" class="ag-btn ag-btn--secondary" data-tour-next>${t('viewer.tourNext')}</button>
           ${
             offerGuidedTour
               ? `<button type="button" class="ag-btn ag-btn--accent" data-guided-tour aria-pressed="false">${t('viewer.guidedTourStart')}</button>`
               : ''
           }
-          <button type="button" class="ag-btn ag-btn--secondary" data-vr>${t('viewer.startVr')}</button>
         </div>
       </div>
     `;
 
-    this.modal = new ArtworkModal(apiBase, locale, t);
+    this.modal = new ArtworkModal(apiBase, locale, t, this.payload.exhibition.themeConfig);
 
     const guidedTourBtn = this.querySelector<HTMLButtonElement>('[data-guided-tour]');
     const updateGuidedTourButton = (state: GuidedTourState, currentIndex: number) => {
@@ -126,13 +126,22 @@ export class ArtGalleryElement extends HTMLElement {
       this.engine?.toggleGuidedTour();
     });
 
-    const vrBtn = this.querySelector<HTMLButtonElement>('[data-vr]');
-    vrBtn?.addEventListener('click', async () => {
-      const ok = await this.engine?.enableVR();
-      if (!ok && vrBtn) {
-        vrBtn.textContent = t('viewer.vrUnavailable');
-        vrBtn.disabled = true;
-      }
+    const toolbar = this.querySelector<HTMLElement>('.ag-toolbar');
+    void isVrSupported().then((supported) => {
+      if (!supported || !toolbar) return;
+      const vrBtn = document.createElement('button');
+      vrBtn.type = 'button';
+      vrBtn.className = 'ag-btn ag-btn--secondary';
+      vrBtn.dataset.vr = '';
+      vrBtn.textContent = t('viewer.startVr');
+      vrBtn.addEventListener('click', async () => {
+        const ok = await this.engine?.enableVR();
+        if (!ok) {
+          vrBtn.textContent = t('viewer.vrUnavailable');
+          vrBtn.disabled = true;
+        }
+      });
+      toolbar.appendChild(vrBtn);
     });
   }
 

@@ -361,6 +361,8 @@ export const exhibitionThemeConfigSchema = z.object({
   backgroundColor: hexColorSchema.default('#faf9f6'),
   surfaceColor: hexColorSchema.default('#ffffff'),
   textColor: hexColorSchema.default('#18181b'),
+  buttonColor: hexColorSchema.default('#e4e4e7'),
+  buttonTextColor: hexColorSchema.default('#18181b'),
   fontFamilyHeading: z.string().max(200).default('Georgia, serif'),
   fontFamilyBody: z.string().max(200).default('system-ui, -apple-system, sans-serif'),
   fontStylesheetUrl: z.string().url().nullable().optional(),

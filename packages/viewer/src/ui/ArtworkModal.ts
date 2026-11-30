@@ -1,8 +1,8 @@
 import { marked } from 'marked';
-import type { SupportedLocale, TranslationKey, Translator } from '@art-gallery/shared';
+import type { ExhibitionThemeConfig, SupportedLocale, TranslationKey, Translator } from '@art-gallery/shared';
 import type { ResolvedPlacement } from '../types.js';
 import { IsolatedArtworkViewer } from '../scene/IsolatedArtworkViewer.js';
-import { enableDialogLightDismissFallback, formatPrice } from './dialogUtils.js';
+import { applyExhibitionTheme, enableDialogLightDismissFallback, formatPrice } from './dialogUtils.js';
 
 const SALE_STATUS_KEYS: Record<ResolvedPlacement['artwork']['saleStatus'], TranslationKey> = {
   for_sale: 'saleStatus.for_sale',
@@ -20,6 +20,7 @@ export class ArtworkModal {
     private readonly apiBase: string,
     private readonly locale: SupportedLocale,
     private readonly t: Translator,
+    theme?: ExhibitionThemeConfig,
   ) {
     this.dialog = document.createElement('dialog');
     this.dialog.className = 'ag-dialog';
@@ -39,6 +40,11 @@ export class ArtworkModal {
     this.iframeDialog.addEventListener('close', () => {
       this.iframeDialog.innerHTML = '';
     });
+
+    if (theme) {
+      applyExhibitionTheme(this.dialog, theme);
+      applyExhibitionTheme(this.iframeDialog, theme);
+    }
 
     document.body.appendChild(this.dialog);
     document.body.appendChild(this.iframeDialog);

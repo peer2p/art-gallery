@@ -344,6 +344,8 @@ async function main() {
           backgroundColor: '#faf9f6',
           surfaceColor: '#ffffff',
           textColor: '#18181b',
+          buttonColor: '#e4e4e7',
+          buttonTextColor: '#18181b',
           fontFamilyHeading: 'Georgia, serif',
           fontFamilyBody: 'system-ui, -apple-system, sans-serif',
           fontStylesheetUrl: null,

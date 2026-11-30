@@ -26,6 +26,16 @@ export function applyExhibitionTheme(target: HTMLElement, theme: ExhibitionTheme
   target.style.setProperty('--ag-bg', theme.backgroundColor);
   target.style.setProperty('--ag-surface', theme.surfaceColor);
   target.style.setProperty('--ag-text', theme.textColor);
+  if (theme.buttonColor) {
+    target.style.setProperty('--ag-btn-bg', theme.buttonColor);
+  } else {
+    target.style.removeProperty('--ag-btn-bg');
+  }
+  if (theme.buttonTextColor) {
+    target.style.setProperty('--ag-btn-text', theme.buttonTextColor);
+  } else {
+    target.style.removeProperty('--ag-btn-text');
+  }
   target.style.setProperty('--ag-radius', `${theme.borderRadiusPx}px`);
   target.style.setProperty('--ag-font-heading', theme.fontFamilyHeading);
   target.style.setProperty('--ag-font-body', theme.fontFamilyBody);
