@@ -9,6 +9,7 @@ import {
 } from '@babylonjs/core';
 import type { ResolvedPlacement } from '../types.js';
 import { renderPlacementInScene } from './ArtworkRenderer.js';
+import { applyEngineRenderQuality } from './renderQuality.js';
 
 /**
  * Renders a single artwork (with its 3D frame or pedestal) in an isolated
@@ -17,10 +18,11 @@ import { renderPlacementInScene } from './ArtworkRenderer.js';
 export class IsolatedArtworkViewer {
   private readonly engine: Engine;
   private readonly scene: Scene;
-  private readonly onResize = () => this.engine.resize();
+  private readonly onResize = () => applyEngineRenderQuality(this.engine);
 
   constructor(canvas: HTMLCanvasElement, placement: ResolvedPlacement) {
-    this.engine = new Engine(canvas, true, { preserveDrawingBuffer: true });
+    this.engine = new Engine(canvas, true, { preserveDrawingBuffer: true }, true);
+    applyEngineRenderQuality(this.engine);
     this.scene = new Scene(this.engine);
     this.scene.clearColor = new Color4(0.95, 0.94, 0.92, 1);
 

@@ -13,6 +13,7 @@ import {
 } from '@babylonjs/core';
 import type { DecorationSpec } from '../types.js';
 import { renderDecorationInScene } from './DecorationRenderer.js';
+import { applyEngineRenderQuality } from './renderQuality.js';
 
 /**
  * Interactive 3D preview canvas for uploaded GLB or procedural decorations in the Backoffice.
@@ -20,10 +21,11 @@ import { renderDecorationInScene } from './DecorationRenderer.js';
 export class DecorationPreviewViewer {
   private readonly engine: Engine;
   private readonly scene: Scene;
-  private readonly onResize = () => this.engine.resize();
+  private readonly onResize = () => applyEngineRenderQuality(this.engine);
 
   constructor(canvas: HTMLCanvasElement, decoration: DecorationSpec) {
-    this.engine = new Engine(canvas, true, { preserveDrawingBuffer: true });
+    this.engine = new Engine(canvas, true, { preserveDrawingBuffer: true }, true);
+    applyEngineRenderQuality(this.engine);
     this.scene = new Scene(this.engine);
     this.scene.clearColor = new Color4(0.95, 0.95, 0.94, 1);
 

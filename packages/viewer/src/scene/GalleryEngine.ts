@@ -43,6 +43,7 @@ import {
 } from './PlacementHelpers.js';
 import { buildArchitecture } from './procedural/ArchitectureBuilder.js';
 import { generateFloorPlan, type FloorPlan } from './procedural/FloorPlanGenerator.js';
+import { applyEngineRenderQuality } from './renderQuality.js';
 import { buildLightingRig, type LightingRigHandle } from './procedural/LightingRig.js';
 
 export {
@@ -116,7 +117,7 @@ export class GalleryEngine {
   private readonly engine: Engine;
   private readonly scene: Scene;
   private readonly camera: UniversalCamera;
-  private readonly onResize = () => this.engine.resize();
+  private readonly onResize = () => applyEngineRenderQuality(this.engine);
   private readonly onContextMenu = (event: MouseEvent) => event.preventDefault();
   private cleanupPointerListeners: (() => void) | null = null;
   private lightingRig: LightingRigHandle | null = null;
@@ -168,7 +169,8 @@ export class GalleryEngine {
   ) {
     this.callbacks = callbacks;
     this.apiBase = apiBase;
-    this.engine = new Engine(canvas, true, { preserveDrawingBuffer: true, stencil: true });
+    this.engine = new Engine(canvas, true, { preserveDrawingBuffer: true, stencil: true }, true);
+    applyEngineRenderQuality(this.engine);
     this.scene = new Scene(this.engine);
     this.scene.clearColor = new Color4(0.96, 0.95, 0.93, 1);
     this.scene.collisionsEnabled = true;
@@ -265,7 +267,7 @@ export class GalleryEngine {
   }
 
   public resize(): void {
-    this.engine.resize();
+    applyEngineRenderQuality(this.engine);
   }
 
   public setDecorationPreview(spec: DecorationSpec | null, rotationYDeg: number): void {

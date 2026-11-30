@@ -14,6 +14,7 @@ import {
 import type { ProceduralGalleryConfig } from '@art-gallery/shared';
 import type { FloorPlan } from './FloorPlanGenerator.js';
 import { kelvinToColor3 } from './PbrMaterialFactory.js';
+import { configurePipelineAntialiasing } from '../renderQuality.js';
 
 export interface LightingRigHandle {
   shadowGenerator: ShadowGenerator | null;
@@ -148,7 +149,8 @@ export function buildLightingRig(
   try {
     if (hasBrowserWebGL) {
       pipeline = new DefaultRenderingPipeline('galleryPipeline', true, scene, [camera]);
-      pipeline.fxaaEnabled = true;
+      const caps = scene.getEngine().getCaps();
+      configurePipelineAntialiasing(pipeline, caps.maxMSAASamples ?? 1);
       pipeline.imageProcessingEnabled = true;
       pipeline.imageProcessing.toneMappingEnabled = true;
       pipeline.imageProcessing.toneMappingType =
