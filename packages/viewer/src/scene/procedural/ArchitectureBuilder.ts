@@ -2,11 +2,13 @@ import {
   AbstractMesh,
   Color3,
   Matrix,
+  Mesh,
   MeshBuilder,
   PBRMaterial,
   Quaternion,
   Scene,
   Vector3,
+  VertexBuffer,
 } from '@babylonjs/core';
 import type { ProceduralGalleryConfig } from '@art-gallery/shared';
 import type { FloorPlan, RoomRect, WallSegment } from './FloorPlanGenerator.js';
@@ -17,6 +19,32 @@ export interface BuiltArchitecture {
   wallMeshes: AbstractMesh[];
   shadowCasters: AbstractMesh[];
   allMeshes: AbstractMesh[];
+}
+
+/**
+ * Rewrites a floor mesh's UV coordinates into continuous world-space coordinates
+ * normalized by the reference hall dimensions so all halls and corridors share the
+ * exact same texel density and align seamlessly across room-to-corridor thresholds.
+ */
+export function applyWorldSpaceFloorUVs(
+  mesh: Mesh,
+  centerX: number,
+  centerZ: number,
+  refWidth: number,
+  refDepth: number,
+): void {
+  const positions = mesh.getVerticesData(VertexBuffer.PositionKind);
+  if (!positions) return;
+  const safeRefW = Math.max(refWidth, 1);
+  const safeRefD = Math.max(refDepth, 1);
+  const uvs = new Float32Array((positions.length / 3) * 2);
+  for (let i = 0, j = 0; i < positions.length; i += 3, j += 2) {
+    const worldX = centerX + positions[i];
+    const worldZ = centerZ + positions[i + 2];
+    uvs[j] = worldX / safeRefW;
+    uvs[j + 1] = worldZ / safeRefD;
+  }
+  mesh.setVerticesData(VertexBuffer.UVKind, uvs);
 }
 
 /**
@@ -113,6 +141,7 @@ export function buildArchitecture(
       { width: room.width + wallT, height: room.depth + wallT },
       scene,
     );
+    applyWorldSpaceFloorUVs(floor, room.centerX, room.centerZ, config.widthMeters, config.depthMeters);
     floor.position = new Vector3(room.centerX, floorLayerY, room.centerZ);
     floor.material = floorMat;
     floor.checkCollisions = true;

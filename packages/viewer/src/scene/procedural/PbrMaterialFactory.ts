@@ -28,6 +28,10 @@ export function kelvinToColor3(kelvin: number): Color3 {
 }
 
 function applyTextureTransform(tex: Texture, config: MaterialConfig): void {
+  // DynamicTexture defaults to CLAMP_ADDRESSMODE; force WRAP so tiled floor/wall presets repeat cleanly
+  tex.wrapU = Texture.WRAP_ADDRESSMODE;
+  tex.wrapV = Texture.WRAP_ADDRESSMODE;
+  tex.anisotropicFilteringLevel = 8;
   tex.uScale = config.uScale ?? config.uvScale ?? 1;
   tex.vScale = config.vScale ?? config.uvScale ?? 1;
   tex.uOffset = config.uOffset ?? 0;

@@ -1,4 +1,4 @@
-import { NullEngine, PBRMaterial, Scene, Texture, UniversalCamera, Vector3 } from '@babylonjs/core';
+import { NullEngine, PBRMaterial, Scene, Texture, UniversalCamera, Vector3, VertexBuffer } from '@babylonjs/core';
 import { GALLERY_ARCHITECTURAL_PRESETS, proceduralGalleryConfigSchema } from '@art-gallery/shared';
 import { describe, expect, it } from 'vitest';
 import { buildArchitecture } from './ArchitectureBuilder.js';
@@ -157,6 +157,9 @@ describe('@art-gallery/viewer procedural gallery V2', () => {
     expect(mat.directIntensity).toBeCloseTo(1.15, 3);
 
     const tex = mat.albedoTexture as Texture;
+    expect(tex.wrapU).toBe(Texture.WRAP_ADDRESSMODE);
+    expect(tex.wrapV).toBe(Texture.WRAP_ADDRESSMODE);
+    expect(tex.anisotropicFilteringLevel).toBeGreaterThanOrEqual(4);
     expect(tex.uScale).toBe(8);
     expect(tex.vScale).toBe(10);
     expect(tex.wAng).toBeCloseTo(Math.PI / 4, 4);
@@ -261,6 +264,46 @@ describe('@art-gallery/viewer procedural gallery V2', () => {
       scene.dispose();
     }
 
+    engine.dispose();
+  });
+
+  it('assigns continuous world-space UVs to hall and corridor floors with matching texel density', () => {
+    const engine = new NullEngine();
+    const scene = new Scene(engine);
+
+    const config = proceduralGalleryConfigSchema.parse({
+      widthMeters: 12,
+      depthMeters: 16,
+      layoutType: 'courtyard_loop',
+      roomCount: 4,
+      corridorsBetweenRooms: true,
+      corridorWidthMeters: 3.2,
+      corridorLengthMeters: 5.0,
+    });
+
+    const plan = generateFloorPlan(config);
+    const built = buildArchitecture(plan, config, scene);
+
+    const hallFloor = built.floorMeshes.find((m) => m.name.startsWith('floor_room_'));
+    const corridorFloor = built.floorMeshes.find((m) => m.name.startsWith('floor_corridor_'));
+    expect(hallFloor).toBeDefined();
+    expect(corridorFloor).toBeDefined();
+
+    for (const floor of [hallFloor!, corridorFloor!]) {
+      const positions = floor.getVerticesData(VertexBuffer.PositionKind)!;
+      const uvs = floor.getVerticesData(VertexBuffer.UVKind)!;
+      expect(positions.length).toBeGreaterThan(0);
+      expect(uvs.length).toBe((positions.length / 3) * 2);
+
+      for (let i = 0, j = 0; i < positions.length; i += 3, j += 2) {
+        const worldX = floor.position.x + positions[i];
+        const worldZ = floor.position.z + positions[i + 2];
+        expect(uvs[j]).toBeCloseTo(worldX / config.widthMeters, 5);
+        expect(uvs[j + 1]).toBeCloseTo(worldZ / config.depthMeters, 5);
+      }
+    }
+
+    scene.dispose();
     engine.dispose();
   });
 });
