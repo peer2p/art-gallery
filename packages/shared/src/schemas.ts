@@ -374,6 +374,10 @@ export const exhibitionSceneConfigSchema = z.object({
   spawnRotationYOverride: z.number().nullable().optional(),
   ambientAudioAssetId: uuidSchema.nullable().optional(),
   guidedTourEnabled: z.boolean().default(true),
+  /** Guided tour walking speed in meters per second (0 = guided tour disabled / not offered) */
+  guidedTourSpeed: z.number().min(0).max(5).default(1.2),
+  /** Guided tour dwell duration in seconds per artwork */
+  guidedTourDwellSeconds: z.number().min(0).max(120).default(5),
 });
 
 export const createExhibitionSchema = z.object({

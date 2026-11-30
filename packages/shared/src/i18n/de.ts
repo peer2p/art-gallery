@@ -52,6 +52,9 @@ export const de: TranslationDictionary = {
   'viewer.controlsHint': 'WASD / Maus / Touch · Boden antippen zum Gehen',
   'viewer.tourPrev': '← Vorheriges Werk',
   'viewer.tourNext': 'Nächstes Werk →',
+  'viewer.guidedTourStart': '▶ Führung',
+  'viewer.guidedTourPause': '⏸ Führung pausieren',
+  'viewer.guidedTourResume': '▶ Führung fortsetzen',
   'viewer.startVr': 'VR starten',
   'viewer.vrUnavailable': 'VR nicht verfügbar',
 
@@ -378,6 +381,8 @@ export const de: TranslationDictionary = {
   'backoffice.exhibitions.accentColor': 'Akzentfarbe',
   'backoffice.exhibitions.headingFont': 'Überschriften-Schrift',
   'backoffice.exhibitions.posterFile': 'Plakat / Poster (optional)',
+  'backoffice.exhibitions.guidedTourSpeed': 'Führung Tempo (m/s, 0 = deaktiviert)',
+  'backoffice.exhibitions.guidedTourDwellSeconds': 'Führung Verweildauer (Sek.)',
   'backoffice.exhibitions.description': 'Beschreibung',
   'backoffice.exhibitions.placeIn3d': 'Ausstellung hängen',
 

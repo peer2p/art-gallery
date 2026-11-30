@@ -52,6 +52,9 @@ export const en: TranslationDictionary = {
   'viewer.controlsHint': 'WASD / Mouse / Touch · Tap floor to move',
   'viewer.tourPrev': '← Previous Artwork',
   'viewer.tourNext': 'Next Artwork →',
+  'viewer.guidedTourStart': '▶ Guided Tour',
+  'viewer.guidedTourPause': '⏸ Pause Tour',
+  'viewer.guidedTourResume': '▶ Resume Tour',
   'viewer.startVr': 'Enter VR',
   'viewer.vrUnavailable': 'VR Unavailable',
 
@@ -378,6 +381,8 @@ export const en: TranslationDictionary = {
   'backoffice.exhibitions.accentColor': 'Accent Color',
   'backoffice.exhibitions.headingFont': 'Heading Font',
   'backoffice.exhibitions.posterFile': 'Poster Image (optional)',
+  'backoffice.exhibitions.guidedTourSpeed': 'Guided Tour Speed (m/s, 0 = disabled)',
+  'backoffice.exhibitions.guidedTourDwellSeconds': 'Guided Tour Dwell Time (s)',
   'backoffice.exhibitions.description': 'Description',
   'backoffice.exhibitions.placeIn3d': 'Hang Exhibition',
 

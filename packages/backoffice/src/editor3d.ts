@@ -872,6 +872,8 @@ export class PlacementEditor3D {
         themeConfig: (this.exhibition.themeConfig ?? {}) as ExhibitionPayload['exhibition']['themeConfig'],
         sceneConfig: (this.exhibition.sceneConfig ?? {
           guidedTourEnabled: true,
+          guidedTourSpeed: 1.2,
+          guidedTourDwellSeconds: 5,
         }) as ExhibitionPayload['exhibition']['sceneConfig'],
       },
       gallery: {

@@ -88,7 +88,7 @@ describe('@art-gallery/shared schemas', () => {
     ).toThrow();
   });
 
-  it('validates an exhibition with default theme config', () => {
+  it('validates an exhibition with default theme and guided tour scene config', () => {
     const parsed = createExhibitionSchema.parse({
       galleryId: '33333333-3333-4333-8333-333333333333',
       slug: 'summer-2026',
@@ -97,6 +97,38 @@ describe('@art-gallery/shared schemas', () => {
 
     expect(parsed.status).toBe('draft');
     expect(parsed.themeConfig.primaryColor).toBe('#111111');
+    expect(parsed.sceneConfig.guidedTourEnabled).toBe(true);
+    expect(parsed.sceneConfig.guidedTourSpeed).toBe(1.2);
+    expect(parsed.sceneConfig.guidedTourDwellSeconds).toBe(5);
+  });
+
+  it('accepts custom guided tour speed (including 0 to disable) and dwell time, rejecting out-of-range values', () => {
+    const disabled = createExhibitionSchema.parse({
+      galleryId: '33333333-3333-4333-8333-333333333333',
+      slug: 'no-tour',
+      title: 'No Tour',
+      sceneConfig: { guidedTourSpeed: 0, guidedTourDwellSeconds: 8.5 },
+    });
+    expect(disabled.sceneConfig.guidedTourSpeed).toBe(0);
+    expect(disabled.sceneConfig.guidedTourDwellSeconds).toBe(8.5);
+
+    expect(() =>
+      createExhibitionSchema.parse({
+        galleryId: '33333333-3333-4333-8333-333333333333',
+        slug: 'bad-speed',
+        title: 'Bad Speed',
+        sceneConfig: { guidedTourSpeed: -1 },
+      }),
+    ).toThrow();
+
+    expect(() =>
+      createExhibitionSchema.parse({
+        galleryId: '33333333-3333-4333-8333-333333333333',
+        slug: 'bad-dwell',
+        title: 'Bad Dwell',
+        sceneConfig: { guidedTourDwellSeconds: 999 },
+      }),
+    ).toThrow();
   });
 
   it('validates all curated architectural gallery presets against proceduralGalleryConfigSchema', () => {

@@ -1,4 +1,5 @@
 import { createTranslator, detectBrowserLocale, resolveLocale } from '@art-gallery/shared';
+import { sortPlacementsForTour, type GuidedTourState } from './scene/CameraTourController.js';
 import { GalleryEngine } from './scene/GalleryEngine.js';
 import type { ExhibitionPayload } from './types.js';
 import { ArtworkModal } from './ui/ArtworkModal.js';
@@ -39,6 +40,15 @@ export class ArtGalleryElement extends HTMLElement {
 
     applyExhibitionTheme(this, this.payload.exhibition.themeConfig);
 
+    const rawTourSpeed = this.payload.exhibition.sceneConfig.guidedTourSpeed;
+    const guidedTourSpeed =
+      typeof rawTourSpeed === 'number' && Number.isFinite(rawTourSpeed)
+        ? Math.max(0, rawTourSpeed)
+        : this.payload.exhibition.sceneConfig.guidedTourEnabled === false
+          ? 0
+          : 1.2;
+    const offerGuidedTour = guidedTourSpeed > 0 && this.payload.placements.length > 0;
+
     this.innerHTML = `
       <div class="ag-stage">
         <canvas class="ag-canvas"></canvas>
@@ -52,6 +62,11 @@ export class ArtGalleryElement extends HTMLElement {
         <div class="ag-toolbar">
           <button type="button" class="ag-btn ag-btn--secondary" data-tour-prev>${t('viewer.tourPrev')}</button>
           <button type="button" class="ag-btn ag-btn--primary" data-tour-next>${t('viewer.tourNext')}</button>
+          ${
+            offerGuidedTour
+              ? `<button type="button" class="ag-btn ag-btn--accent" data-guided-tour aria-pressed="false">${t('viewer.guidedTourStart')}</button>`
+              : ''
+          }
           <button type="button" class="ag-btn ag-btn--secondary" data-vr>${t('viewer.startVr')}</button>
         </div>
       </div>
@@ -59,21 +74,41 @@ export class ArtGalleryElement extends HTMLElement {
 
     this.modal = new ArtworkModal(apiBase, locale, t);
 
+    const guidedTourBtn = this.querySelector<HTMLButtonElement>('[data-guided-tour]');
+    const updateGuidedTourButton = (state: GuidedTourState, currentIndex: number) => {
+      this.tourIndex = currentIndex;
+      if (!guidedTourBtn) return;
+      if (state === 'playing') {
+        guidedTourBtn.textContent = t('viewer.guidedTourPause');
+        guidedTourBtn.setAttribute('aria-pressed', 'true');
+      } else if (state === 'paused') {
+        guidedTourBtn.textContent = t('viewer.guidedTourResume');
+        guidedTourBtn.setAttribute('aria-pressed', 'false');
+      } else {
+        guidedTourBtn.textContent = t('viewer.guidedTourStart');
+        guidedTourBtn.setAttribute('aria-pressed', 'false');
+      }
+    };
+
     const canvas = this.querySelector<HTMLCanvasElement>('.ag-canvas');
     if (canvas) {
       this.engine = new GalleryEngine(
         canvas,
         {
-          onSelectPlacement: (placement) => this.modal?.open(placement),
+          onSelectPlacement: (placement) => {
+            this.engine?.pauseGuidedTour();
+            this.modal?.open(placement);
+          },
+          onGuidedTourStateChange: (state, index) => {
+            updateGuidedTourButton(state, index);
+          },
         },
         apiBase,
       );
       await this.engine.loadExhibition(this.payload);
     }
 
-    const sortedPlacements = [...this.payload.placements].sort(
-      (a, b) => (a.tourOrder ?? 999) - (b.tourOrder ?? 999),
-    );
+    const sortedPlacements = sortPlacementsForTour(this.payload.placements);
 
     this.querySelector('[data-tour-next]')?.addEventListener('click', () => {
       if (!sortedPlacements.length) return;
@@ -85,6 +120,10 @@ export class ArtGalleryElement extends HTMLElement {
       if (!sortedPlacements.length) return;
       this.tourIndex = (this.tourIndex - 1 + sortedPlacements.length) % sortedPlacements.length;
       this.engine?.focusPlacement(sortedPlacements[this.tourIndex].id);
+    });
+
+    guidedTourBtn?.addEventListener('click', () => {
+      this.engine?.toggleGuidedTour();
     });
 
     const vrBtn = this.querySelector<HTMLButtonElement>('[data-vr]');

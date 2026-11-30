@@ -58,6 +58,9 @@ export interface TranslationDictionary {
   'viewer.controlsHint': string;
   'viewer.tourPrev': string;
   'viewer.tourNext': string;
+  'viewer.guidedTourStart': string;
+  'viewer.guidedTourPause': string;
+  'viewer.guidedTourResume': string;
   'viewer.startVr': string;
   'viewer.vrUnavailable': string;
 
@@ -388,6 +391,8 @@ export interface TranslationDictionary {
   'backoffice.exhibitions.accentColor': string;
   'backoffice.exhibitions.headingFont': string;
   'backoffice.exhibitions.posterFile': string;
+  'backoffice.exhibitions.guidedTourSpeed': string;
+  'backoffice.exhibitions.guidedTourDwellSeconds': string;
   'backoffice.exhibitions.description': string;
   'backoffice.exhibitions.placeIn3d': string;
 

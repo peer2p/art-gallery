@@ -1,10 +1,7 @@
 import {
   AbstractMesh,
-  Animation,
   Color3,
   Color4,
-  CubicEase,
-  EasingFunction,
   Engine,
   FreeCameraMouseInput,
   LinesMesh,
@@ -45,6 +42,15 @@ import { buildArchitecture } from './procedural/ArchitectureBuilder.js';
 import { generateFloorPlan, type FloorPlan } from './procedural/FloorPlanGenerator.js';
 import { applyEngineRenderQuality } from './renderQuality.js';
 import { buildLightingRig, type LightingRigHandle } from './procedural/LightingRig.js';
+import {
+  CameraTourController,
+  computeArtworkViewpoint,
+  DEFAULT_EYE_HEIGHT_METERS,
+  sortPlacementsForTour,
+  type CameraPose,
+  type GuidedTourConfig,
+  type GuidedTourState,
+} from './CameraTourController.js';
 
 export {
   clampDecorationToRoomAndWalls,
@@ -79,6 +85,7 @@ export interface GalleryEngineCallbacks {
   onSelectDecorationPlacement?: (placement: ResolvedDecorationPlacement) => void;
   onRemoveDecorationPlacement?: (placement: ResolvedDecorationPlacement) => void;
   onSurfacePick?: (pick: SurfacePickResult) => void;
+  onGuidedTourStateChange?: (state: GuidedTourState, currentIndex: number) => void;
 }
 
 const DEFAULT_ROOM: ProceduralGalleryConfig = {
@@ -159,6 +166,25 @@ export class GalleryEngine {
   private lastHoverFloorPoint: { x: number; z: number } | null = null;
   private selectedDecorationPlacementId: string | null = null;
   private selectionRingMesh: Mesh | null = null;
+  private readonly tourController: CameraTourController;
+  private guidedTourConfig: GuidedTourConfig = { speed: 1.2, dwellSeconds: 5 };
+  private readonly onManualKeyDown = (event: KeyboardEvent) => {
+    const tag = (event.target as HTMLElement | null)?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    const isNavKey =
+      event.code === 'KeyW' ||
+      event.code === 'KeyA' ||
+      event.code === 'KeyS' ||
+      event.code === 'KeyD' ||
+      event.code === 'ArrowUp' ||
+      event.code === 'ArrowDown' ||
+      event.code === 'ArrowLeft' ||
+      event.code === 'ArrowRight';
+    if (!isNavKey) return;
+    if (this.tourController.isAnimating()) {
+      this.interruptAutomatedCamera();
+    }
+  };
   private callbacks: GalleryEngineCallbacks;
   private apiBase: string;
 
@@ -169,6 +195,11 @@ export class GalleryEngine {
   ) {
     this.callbacks = callbacks;
     this.apiBase = apiBase;
+    this.tourController = new CameraTourController({
+      onTourStateChange: (state, index) => {
+        this.callbacks.onGuidedTourStateChange?.(state, index);
+      },
+    });
     this.engine = new Engine(canvas, true, { preserveDrawingBuffer: true, stencil: true }, true);
     applyEngineRenderQuality(this.engine);
     this.scene = new Scene(this.engine);
@@ -198,8 +229,29 @@ export class GalleryEngine {
     this.camera.keysRight.push(68); // D
 
     this.canvas.addEventListener('contextmenu', this.onContextMenu);
+    window.addEventListener('keydown', this.onManualKeyDown);
     this.setupPointerInteractions();
     this.canvas.focus();
+
+    this.scene.onBeforeRenderObservable.add(() => {
+      if (!this.tourController.isAnimating()) {
+        this.camera.applyGravity = true;
+        return;
+      }
+      this.camera.applyGravity = false;
+      this.camera.cameraDirection.setAll(0);
+      this.camera.cameraRotation.setAll(0);
+
+      const dtSec = Math.max(0, this.engine.getDeltaTime() / 1000);
+      const nextPose = this.tourController.step(dtSec, this.getCameraPose());
+      if (nextPose) {
+        this.camera.position.set(nextPose.position.x, nextPose.position.y, nextPose.position.z);
+        this.camera.rotation.set(nextPose.pitch, nextPose.yaw, 0);
+      }
+      if (!this.tourController.isAnimating()) {
+        this.camera.applyGravity = true;
+      }
+    });
 
     window.addEventListener('resize', this.onResize);
     this.engine.runRenderLoop(() => this.scene.render());
@@ -416,6 +468,19 @@ export class GalleryEngine {
       await this.addOrUpdateDecorationPlacement(decPlacement);
     }
 
+    const rawSpeed = exhibition.sceneConfig.guidedTourSpeed;
+    const tourSpeed =
+      typeof rawSpeed === 'number' && Number.isFinite(rawSpeed)
+        ? Math.max(0, rawSpeed)
+        : exhibition.sceneConfig.guidedTourEnabled === false
+          ? 0
+          : 1.2;
+    const rawDwell = exhibition.sceneConfig.guidedTourDwellSeconds;
+    const dwellSeconds =
+      typeof rawDwell === 'number' && Number.isFinite(rawDwell) ? Math.max(0, rawDwell) : 5;
+    this.guidedTourConfig = { speed: tourSpeed, dwellSeconds };
+    this.rebuildTourViewpoints();
+
     if (this.guideGridOptions.enabled) {
       this.rebuildGuideGrid();
     }
@@ -480,16 +545,85 @@ export class GalleryEngine {
   }
 
   public focusPlacement(placementId: string): void {
-    const placement = this.placements.find((p) => p.id === placementId);
+    const sorted = sortPlacementsForTour(this.placements);
+    const idx = sorted.findIndex((p) => p.id === placementId);
+    const placement = idx >= 0 ? sorted[idx] : this.placements.find((p) => p.id === placementId);
     if (!placement) return;
 
-    const target = new Vector3(placement.position.x, Math.max(placement.position.y, 1.55), placement.position.z);
-    const forward = new Vector3(Math.sin(placement.rotation.y), 0, Math.cos(placement.rotation.y));
-    const viewDist = Math.max(placement.artwork.widthCm, placement.artwork.heightCm) / 100 * 1.45 + 1.1;
-    const dest = target.add(forward.scale(viewDist));
-    dest.y = 1.65;
+    const vp = computeArtworkViewpoint(
+      placement,
+      this.currentPlan?.rooms ?? [],
+      this.wallObstacles,
+      { fovRad: this.camera.fov },
+    );
+    this.tourController.startFocusTransition(
+      this.getCameraPose(),
+      vp.viewPosition,
+      { yaw: vp.viewYaw, pitch: vp.viewPitch },
+      idx >= 0 ? idx : undefined,
+    );
+  }
 
-    this.animateCameraTo(dest, target);
+  public isGuidedTourAvailable(): boolean {
+    return this.tourController.isTourAvailable();
+  }
+
+  public getGuidedTourState(): GuidedTourState {
+    return this.tourController.getTourState();
+  }
+
+  public startGuidedTour(startIndex?: number): boolean {
+    return this.tourController.startTour(this.getCameraPose(), startIndex);
+  }
+
+  public pauseGuidedTour(): void {
+    this.tourController.pauseTour();
+    this.camera.applyGravity = true;
+  }
+
+  public resumeGuidedTour(): boolean {
+    return this.tourController.resumeTour(this.getCameraPose());
+  }
+
+  public toggleGuidedTour(): GuidedTourState {
+    const state = this.tourController.getTourState();
+    if (state === 'playing') {
+      this.pauseGuidedTour();
+    } else if (state === 'paused') {
+      this.resumeGuidedTour();
+    } else {
+      this.startGuidedTour();
+    }
+    return this.tourController.getTourState();
+  }
+
+  private getCameraPose(): CameraPose {
+    return {
+      position: {
+        x: this.camera.position.x,
+        y: this.camera.position.y,
+        z: this.camera.position.z,
+      },
+      pitch: this.camera.rotation.x,
+      yaw: this.camera.rotation.y,
+    };
+  }
+
+  private interruptAutomatedCamera(): void {
+    if (this.tourController.getTourState() === 'playing') {
+      this.tourController.pauseTour();
+    }
+    this.tourController.cancelFocusTransition();
+    this.camera.applyGravity = true;
+  }
+
+  private rebuildTourViewpoints(): void {
+    const sorted = sortPlacementsForTour(this.placements);
+    const rooms = this.currentPlan?.rooms ?? [];
+    const viewpoints = sorted.map((p) =>
+      computeArtworkViewpoint(p, rooms, this.wallObstacles, { fovRad: this.camera.fov }),
+    );
+    this.tourController.configure(viewpoints, this.guidedTourConfig, this.currentPlan);
   }
 
   public async enableVR(): Promise<boolean> {
@@ -505,6 +639,8 @@ export class GalleryEngine {
   }
 
   private clearSceneContent(): void {
+    this.tourController.stopAll();
+    this.camera.applyGravity = true;
     this.disposeGuideGrid();
     this.disposeArtworkPreview();
     this.disposeDecorationPreview();
@@ -957,6 +1093,10 @@ export class GalleryEngine {
 
     const onPointerDown = (evt: PointerEvent) => {
       this.canvas.focus();
+      if (evt.button === 2 && this.tourController.isAnimating()) {
+        // Right-mouse drag manually rotates the camera -> pause guided tour / cancel focus move
+        this.interruptAutomatedCamera();
+      }
       if (!isInteractionEvent(evt)) return;
       isPointerDown = true;
       downX = evt.clientX;
@@ -1084,6 +1224,7 @@ export class GalleryEngine {
               this.callbacks.onRemovePlacement?.(placement);
             }
           } else {
+            this.interruptAutomatedCamera();
             this.callbacks.onSelectPlacement?.(placement);
           }
         }
@@ -1113,8 +1254,12 @@ export class GalleryEngine {
 
       // Guest click-to-move on floor (great for mobile & casual visitors)
       if (!this.editMode && isFloor) {
-        const dest = new Vector3(pick.pickedPoint.x, Math.max(pick.pickedPoint.y + 1.65, 1.65), pick.pickedPoint.z);
-        this.animateCameraTo(dest);
+        const dest = {
+          x: pick.pickedPoint.x,
+          y: Math.max(pick.pickedPoint.y + DEFAULT_EYE_HEIGHT_METERS, DEFAULT_EYE_HEIGHT_METERS),
+          z: pick.pickedPoint.z,
+        };
+        this.tourController.startFocusTransition(this.getCameraPose(), dest);
       }
     };
 
@@ -1133,28 +1278,8 @@ export class GalleryEngine {
     };
   }
 
-  private animateCameraTo(destination: Vector3, lookAtTarget?: Vector3): void {
-    const ease = new CubicEase();
-    ease.setEasingMode(EasingFunction.EASINGMODE_EASEINOUT);
-
-    Animation.CreateAndStartAnimation(
-      'camMove',
-      this.camera,
-      'position',
-      60,
-      36,
-      this.camera.position.clone(),
-      destination,
-      Animation.ANIMATIONLOOPMODE_CONSTANT,
-      ease,
-    );
-
-    if (lookAtTarget) {
-      this.camera.setTarget(lookAtTarget);
-    }
-  }
-
   public dispose(): void {
+    this.tourController.stopAll();
     this.disposeGuideGrid();
     this.disposeArtworkPreview();
     this.disposeDecorationPreview();
@@ -1162,6 +1287,7 @@ export class GalleryEngine {
     this.lightingRig?.dispose();
     this.lightingRig = null;
     window.removeEventListener('resize', this.onResize);
+    window.removeEventListener('keydown', this.onManualKeyDown);
     this.canvas.removeEventListener('contextmenu', this.onContextMenu);
     this.cleanupPointerListeners?.();
     this.cleanupPointerListeners = null;

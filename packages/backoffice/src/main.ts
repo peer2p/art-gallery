@@ -1225,6 +1225,17 @@ function renderMasterForm(
 
   // Exhibitions
   const theme = (selected?.themeConfig ?? {}) as Record<string, unknown>;
+  const scene = (selected?.sceneConfig ?? {}) as Record<string, unknown>;
+  const guidedTourSpeed =
+    typeof scene.guidedTourSpeed === 'number' && Number.isFinite(scene.guidedTourSpeed)
+      ? scene.guidedTourSpeed
+      : scene.guidedTourEnabled === false
+        ? 0
+        : 1.2;
+  const guidedTourDwellSeconds =
+    typeof scene.guidedTourDwellSeconds === 'number' && Number.isFinite(scene.guidedTourDwellSeconds)
+      ? scene.guidedTourDwellSeconds
+      : 5;
   return `
     <form class="bo-card" data-master-form>
       <h2>${escapeHtml(t(isEdit ? 'backoffice.exhibitions.formEdit' : 'backoffice.exhibitions.formCreate'))}</h2>
@@ -1247,6 +1258,10 @@ function renderMasterForm(
         <div class="bo-field"><label>${escapeHtml(t('backoffice.exhibitions.primaryColor'))}</label>${renderColorInput('primaryColor', String(theme.primaryColor ?? '#111111'), '#111111')}</div>
         <div class="bo-field"><label>${escapeHtml(t('backoffice.exhibitions.accentColor'))}</label>${renderColorInput('accentColor', String(theme.accentColor ?? '#b45309'), '#b45309')}</div>
         <div class="bo-field"><label>${escapeHtml(t('backoffice.exhibitions.headingFont'))}</label><input name="fontFamilyHeading" value="${escapeHtml(String(theme.fontFamilyHeading ?? 'Georgia, serif'))}" /></div>
+      </div>
+      <div class="bo-row">
+        <div class="bo-field"><label>${escapeHtml(t('backoffice.exhibitions.guidedTourSpeed'))}</label><input name="guidedTourSpeed" type="number" min="0" max="5" step="0.1" value="${escapeHtml(String(guidedTourSpeed))}" /></div>
+        <div class="bo-field"><label>${escapeHtml(t('backoffice.exhibitions.guidedTourDwellSeconds'))}</label><input name="guidedTourDwellSeconds" type="number" min="0" max="120" step="0.5" value="${escapeHtml(String(guidedTourDwellSeconds))}" /></div>
       </div>
       <div class="bo-field"><label>${escapeHtml(t('backoffice.exhibitions.posterFile'))}</label><input name="posterFile" type="file" accept="image/*" /></div>
       <div class="bo-field"><label>${escapeHtml(t('backoffice.exhibitions.description'))}</label><textarea name="description" rows="2">${escapeHtml(String(selected?.description ?? ''))}</textarea></div>
@@ -1839,6 +1854,12 @@ async function buildFormPayload(
     const uploaded = await api.uploadAsset(poster, 'image');
     posterAssetId = uploaded.id;
   }
+  const prevScene = (selected?.sceneConfig ?? {}) as Record<string, unknown>;
+  const rawSpeed = Number(fd.get('guidedTourSpeed'));
+  const guidedTourSpeed = Number.isFinite(rawSpeed) ? Math.max(0, Math.min(5, rawSpeed)) : 1.2;
+  const rawDwell = Number(fd.get('guidedTourDwellSeconds'));
+  const guidedTourDwellSeconds = Number.isFinite(rawDwell) ? Math.max(0, Math.min(120, rawDwell)) : 5;
+
   return {
     galleryId: String(fd.get('galleryId')),
     title: String(fd.get('title')),
@@ -1850,6 +1871,12 @@ async function buildFormPayload(
       primaryColor: String(fd.get('primaryColor')),
       accentColor: String(fd.get('accentColor')),
       fontFamilyHeading: String(fd.get('fontFamilyHeading')),
+    },
+    sceneConfig: {
+      ...prevScene,
+      guidedTourEnabled: guidedTourSpeed > 0,
+      guidedTourSpeed,
+      guidedTourDwellSeconds,
     },
   };
 }

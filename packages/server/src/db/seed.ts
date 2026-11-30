@@ -356,6 +356,8 @@ async function main() {
           spawnRotationYOverride: Math.PI,
           ambientAudioAssetId: null,
           guidedTourEnabled: true,
+          guidedTourSpeed: 1.2,
+          guidedTourDwellSeconds: 5,
         },
       })
       .returning();
