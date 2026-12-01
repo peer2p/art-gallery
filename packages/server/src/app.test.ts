@@ -1,3 +1,4 @@
+import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
 import { buildApp } from './app.js';
 import { loadConfig } from './config.js';
@@ -11,6 +12,7 @@ import {
   galleries,
   galleryDecorationPlacements,
 } from './db/schema.js';
+import { resolveUniqueSlug } from './routes/admin.js';
 import type { StorageService } from './storage.js';
 
 const testConfig = loadConfig({
@@ -503,5 +505,97 @@ describe('@art-gallery/server auth & health', () => {
     ]);
 
     await app.close();
+  });
+
+  it('defaults MAX_UPLOAD_SIZE_MB to 200 and optimizes uploaded images to WebP', async () => {
+    expect(testConfig.MAX_UPLOAD_SIZE_MB).toBe(200);
+
+    const storedBuffers = new Map<string, Buffer>();
+    let seq = 0;
+
+    const mockStorage: StorageService = {
+      put: async (filename, buffer) => {
+        const storageKey = `img/${++seq}-${filename}`;
+        storedBuffers.set(storageKey, buffer);
+        return { storageKey, sizeBytes: buffer.byteLength, sha256: `sha-${seq}` };
+      },
+      get: async (storageKey) => storedBuffers.get(storageKey) ?? null,
+      delete: async (storageKey) => {
+        storedBuffers.delete(storageKey);
+      },
+    };
+
+    const mockDb = {
+      insert: () => ({
+        values: (data: Record<string, unknown>) => ({
+          returning: async () => [{ id: `bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb${seq}`, ...data }],
+        }),
+      }),
+    } as unknown as Database;
+
+    const pngBuffer = await sharp({
+      create: { width: 1200, height: 600, channels: 4, background: { r: 30, g: 120, b: 200, alpha: 1 } },
+    })
+      .png()
+      .toBuffer();
+
+    const boundary = '----ArtGalleryImageBoundary';
+    const buildForm = (filename: string, contentType: string, content: Buffer) =>
+      Buffer.concat([
+        Buffer.from(
+          `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${filename}"\r\nContent-Type: ${contentType}\r\n\r\n`,
+        ),
+        content,
+        Buffer.from(`\r\n--${boundary}--\r\n`),
+      ]);
+
+    const app = await buildApp(testConfig, { db: mockDb, storage: mockStorage });
+
+    const webpRes = await app.inject({
+      method: 'POST',
+      url: '/api/admin/assets?kind=image&format=webp&maxDim=1024&quality=88',
+      headers: {
+        'x-api-key': 'cms-test-key-123',
+        'content-type': `multipart/form-data; boundary=${boundary}`,
+      },
+      payload: buildForm('painting.png', 'image/png', pngBuffer),
+    });
+    expect(webpRes.statusCode).toBe(201);
+    expect(webpRes.json()).toMatchObject({
+      kind: 'image',
+      mimeType: 'image/webp',
+      widthPx: 1024,
+      heightPx: 512,
+      originalFilename: 'painting.png',
+    });
+
+    const origRes = await app.inject({
+      method: 'POST',
+      url: '/api/admin/assets?kind=image&format=original',
+      headers: {
+        'x-api-key': 'cms-test-key-123',
+        'content-type': `multipart/form-data; boundary=${boundary}`,
+      },
+      payload: buildForm('painting.png', 'image/png', pngBuffer),
+    });
+    expect(origRes.statusCode).toBe(201);
+    expect(origRes.json()).toMatchObject({
+      kind: 'image',
+      mimeType: 'image/png',
+      widthPx: 1200,
+      heightPx: 600,
+    });
+
+    await app.close();
+  });
+
+  it('resolves unique slugs by appending incremental numeric suffixes', () => {
+    expect(resolveUniqueSlug('sunset', [])).toBe('sunset');
+    expect(resolveUniqueSlug('sunset', ['sunset'])).toBe('sunset-2');
+    expect(resolveUniqueSlug('sunset', ['sunset', 'sunset-2', 'sunset-3'])).toBe('sunset-4');
+    const longBase = 'a'.repeat(120);
+    const resolvedLong = resolveUniqueSlug(longBase, [longBase]);
+    expect(resolvedLong.length).toBeLessThanOrEqual(120);
+    expect(resolvedLong.endsWith('-2')).toBe(true);
   });
 });

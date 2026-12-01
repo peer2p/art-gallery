@@ -31,7 +31,7 @@ export async function buildApp(config: AppConfig, options: BuildAppOptions = {})
 
   await app.register(multipart, {
     limits: {
-      fileSize: 100 * 1024 * 1024, // 100 MB (GLB models / hi-res art)
+      fileSize: config.MAX_UPLOAD_SIZE_MB * 1024 * 1024,
     },
   });
 

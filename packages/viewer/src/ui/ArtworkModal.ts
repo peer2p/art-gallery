@@ -107,6 +107,7 @@ export class ArtworkModal {
 
           <dl class="ag-meta-list">
             ${artwork.workNumber ? `<div><dt>${escapeHtml(this.t('viewer.metaWorkNumber'))}</dt><dd>${escapeHtml(artwork.workNumber)}</dd></div>` : ''}
+            ${artwork.year ? `<div><dt>${escapeHtml(this.t('viewer.metaYear'))}</dt><dd>${escapeHtml(artwork.year)}</dd></div>` : ''}
             ${artwork.medium ? `<div><dt>${escapeHtml(this.t('viewer.metaMedium'))}</dt><dd>${escapeHtml(artwork.medium)}</dd></div>` : ''}
             <div><dt>${escapeHtml(this.t('viewer.metaDimensions'))}</dt><dd>${artwork.widthCm} × ${artwork.heightCm}${artwork.kind === 'sculpture' ? ` × ${artwork.depthCm}` : ''} cm</dd></div>
             <div><dt>${escapeHtml(this.t('viewer.metaEdition'))}</dt><dd>${escapeHtml(artwork.edition || String(artwork.editionSize ?? 1))}</dd></div>
@@ -190,7 +191,11 @@ export class ArtworkModal {
       </div>
     `;
 
-    this.dialog.showModal();
+    if (typeof this.dialog.showModal === 'function') {
+      this.dialog.showModal();
+    } else {
+      this.dialog.setAttribute('open', '');
+    }
 
     const isoCanvas = this.dialog.querySelector<HTMLCanvasElement>('.ag-isolated-canvas');
     if (isoCanvas) {

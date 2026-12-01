@@ -20,10 +20,20 @@ import {
 } from './audioPlaylist.js';
 import { DecorationPreviewViewer } from '@art-gallery/viewer/decoration-preview';
 import type { DecorationSpec } from '@art-gallery/viewer/types';
+import { bindDecorationFormControls } from './decorationForm.js';
 import { PlacementEditor3D, sortArtistsByName } from './editor3d.js';
 import { ListController } from './listController.js';
 import { getGalleryUrl } from './urls.js';
 import { stripFileExtension } from './filenameUtils.js';
+import { bindArtworkFormControls } from './artworkForm.js';
+import { mountArtworkImageEditor } from './artworkImageEditor.js';
+import {
+  bindArtworkAspectRatio,
+  bindImageOptimizationControls,
+  classifyArtworkFile,
+  extractImageOptimizationFromFormData,
+} from './artworkSizing.js';
+import { openBatchImportDialog } from './batchImportDialog.js';
 import { bindColorControls, getTextureDisplayName, openPbrMaterialDialog, renderColorInput } from './materialDialog.js';
 import { generateDerivedTextureFiles, type DerivedTextureMapMode } from './normalMapGenerator.js';
 import { bindFileDropzones, renderFileDropzone } from './fileDropzone.js';
@@ -90,6 +100,7 @@ let activeEditor: PlacementEditor3D | null = null;
 let activeDecorationPreview: DecorationPreviewViewer | null = null;
 let activeObserver: IntersectionObserver | null = null;
 let activeDropzoneCleanup: (() => void) | null = null;
+let activeImageEditorCleanup: (() => void) | null = null;
 let activeFilterDebounceTimer: ReturnType<typeof setTimeout> | null = null;
 let adminEmail = '';
 let navigationToken = 0;
@@ -269,6 +280,8 @@ function cleanupActiveSection(): void {
   activeObserver = null;
   activeDropzoneCleanup?.();
   activeDropzoneCleanup = null;
+  activeImageEditorCleanup?.();
+  activeImageEditorCleanup = null;
   if (activeFilterDebounceTimer !== null) {
     clearTimeout(activeFilterDebounceTimer);
     activeFilterDebounceTimer = null;
@@ -494,6 +507,8 @@ async function mountSection(main: HTMLElement, route: BackofficeRoute, token: nu
       activeDecorationPreview = null;
       activeDropzoneCleanup?.();
       activeDropzoneCleanup = null;
+      activeImageEditorCleanup?.();
+      activeImageEditorCleanup = null;
 
       const selected = controller.selectedItem;
       const formHtml = renderMasterForm(section, selected, refs);
@@ -515,6 +530,60 @@ async function mountSection(main: HTMLElement, route: BackofficeRoute, token: nu
           ${listHtml}
         </div>
       `;
+
+      if (section === 'artworks' && selected && selected.kind !== 'sculpture' && typeof selected.primaryAssetUrl === 'string' && selected.primaryAssetUrl) {
+        const previewMedia = main.querySelector<HTMLElement>('[data-preview-media-static]');
+        const editorHost = main.querySelector<HTMLElement>('[data-image-editor-host]');
+        const toggleBtn = main.querySelector<HTMLButtonElement>('[data-toggle-image-editor]');
+        const assetUrl = selected.primaryAssetUrl;
+
+        const closeEditor = () => {
+          activeImageEditorCleanup?.();
+          activeImageEditorCleanup = null;
+          if (editorHost) {
+            editorHost.innerHTML = '';
+            editorHost.hidden = true;
+          }
+          if (previewMedia) previewMedia.hidden = false;
+          if (toggleBtn) toggleBtn.hidden = false;
+        };
+
+        toggleBtn?.addEventListener('click', () => {
+          if (!editorHost) return;
+          if (previewMedia) previewMedia.hidden = true;
+          toggleBtn.hidden = true;
+          editorHost.hidden = false;
+          activeImageEditorCleanup?.();
+          activeImageEditorCleanup = mountArtworkImageEditor({
+            container: editorHost,
+            imageUrl: assetUrl,
+            artworkTitle: String(selected.title ?? ''),
+            artworkWidthCm: Number(selected.widthCm ?? 100),
+            t,
+            onCancel: closeEditor,
+            onSave: async (result) => {
+              await activityTracker.track(
+                t('backoffice.artworks.imageEditorSaving'),
+                async () => {
+                  const uploaded = await api.uploadAsset(result.file, 'image');
+                  const patchPayload: Record<string, unknown> = { primaryAssetId: uploaded.id };
+                  if (result.updatedHeightCm !== null) {
+                    patchPayload.heightCm = result.updatedHeightCm;
+                  }
+                  const updated = await api.update('artworks', selected.id, patchPayload);
+                  await controller.loadInitial();
+                  controller.selectRow(updated.id, updated);
+                },
+                {
+                  successMessage: t('backoffice.artworks.imageEditorSaved'),
+                  formatError: (err) => t('backoffice.status.actionError', { details: String(err) }),
+                },
+              );
+              rerender();
+            },
+          });
+        });
+      }
 
       if (section === 'decorations' && selected) {
         const previewCanvas = main.querySelector<HTMLCanvasElement>('[data-decoration-preview-canvas]');
@@ -764,6 +833,7 @@ function getColumnsForSection(section: SectionId): ColumnDef[] {
         },
         { key: 'workNumber', labelKey: 'columns.workNumber', sortable: true, filter: { kind: 'text' } },
         { key: 'title', labelKey: 'columns.title', sortable: true, filter: { kind: 'text' } },
+        { key: 'year', labelKey: 'columns.year', sortable: true, filter: { kind: 'text' } },
         {
           key: 'placed',
           labelKey: 'columns.placed',
@@ -910,10 +980,19 @@ function renderArtworkPreviewCard(
         }).format(priceCents / 100)
       : t('viewer.priceOnRequest');
 
+  const canEditImage = artwork.kind !== 'sculpture' && Boolean(assetUrl);
+
   return `
     <aside class="bo-card bo-preview-card">
-      <h2>${escapeHtml(t('backoffice.artworks.previewTitle'))}</h2>
-      <div class="bo-preview-media">
+      <div class="bo-card-header">
+        <h2>${escapeHtml(t('backoffice.artworks.previewTitle'))}</h2>
+        ${
+          canEditImage
+            ? `<button type="button" class="bo-btn bo-btn--secondary bo-btn--sm" data-toggle-image-editor>${escapeHtml(t('backoffice.artworks.imageEditorToggle'))}</button>`
+            : ''
+        }
+      </div>
+      <div class="bo-preview-media" data-preview-media-static>
         ${
           artwork.kind === 'sculpture'
             ? `<div class="bo-preview-placeholder">${escapeHtml(t('backoffice.artworks.preview3dBadge'))}</div>`
@@ -922,9 +1001,11 @@ function renderArtworkPreviewCard(
               : `<div class="bo-preview-placeholder">${escapeHtml(t('backoffice.artworks.previewNoImage'))}</div>`
         }
       </div>
+      ${canEditImage ? '<div data-image-editor-host hidden></div>' : ''}
       <h3>${escapeHtml(String(artwork.title ?? ''))}</h3>
       <dl class="bo-preview-meta">
         <div><dt>${escapeHtml(t('backoffice.artworks.workNumber'))}</dt><dd>${escapeHtml(String(artwork.workNumber || t('common.none')))}</dd></div>
+        <div><dt>${escapeHtml(t('backoffice.artworks.year'))}</dt><dd>${escapeHtml(String(artwork.year || t('common.none')))}</dd></div>
         <div><dt>${escapeHtml(t('backoffice.artworks.artist'))}</dt><dd>${escapeHtml(String(artist?.name ?? t('common.none')))}</dd></div>
         <div><dt>${escapeHtml(t('backoffice.artworks.kind'))}</dt><dd>${escapeHtml(t(`artworkKind.${String(artwork.kind)}` as TranslationKey))}</dd></div>
         <div><dt>${escapeHtml(t('backoffice.artworks.medium'))}</dt><dd>${escapeHtml(String(artwork.medium || t('common.none')))}</dd></div>
@@ -1472,26 +1553,27 @@ function renderMasterForm(
   }
 
   if (section === 'decorations') {
-    const decType = String(selected?.type ?? 'gltf');
+    const decType = isEdit ? String(selected?.type ?? 'gltf') : '';
     const procKind = String(selected?.proceduralKind ?? 'museum_bench');
     const collidable = selected?.collidable === undefined ? decType !== 'decal' : Boolean(selected.collidable);
     const selectedTexId = String(selected?.textureAssetId ?? '');
     const decalTint = String(selected?.decalTintColor ?? '#ffffff');
     const decalTextureUrl = selectedTexId ? `/api/assets/${selectedTexId}/file` : null;
     return `
-      <form class="bo-card" data-master-form>
+      <form class="bo-card" data-master-form data-dec-mode="${isEdit ? 'edit' : 'create'}">
         ${renderFormHeader(t(isEdit ? 'backoffice.decorations.formEdit' : 'backoffice.decorations.formCreate'))}
         ${editHeader}
         <div class="bo-row">
-          <div class="bo-field"><label>${escapeHtml(t('columns.name'))}</label><input name="name" required value="${escapeHtml(String(selected?.name ?? ''))}" /></div>
           <div class="bo-field"><label>${escapeHtml(t('backoffice.decorations.type'))}</label>
-            <select name="type">
+            <select name="type" required>
+              ${!isEdit ? `<option value="" ${decType === '' ? 'selected' : ''} disabled>${escapeHtml(t('backoffice.decorations.selectTypePlaceholder'))}</option>` : ''}
               <option value="gltf" ${decType === 'gltf' ? 'selected' : ''}>${escapeHtml(t('backoffice.decorations.typeGltf'))}</option>
               <option value="procedural" ${decType === 'procedural' ? 'selected' : ''}>${escapeHtml(t('backoffice.decorations.typeProcedural'))}</option>
               <option value="decal" ${decType === 'decal' ? 'selected' : ''}>${escapeHtml(t('backoffice.decorations.typeDecal'))}</option>
             </select>
           </div>
-          <div class="bo-field"><label>${escapeHtml(t('backoffice.decorations.proceduralKind'))}</label>
+          <div class="bo-field" data-dec-for="any"><label>${escapeHtml(t('columns.name'))}</label><input name="name" required value="${escapeHtml(String(selected?.name ?? ''))}" /></div>
+          <div class="bo-field" data-dec-for="procedural"><label>${escapeHtml(t('backoffice.decorations.proceduralKind'))}</label>
             <select name="proceduralKind">
               <option value="museum_bench" ${procKind === 'museum_bench' ? 'selected' : ''}>${escapeHtml(t('backoffice.decorations.kindBench'))}</option>
               <option value="round_bench" ${procKind === 'round_bench' ? 'selected' : ''}>${escapeHtml(t('backoffice.decorations.kindRoundBench'))}</option>
@@ -1508,13 +1590,13 @@ function renderMasterForm(
             </select>
           </div>
         </div>
-        <div class="bo-row">
-          <div class="bo-field"><label>${escapeHtml(t('backoffice.decorations.modelFile'))}</label>${renderFileDropzone({ name: 'modelFile', accept: '.glb,.gltf', t })}</div>
-          <div class="bo-field"><label>${escapeHtml(t('backoffice.decorations.scale'))}</label><input name="scale" type="number" step="any" min="0.01" max="50" value="${String(selected?.scale ?? 1)}" required /></div>
+        <div class="bo-row" data-dec-for="any">
+          <div class="bo-field" data-dec-for="gltf"><label>${escapeHtml(t('backoffice.decorations.modelFile'))}</label>${renderFileDropzone({ name: 'modelFile', accept: '.glb,.gltf', t })}</div>
+          <div class="bo-field" data-dec-for="gltf procedural"><label>${escapeHtml(t('backoffice.decorations.scale'))}</label><input name="scale" type="number" step="any" min="0.01" max="50" value="${String(selected?.scale ?? 1)}" required /></div>
           <div class="bo-field"><label>${escapeHtml(t('backoffice.decorations.rotationYDeg'))}</label><input name="rotationYDeg" type="number" step="any" min="0" max="360" value="${String(selected?.rotationYDeg ?? 0)}" /></div>
           <div class="bo-field"><label><input name="collidable" type="checkbox" ${collidable ? 'checked' : ''} /> ${escapeHtml(t('backoffice.decorations.collidable'))}</label></div>
         </div>
-        <div class="bo-row">
+        <div class="bo-row" data-dec-for="decal">
           <div class="bo-field">
             <label>${escapeHtml(t('backoffice.decorations.decalTexture'))}</label>
             <select name="textureAssetId">
@@ -1531,11 +1613,11 @@ function renderMasterForm(
           <div class="bo-field"><label>${escapeHtml(t('backoffice.decorations.decalWidthMeters'))}</label><input name="decalWidthMeters" type="number" step="any" min="0.05" max="30" value="${String(selected?.decalWidthMeters ?? 1.2)}" /></div>
           <div class="bo-field"><label>${escapeHtml(t('backoffice.decorations.decalHeightMeters'))}</label><input name="decalHeightMeters" type="number" step="any" min="0.05" max="30" value="${String(selected?.decalHeightMeters ?? 1.2)}" /></div>
         </div>
-        <div class="bo-row">
+        <div class="bo-row" data-dec-for="decal">
           <div class="bo-field"><label>${escapeHtml(t('backoffice.decorations.decalOpacity'))}</label><input name="decalOpacity" type="number" step="0.05" min="0.05" max="1" value="${String(selected?.decalOpacity ?? 1)}" /></div>
           <div class="bo-field"><label>${escapeHtml(t('backoffice.decorations.decalTintColor'))}</label>${renderColorInput('decalTintColor', decalTint, '#ffffff')}</div>
         </div>
-        <div class="bo-row">
+        <div class="bo-row" data-dec-for="gltf procedural">
           <div class="bo-field">
             <label>${escapeHtml(t('backoffice.decorations.alignX'))}</label>
             <input name="alignX" type="number" step="any" min="0" max="1" value="${String(selected?.alignX ?? 0.5)}" required />
@@ -1555,7 +1637,7 @@ function renderMasterForm(
             </div>
           </div>
         </div>
-        <button type="submit" class="bo-btn bo-btn--primary">${escapeHtml(submitLabel)}</button>
+        <button type="submit" class="bo-btn bo-btn--primary" data-dec-for="any">${escapeHtml(submitLabel)}</button>
       </form>
     `;
   }
@@ -1671,6 +1753,7 @@ function renderMasterForm(
   }
 
   if (section === 'artworks') {
+    const artworkKind = isEdit ? String(selected?.kind ?? 'painting') : '';
     const priceEur = typeof selected?.priceCents === 'number' ? String(selected.priceCents / 100) : '';
     const mediumPresetKeys: TranslationKey[] = [
       'mediumPreset.oil',
@@ -1689,21 +1772,22 @@ function renderMasterForm(
         ? selected.primaryAssetUrl
         : null;
     return `
-      <form class="bo-card" data-master-form>
+      <form class="bo-card" data-master-form data-artwork-mode="${isEdit ? 'edit' : 'create'}">
         ${renderFormHeader(t(isEdit ? 'backoffice.artworks.formEdit' : 'backoffice.artworks.formCreate'))}
         ${editHeader}
         <div class="bo-row">
-          <div class="bo-field"><label>${escapeHtml(t('columns.title'))}</label><input name="title" required value="${escapeHtml(String(selected?.title ?? ''))}" /></div>
-          <div class="bo-field"><label>${escapeHtml(t('columns.slug'))}</label><input name="slug" required value="${escapeHtml(String(selected?.slug ?? ''))}" /></div>
-          <div class="bo-field"><label>${escapeHtml(t('backoffice.artworks.workNumber'))}</label><input name="workNumber" maxlength="80" value="${escapeHtml(String(selected?.workNumber ?? ''))}" /></div>
           <div class="bo-field"><label>${escapeHtml(t('backoffice.artworks.kind'))}</label>
-            <select name="kind">
-              <option value="painting" ${selected?.kind === 'painting' ? 'selected' : ''}>${escapeHtml(t('artworkKind.painting'))}</option>
-              <option value="sculpture" ${selected?.kind === 'sculpture' ? 'selected' : ''}>${escapeHtml(t('artworkKind.sculpture'))}</option>
+            <select name="kind" required>
+              ${!isEdit ? `<option value="" ${artworkKind === '' ? 'selected' : ''} disabled>${escapeHtml(t('backoffice.artworks.selectKindPlaceholder'))}</option>` : ''}
+              <option value="painting" ${artworkKind === 'painting' ? 'selected' : ''}>${escapeHtml(t('artworkKind.painting'))}</option>
+              <option value="sculpture" ${artworkKind === 'sculpture' ? 'selected' : ''}>${escapeHtml(t('artworkKind.sculpture'))}</option>
             </select>
           </div>
+          <div class="bo-field" data-artwork-for="any"><label>${escapeHtml(t('columns.title'))}</label><input name="title" required value="${escapeHtml(String(selected?.title ?? ''))}" /></div>
+          <div class="bo-field" data-artwork-for="any"><label>${escapeHtml(t('columns.slug'))}</label><input name="slug" required value="${escapeHtml(String(selected?.slug ?? ''))}" /></div>
+          <div class="bo-field" data-artwork-for="any"><label>${escapeHtml(t('backoffice.artworks.workNumber'))}</label><input name="workNumber" maxlength="80" value="${escapeHtml(String(selected?.workNumber ?? ''))}" /></div>
         </div>
-        <div class="bo-row">
+        <div class="bo-row" data-artwork-for="any">
           <div class="bo-field">
             <label>${escapeHtml(t('backoffice.artworks.medium'))}</label>
             <input name="medium" list="bo-medium-presets" placeholder="${escapeHtml(t('backoffice.artworks.mediumPlaceholder'))}" value="${escapeHtml(String(selected?.medium ?? ''))}" />
@@ -1712,29 +1796,36 @@ function renderMasterForm(
             </datalist>
           </div>
           <div class="bo-field">
+            <label>${escapeHtml(t('backoffice.artworks.year'))}</label>
+            <input name="year" maxlength="40" placeholder="${escapeHtml(t('backoffice.artworks.yearPlaceholder'))}" value="${escapeHtml(String(selected?.year ?? ''))}" />
+          </div>
+          <div class="bo-field">
             <label>${escapeHtml(t('backoffice.artworks.editionSize'))}</label>
             <input name="editionSize" type="number" min="1" step="1" value="${String(selected?.editionSize ?? 1)}" required />
           </div>
         </div>
-        <div class="bo-row">
+        <div class="bo-row" data-artwork-for="any">
           <div class="bo-field"><label>${escapeHtml(t('backoffice.artworks.artist'))}</label>
             <select name="artistId" required>${refs.artistsList.map((a) => `<option value="${a.id}" ${selected?.artistId === a.id ? 'selected' : ''}>${escapeHtml(String(a.name))}</option>`).join('')}</select>
           </div>
-          <div class="bo-field"><label>${escapeHtml(t('backoffice.artworks.defaultFrame'))}</label>
+          <div class="bo-field" data-artwork-for="painting"><label>${escapeHtml(t('backoffice.artworks.defaultFrame'))}</label>
             <select name="defaultFrameId"><option value="">${escapeHtml(t('backoffice.artworks.noFrame'))}</option>${refs.framesList.map((f) => `<option value="${f.id}" ${selected?.defaultFrameId === f.id ? 'selected' : ''}>${escapeHtml(String(f.name))}</option>`).join('')}</select>
           </div>
-          <div class="bo-field"><label>${escapeHtml(t('backoffice.artworks.defaultPedestal'))}</label>
+          <div class="bo-field" data-artwork-for="sculpture"><label>${escapeHtml(t('backoffice.artworks.defaultPedestal'))}</label>
             <select name="defaultPedestalId"><option value="">${escapeHtml(t('backoffice.artworks.noPedestal'))}</option>${refs.pedestalsList.map((p) => `<option value="${p.id}" ${selected?.defaultPedestalId === p.id ? 'selected' : ''}>${escapeHtml(String(p.name))}</option>`).join('')}</select>
           </div>
         </div>
-        <div class="bo-row">
+        <div class="bo-row" data-artwork-for="any">
           <div class="bo-field"><label>${escapeHtml(t('backoffice.artworks.widthCm'))}</label><input name="widthCm" type="number" step="any" value="${String(selected?.widthCm ?? 100)}" required /></div>
           <div class="bo-field"><label>${escapeHtml(t('backoffice.artworks.heightCm'))}</label><input name="heightCm" type="number" step="any" value="${String(selected?.heightCm ?? 80)}" required /></div>
+          <div class="bo-field bo-field--checkbox-inline" data-artwork-for="painting">
+            <label><input name="keepAspectRatio" type="checkbox" checked /> ${escapeHtml(t('backoffice.artworks.keepAspectRatio'))}</label>
+          </div>
           <div class="bo-field"><label>${escapeHtml(t('backoffice.artworks.depthCm'))}</label><input name="depthCm" type="number" step="any" value="${String(selected?.depthCm ?? 3)}" required /></div>
-          <div class="bo-field"><label>${escapeHtml(t('backoffice.artworks.cornerRadiusMm'))}</label><input name="cornerRadiusMm" type="number" min="0" max="200" step="any" value="${String(selected?.cornerRadiusMm ?? 3)}" /></div>
-          <div class="bo-field"><label>${escapeHtml(t('backoffice.artworks.canvasColor'))}</label>${renderColorInput('canvasColor', String(selected?.canvasColor ?? '#e6e2d8'), '#e6e2d8')}</div>
+          <div class="bo-field" data-artwork-for="painting"><label>${escapeHtml(t('backoffice.artworks.cornerRadiusMm'))}</label><input name="cornerRadiusMm" type="number" min="0" max="200" step="any" value="${String(selected?.cornerRadiusMm ?? 3)}" /></div>
+          <div class="bo-field" data-artwork-for="painting"><label>${escapeHtml(t('backoffice.artworks.canvasColor'))}</label>${renderColorInput('canvasColor', String(selected?.canvasColor ?? '#e6e2d8'), '#e6e2d8')}</div>
         </div>
-        <div class="bo-row">
+        <div class="bo-row" data-artwork-for="any">
           <div class="bo-field"><label>${escapeHtml(t('backoffice.artworks.saleStatus'))}</label>
             <select name="saleStatus">
               ${(['for_sale', 'not_for_sale', 'reserved', 'sold'] as const)
@@ -1745,7 +1836,7 @@ function renderMasterForm(
           <div class="bo-field"><label>${escapeHtml(t('backoffice.artworks.priceEur'))}</label><input name="priceEur" type="number" step="1" value="${escapeHtml(priceEur)}" /></div>
           <div class="bo-field"><label>${escapeHtml(t('backoffice.artworks.externalBuyUrl'))}</label><input name="externalBuyUrl" type="url" value="${escapeHtml(String(selected?.externalBuyUrl ?? ''))}" /></div>
         </div>
-        <div class="bo-field">
+        <div class="bo-field" data-artwork-for="any">
           <label>${escapeHtml(t(isEdit ? 'backoffice.artworks.assetFileOptionalOnEdit' : 'backoffice.artworks.assetFile'))}</label>
           ${renderFileDropzone({
             name: 'assetFile',
@@ -1755,8 +1846,33 @@ function renderMasterForm(
             t,
           })}
         </div>
-        <div class="bo-field"><label>${escapeHtml(t('backoffice.artworks.description'))}</label><textarea name="description" rows="2">${escapeHtml(String(selected?.description ?? ''))}</textarea></div>
-        <button type="submit" class="bo-btn bo-btn--primary">${escapeHtml(submitLabel)}</button>
+        <fieldset class="bo-fieldset" data-artwork-for="painting">
+          <legend>${escapeHtml(t('backoffice.artworks.imageOptimizationSection'))}</legend>
+          <div class="bo-row">
+            <div class="bo-field">
+              <label>${escapeHtml(t('backoffice.artworks.imageFormat'))}</label>
+              <select name="imageFormat">
+                <option value="webp" selected>${escapeHtml(t('backoffice.artworks.imageFormatWebp'))}</option>
+                <option value="original">${escapeHtml(t('backoffice.artworks.imageFormatOriginal'))}</option>
+              </select>
+            </div>
+            <div class="bo-field">
+              <label>${escapeHtml(t('backoffice.artworks.imageMaxDim'))}</label>
+              <select name="imageMaxDim">
+                <option value="1024">${escapeHtml(t('backoffice.artworks.imageMaxDim1024'))}</option>
+                <option value="2048" selected>${escapeHtml(t('backoffice.artworks.imageMaxDim2048'))}</option>
+                <option value="4096">${escapeHtml(t('backoffice.artworks.imageMaxDim4096'))}</option>
+                <option value="0">${escapeHtml(t('backoffice.artworks.imageMaxDimOriginal'))}</option>
+              </select>
+            </div>
+            <div class="bo-field">
+              <label>${escapeHtml(t('backoffice.artworks.imageQuality'))}</label>
+              <input name="imageQuality" type="number" min="40" max="100" step="1" value="90" />
+            </div>
+          </div>
+        </fieldset>
+        <div class="bo-field" data-artwork-for="any"><label>${escapeHtml(t('backoffice.artworks.description'))}</label><textarea name="description" rows="2">${escapeHtml(String(selected?.description ?? ''))}</textarea></div>
+        <button type="submit" class="bo-btn bo-btn--primary" data-artwork-for="any">${escapeHtml(submitLabel)}</button>
       </form>
     `;
   }
@@ -1884,8 +2000,14 @@ function renderPaginatedTable(
         </label>`
       : '';
 
+  const batchImportBtnHtml =
+    section === 'artworks'
+      ? `<button type="button" class="bo-btn bo-btn--primary bo-btn--sm" data-open-batch-import>${escapeHtml(t('backoffice.artworks.batchImportButton'))}</button>`
+      : '';
+
   const filterBarHtml = `
     <div class="bo-list-controls">
+      ${batchImportBtnHtml}
       ${artistFilterHtml}
       ${
         hasAnyFilters
@@ -1997,14 +2119,19 @@ function renderPaginatedTable(
         </tbody>
       </table>
       </div>
-      <div class="bo-scroll-sentinel" data-scroll-sentinel>
-        ${
-          controller.hasMore
-            ? `<span class="bo-muted">${escapeHtml(t('common.loadMore'))}</span>`
-            : controller.total > 0
-              ? `<span class="bo-muted">${escapeHtml(t('common.allLoaded', { count: controller.total }))}</span>`
-              : ''
-        }
+      <div class="bo-list-footer">
+        <div class="bo-scroll-sentinel" data-scroll-sentinel>
+          ${
+            controller.hasMore
+              ? `<span class="bo-muted">${escapeHtml(t('common.loadMore'))}</span>`
+              : controller.total > 0
+                ? `<span class="bo-muted">${escapeHtml(t('common.allLoaded', { count: controller.total }))}</span>`
+                : ''
+          }
+        </div>
+        <button type="button" class="bo-btn bo-btn--secondary bo-btn--sm bo-back-to-top" data-back-to-top>
+          ↑ ${escapeHtml(t('common.backToTop'))}
+        </button>
       </div>
     </div>
   `;
@@ -2175,6 +2302,10 @@ function bindMasterFormEvents(
     });
   }
 
+  if (section === 'decorations' && form) {
+    bindDecorationFormControls(form);
+  }
+
   if (section === 'frames' && form) {
     const editBtn = form.querySelector<HTMLButtonElement>('[data-edit-material="frame"]');
     editBtn?.addEventListener('click', () => {
@@ -2254,6 +2385,17 @@ function bindMasterFormEvents(
   }
 
   if (section === 'artworks' && form) {
+    const selectedArtwork = controller.selectedItem;
+    const initialImageUrl =
+      selectedArtwork &&
+      selectedArtwork.kind !== 'sculpture' &&
+      typeof selectedArtwork.primaryAssetUrl === 'string'
+        ? selectedArtwork.primaryAssetUrl
+        : null;
+    bindArtworkFormControls(form);
+    bindArtworkAspectRatio(form, { initialImageUrl });
+    bindImageOptimizationControls(form);
+
     const fileInput = form.querySelector<HTMLInputElement>('input[name="assetFile"]');
     fileInput?.addEventListener('change', () => {
       const file = fileInput.files?.[0];
@@ -2618,10 +2760,14 @@ async function buildFormPayload(
   }
 
   if (section === 'artworks') {
+    const kind = String(fd.get('kind') || 'painting');
     const file = fd.get('assetFile') as File | null;
     let primaryAssetId = (selected?.primaryAssetId as string | undefined) ?? undefined;
     if (file && file.size > 0) {
-      const uploaded = await api.uploadAsset(file);
+      const detectedKind = classifyArtworkFile(file);
+      const assetKind = detectedKind === 'sculpture' ? 'model_gltf' : 'image';
+      const optimization = detectedKind === 'painting' ? extractImageOptimizationFromFormData(fd) : undefined;
+      const uploaded = await api.uploadAsset(file, assetKind, undefined, optimization);
       primaryAssetId = uploaded.id;
     }
     const priceEur = String(fd.get('priceEur') || '').trim();
@@ -2630,17 +2776,18 @@ async function buildFormPayload(
       title: String(fd.get('title')),
       slug: String(fd.get('slug')),
       workNumber: String(fd.get('workNumber') || '').trim() || null,
-      kind: String(fd.get('kind')),
+      year: String(fd.get('year') || '').trim() || null,
+      kind,
       medium: String(fd.get('medium') || '').trim() || null,
       editionSize: Math.max(1, Math.trunc(Number(fd.get('editionSize') || 1))),
       widthCm: Number(fd.get('widthCm')),
       heightCm: Number(fd.get('heightCm')),
       depthCm: Number(fd.get('depthCm')),
-      cornerRadiusMm: Number(fd.get('cornerRadiusMm') ?? 3),
-      canvasColor: String(fd.get('canvasColor') || '#e6e2d8'),
+      cornerRadiusMm: kind === 'painting' ? Number(fd.get('cornerRadiusMm') ?? 3) : 3,
+      canvasColor: kind === 'painting' ? String(fd.get('canvasColor') || '#e6e2d8') : '#e6e2d8',
       ...(primaryAssetId ? { primaryAssetId } : {}),
-      defaultFrameId: String(fd.get('defaultFrameId') || '') || null,
-      defaultPedestalId: String(fd.get('defaultPedestalId') || '') || null,
+      defaultFrameId: kind === 'painting' ? String(fd.get('defaultFrameId') || '') || null : null,
+      defaultPedestalId: kind === 'sculpture' ? String(fd.get('defaultPedestalId') || '') || null : null,
       saleStatus: String(fd.get('saleStatus')),
       priceCents: priceEur ? Math.round(Number(priceEur) * 100) : null,
       externalBuyUrl: String(fd.get('externalBuyUrl') || '') || null,
@@ -2719,6 +2866,22 @@ function bindTableEvents(
   openGalleryEditor: (gallery: ApiEntity) => void,
   rerender: () => void,
 ): void {
+  // Batch Artwork Import button (Artworks list)
+  const batchImportBtn = main.querySelector<HTMLButtonElement>('[data-open-batch-import]');
+  batchImportBtn?.addEventListener('click', () => {
+    openBatchImportDialog({
+      artists: refs.artistsList,
+      frames: refs.framesList,
+      pedestals: refs.pedestalsList,
+      initialArtistId: controller.filters.artistId ?? '',
+      t,
+      onImported: async () => {
+        await controller.loadInitial();
+        rerender();
+      },
+    });
+  });
+
   // Artist filter dropdown (Artworks list)
   const artistFilterSelect = main.querySelector<HTMLSelectElement>('[data-filter-artist]');
   artistFilterSelect?.addEventListener('change', async () => {
@@ -2867,6 +3030,11 @@ function bindTableEvents(
     });
   });
 
+  // Fast, smooth "Back to top" button below every list
+  main.querySelector<HTMLButtonElement>('[data-back-to-top]')?.addEventListener('click', () => {
+    scrollToTopFast();
+  });
+
   // Infinite scroll via IntersectionObserver
   const sentinel = main.querySelector<HTMLElement>('[data-scroll-sentinel]');
   if (sentinel && controller.hasMore && typeof IntersectionObserver !== 'undefined') {
@@ -2882,6 +3050,29 @@ function bindTableEvents(
     );
     activeObserver.observe(sentinel);
   }
+}
+
+function scrollToTopFast(durationMs = 260): void {
+  const startY = window.scrollY || document.documentElement.scrollTop || 0;
+  if (startY <= 0) return;
+
+  const prefersReducedMotion =
+    typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (prefersReducedMotion || typeof window.requestAnimationFrame !== 'function') {
+    window.scrollTo(0, 0);
+    return;
+  }
+
+  const startTime = performance.now();
+  const step = (now: number) => {
+    const progress = Math.min(1, (now - startTime) / durationMs);
+    const eased = 1 - Math.pow(1 - progress, 3);
+    window.scrollTo(0, Math.round(startY * (1 - eased)));
+    if (progress < 1) {
+      window.requestAnimationFrame(step);
+    }
+  };
+  window.requestAnimationFrame(step);
 }
 
 function escapeHtml(input: string): string {

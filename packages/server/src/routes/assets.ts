@@ -6,6 +6,11 @@ import type { AppConfig } from '../config.js';
 import type { Database } from '../db/index.js';
 import { assets } from '../db/schema.js';
 import type { StorageService } from '../storage.js';
+import {
+  parseImageOptimizationQuery,
+  processImageUpload,
+  type ImageOptimizationQuery,
+} from '../imageProcessor.js';
 
 const ALLOWED_AUDIO_MIME_BY_EXT: Record<string, string> = {
   '.mp3': 'audio/mpeg',
@@ -94,7 +99,7 @@ export function registerAssetRoutes(
       return reply.status(400).send({ error: 'No file uploaded' });
     }
 
-    const query = request.query as { kind?: string; name?: string } | undefined;
+    const query = request.query as ({ kind?: string; name?: string } & ImageOptimizationQuery) | undefined;
     const parsedKind = assetKindSchema.safeParse(query?.kind);
     const kind: AssetKind = parsedKind.success
       ? parsedKind.data
@@ -111,8 +116,29 @@ export function registerAssetRoutes(
       mimeType = validatedAudioMime;
     }
 
-    const buffer = await file.toBuffer();
-    const stored = await storage.put(file.filename, buffer);
+    let uploadBuffer: Buffer = await file.toBuffer();
+    let storageFilename = file.filename;
+    let widthPx: number | null = null;
+    let heightPx: number | null = null;
+
+    if (kind === 'image') {
+      const optOptions = parseImageOptimizationQuery(query);
+      try {
+        const processed = await processImageUpload(uploadBuffer, file.filename, mimeType, optOptions);
+        uploadBuffer = processed.buffer;
+        storageFilename = processed.storageFilename;
+        mimeType = processed.mimeType;
+        widthPx = processed.widthPx;
+        heightPx = processed.heightPx;
+      } catch (err) {
+        return reply.status(400).send({
+          error: 'Invalid or unsupported image file',
+          details: err instanceof Error ? err.message : String(err),
+        });
+      }
+    }
+
+    const stored = await storage.put(storageFilename, uploadBuffer);
 
     const [created] = await db
       .insert(assets)
@@ -123,6 +149,8 @@ export function registerAssetRoutes(
         sizeBytes: stored.sizeBytes,
         name: customName,
         originalFilename: file.filename,
+        widthPx,
+        heightPx,
         sha256: stored.sha256,
         variants: {},
       })

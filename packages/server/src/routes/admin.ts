@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { and, asc, count, desc, eq, inArray, notInArray, sql, type AnyColumn, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, like, notInArray, or, sql, type AnyColumn, type SQL } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import {
@@ -102,6 +102,25 @@ async function queryById<TRow = Record<string, unknown>>(
   const whereExpr = extraWhere ? and(eq(idColumn, rawId), extraWhere) : eq(idColumn, rawId);
   const [row] = (await db.select().from(table).where(whereExpr).limit(1)) as TRow[];
   return row ?? null;
+}
+
+/**
+ * Picks a unique URL slug given a base slug and the set of already taken slugs.
+ * Appends `-2`, `-3`, ... while keeping the result within the 120-char schema limit.
+ */
+export function resolveUniqueSlug(baseSlug: string, existingSlugs: Iterable<string>): string {
+  const taken = new Set(existingSlugs);
+  if (!taken.has(baseSlug)) return baseSlug;
+
+  let suffix = 2;
+  while (suffix < 10000) {
+    const suffixStr = `-${suffix}`;
+    const trimmedBase = baseSlug.slice(0, Math.max(1, 120 - suffixStr.length)).replace(/-+$/, '');
+    const candidate = `${trimmedBase}${suffixStr}`;
+    if (!taken.has(candidate)) return candidate;
+    suffix++;
+  }
+  return `${baseSlug.slice(0, 100)}-${crypto.randomBytes(4).toString('hex')}`;
 }
 
 export function registerAdminRoutes(app: FastifyInstance, db: Database, config: AppConfig): void {
@@ -561,6 +580,7 @@ export function registerAdminRoutes(app: FastifyInstance, db: Database, config: 
     const colFilters = buildColumnFilters(request.query, {
       workNumber: { type: 'text', column: artworks.workNumber },
       title: { type: 'text', column: artworks.title },
+      year: { type: 'text', column: artworks.year },
       kind: { type: 'enum', column: artworks.kind, values: ['painting', 'sculpture'] },
       medium: { type: 'text', column: artworks.medium },
       editionSize: { type: 'number', column: artworks.editionSize },
@@ -570,7 +590,7 @@ export function registerAdminRoutes(app: FastifyInstance, db: Database, config: 
     });
 
     return queryPaginated<
-      'title' | 'workNumber' | 'kind' | 'medium' | 'editionSize' | 'widthCm' | 'heightCm' | 'saleStatus' | 'createdAt',
+      'title' | 'workNumber' | 'year' | 'kind' | 'medium' | 'editionSize' | 'widthCm' | 'heightCm' | 'saleStatus' | 'createdAt',
       typeof artworks.$inferSelect
     >(
       db,
@@ -578,6 +598,7 @@ export function registerAdminRoutes(app: FastifyInstance, db: Database, config: 
       {
         title: artworks.title,
         workNumber: artworks.workNumber,
+        year: artworks.year,
         kind: artworks.kind,
         medium: artworks.medium,
         editionSize: artworks.editionSize,
@@ -620,7 +641,29 @@ export function registerAdminRoutes(app: FastifyInstance, db: Database, config: 
   app.post('/api/admin/artworks', { preHandler }, async (request, reply) => {
     const parsed = createArtworkSchema.safeParse(request.body);
     if (!parsed.success) return reply.status(400).send({ error: 'Validation failed', details: parsed.error.flatten() });
-    const [created] = await db.insert(artworks).values(parsed.data).returning();
+
+    const queryObj = (typeof request.query === 'object' && request.query !== null
+      ? request.query
+      : {}) as Record<string, unknown>;
+    const ensureUniqueSlug =
+      queryObj.ensureUniqueSlug === 'true' || queryObj.ensureUniqueSlug === '1' || queryObj.ensureUniqueSlug === true;
+
+    let slug = parsed.data.slug;
+    if (ensureUniqueSlug) {
+      const existing = await db
+        .select({ slug: artworks.slug })
+        .from(artworks)
+        .where(or(eq(artworks.slug, slug), like(artworks.slug, `${slug}-%`)));
+      slug = resolveUniqueSlug(
+        slug,
+        existing.map((r) => r.slug),
+      );
+    }
+
+    const [created] = await db
+      .insert(artworks)
+      .values({ ...parsed.data, slug })
+      .returning();
     return reply.status(201).send({
       ...created,
       primaryAssetUrl: `/api/assets/${created.primaryAssetId}/file`,

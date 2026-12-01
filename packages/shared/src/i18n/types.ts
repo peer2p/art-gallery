@@ -23,6 +23,7 @@ export interface TranslationDictionary {
   'common.none': string;
   'common.yes': string;
   'common.no': string;
+  'common.backToTop': string;
 
   // Sale statuses & artwork kinds
   'saleStatus.for_sale': string;
@@ -74,6 +75,7 @@ export interface TranslationDictionary {
   // Viewer artwork modal
   'viewer.modalOrbitHint': string;
   'viewer.metaMedium': string;
+  'viewer.metaYear': string;
   'viewer.metaWorkNumber': string;
   'viewer.metaDimensions': string;
   'viewer.metaEdition': string;
@@ -341,6 +343,7 @@ export interface TranslationDictionary {
   'backoffice.decorations.formEdit': string;
   'backoffice.decorations.listTitle': string;
   'backoffice.decorations.type': string;
+  'backoffice.decorations.selectTypePlaceholder': string;
   'backoffice.decorations.typeGltf': string;
   'backoffice.decorations.typeProcedural': string;
   'backoffice.decorations.typeDecal': string;
@@ -424,6 +427,7 @@ export interface TranslationDictionary {
   'backoffice.artworks.allArtists': string;
   'backoffice.artworks.artist': string;
   'backoffice.artworks.kind': string;
+  'backoffice.artworks.selectKindPlaceholder': string;
   'backoffice.artworks.defaultFrame': string;
   'backoffice.artworks.defaultPedestal': string;
   'backoffice.artworks.noFrame': string;
@@ -435,6 +439,8 @@ export interface TranslationDictionary {
   'backoffice.artworks.canvasColor': string;
   'backoffice.artworks.medium': string;
   'backoffice.artworks.mediumPlaceholder': string;
+  'backoffice.artworks.year': string;
+  'backoffice.artworks.yearPlaceholder': string;
   'backoffice.artworks.workNumber': string;
   'backoffice.artworks.editionSize': string;
   'backoffice.artworks.placedBadge': string;
@@ -449,6 +455,52 @@ export interface TranslationDictionary {
   'backoffice.artworks.preview3dBadge': string;
   'backoffice.artworks.previewNoImage': string;
   'backoffice.artworks.likes': string;
+  'backoffice.artworks.keepAspectRatio': string;
+  'backoffice.artworks.imageOptimizationSection': string;
+  'backoffice.artworks.imageFormat': string;
+  'backoffice.artworks.imageFormatWebp': string;
+  'backoffice.artworks.imageFormatOriginal': string;
+  'backoffice.artworks.imageMaxDim': string;
+  'backoffice.artworks.imageMaxDim1024': string;
+  'backoffice.artworks.imageMaxDim2048': string;
+  'backoffice.artworks.imageMaxDim4096': string;
+  'backoffice.artworks.imageMaxDimOriginal': string;
+  'backoffice.artworks.imageQuality': string;
+  'backoffice.artworks.batchImportButton': string;
+  'backoffice.artworks.batchTitle': string;
+  'backoffice.artworks.batchSubtitle': string;
+  'backoffice.artworks.batchDefaultWidthCm': string;
+  'backoffice.artworks.batchDefaultFrameHint': string;
+  'backoffice.artworks.batchDefaultPedestalHint': string;
+  'backoffice.artworks.batchDropCta': string;
+  'backoffice.artworks.batchDropHint': string;
+  'backoffice.artworks.batchEmptyQueue': string;
+  'backoffice.artworks.batchQueueCount': string;
+  'backoffice.artworks.batchClearQueue': string;
+  'backoffice.artworks.batchRemoveFile': string;
+  'backoffice.artworks.batchStartButton': string;
+  'backoffice.artworks.batchImporting': string;
+  'backoffice.artworks.batchStatusPending': string;
+  'backoffice.artworks.batchStatusUploading': string;
+  'backoffice.artworks.batchStatusDone': string;
+  'backoffice.artworks.batchStatusError': string;
+  'backoffice.artworks.batchSummary': string;
+  'backoffice.artworks.batchNoArtistError': string;
+  'backoffice.artworks.batchColFile': string;
+  'backoffice.artworks.batchColType': string;
+  'backoffice.artworks.batchColDimensions': string;
+  'backoffice.artworks.batchColStatus': string;
+  'backoffice.artworks.imageEditorTitle': string;
+  'backoffice.artworks.imageEditorToggle': string;
+  'backoffice.artworks.imageEditorCropHint': string;
+  'backoffice.artworks.imageEditorContrast': string;
+  'backoffice.artworks.imageEditorSaturation': string;
+  'backoffice.artworks.imageEditorReset': string;
+  'backoffice.artworks.imageEditorApply': string;
+  'backoffice.artworks.imageEditorSaving': string;
+  'backoffice.artworks.imageEditorSaved': string;
+  'backoffice.artworks.imageEditorCropSize': string;
+  'backoffice.artworks.imageEditorUpdateHeight': string;
 
   'backoffice.exhibitions.formCreate': string;
   'backoffice.exhibitions.formEdit': string;
@@ -579,6 +631,7 @@ export interface TranslationDictionary {
   'columns.preview': string;
   'columns.placed': string;
   'columns.medium': string;
+  'columns.year': string;
   'columns.workNumber': string;
   'columns.editionSize': string;
   'columns.name': string;

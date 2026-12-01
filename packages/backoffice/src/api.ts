@@ -39,6 +39,23 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return (await res.json()) as T;
 }
 
+export interface ImageUploadOptions {
+  format?: 'webp' | 'original';
+  /** Maximum width/height in px; null or 0 keeps original dimensions. */
+  maxDim?: number | null;
+  /** Compression quality (40..100). */
+  quality?: number;
+}
+
+export interface UploadedAssetResponse {
+  id: string;
+  url: string;
+  widthPx?: number | null;
+  heightPx?: number | null;
+  sizeBytes?: number;
+  mimeType?: string;
+}
+
 export const api = {
   me: () => request<{ authenticated: boolean; email?: string }>('/api/admin/me'),
   login: (email: string, password: string) =>
@@ -122,14 +139,26 @@ export const api = {
   deleteGalleryDecorationPlacement: (placementId: string) =>
     request<{ deleted: boolean }>(`/api/admin/gallery-decoration-placements/${placementId}`, { method: 'DELETE' }),
 
-  uploadAsset: async (file: File, kind?: string, name?: string): Promise<{ id: string; url: string }> => {
+  uploadAsset: async (
+    file: File,
+    kind?: string,
+    name?: string,
+    optimization?: ImageUploadOptions,
+  ): Promise<UploadedAssetResponse> => {
     const fd = new FormData();
     fd.append('file', file);
     const params = new URLSearchParams();
     if (kind) params.set('kind', kind);
     if (name && name.trim()) params.set('name', name.trim());
+    if (optimization?.format) params.set('format', optimization.format);
+    if (optimization?.maxDim !== undefined) {
+      params.set('maxDim', optimization.maxDim === null ? '0' : String(optimization.maxDim));
+    }
+    if (optimization?.quality !== undefined) {
+      params.set('quality', String(optimization.quality));
+    }
     const qs = params.toString() ? `?${params.toString()}` : '';
-    return request<{ id: string; url: string }>(`/api/admin/assets${qs}`, {
+    return request<UploadedAssetResponse>(`/api/admin/assets${qs}`, {
       method: 'POST',
       body: fd,
     });

@@ -30,6 +30,7 @@ const envSchema = z.object({
   CMS_API_KEY: z.string().optional(),
   STORAGE_DRIVER: z.enum(['local', 's3']).default('local'),
   STORAGE_LOCAL_DIR: z.string().default('./data/uploads'),
+  MAX_UPLOAD_SIZE_MB: z.coerce.number().int().positive().max(2048).default(200),
 }).superRefine((data, ctx) => {
   if (data.NODE_ENV === 'production' && data.ADMIN_PASSWORD.length < 8) {
     ctx.addIssue({
