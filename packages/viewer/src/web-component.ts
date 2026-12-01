@@ -141,7 +141,11 @@ export class ArtGalleryElement extends HTMLElement {
       await this.engine.loadExhibition(this.payload);
     }
 
-    const sortedPlacements = sortPlacementsForTour(this.payload.placements);
+    const sortedPlacements =
+      this.engine?.getSortedTourPlacements() ??
+      sortPlacementsForTour(this.payload.placements, {
+        mode: this.payload.exhibition.sceneConfig.tourOrderMode ?? 'room_clockwise',
+      });
 
     this.querySelector('[data-tour-next]')?.addEventListener('click', () => {
       if (!sortedPlacements.length) return;

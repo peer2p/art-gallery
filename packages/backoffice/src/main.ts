@@ -8,6 +8,7 @@ import {
   type ArtistLink,
   type MaterialConfig,
   type ProceduralGalleryConfig,
+  type TourOrderMode,
   type TranslationKey,
 } from '@art-gallery/shared';
 import { api, type ApiEntity } from './api.js';
@@ -1773,6 +1774,17 @@ function renderMasterForm(
     typeof scene.guidedTourDwellSeconds === 'number' && Number.isFinite(scene.guidedTourDwellSeconds)
       ? scene.guidedTourDwellSeconds
       : 5;
+  const tourOrderModes: readonly TourOrderMode[] = [
+    'room_clockwise',
+    'room_counterclockwise',
+    'nearest_neighbor',
+    'manual',
+  ];
+  const tourOrderMode: TourOrderMode =
+    typeof scene.tourOrderMode === 'string' &&
+    (tourOrderModes as readonly string[]).includes(scene.tourOrderMode)
+      ? (scene.tourOrderMode as TourOrderMode)
+      : 'room_clockwise';
   const ambientAudioPlaylist: AmbientAudioTrack[] = Array.isArray(scene.ambientAudioPlaylist)
     ? (scene.ambientAudioPlaylist as AmbientAudioTrack[])
     : [];
@@ -1817,6 +1829,13 @@ function renderMasterForm(
       <div class="bo-row">
         <div class="bo-field"><label>${escapeHtml(t('backoffice.exhibitions.guidedTourSpeed'))}</label><input name="guidedTourSpeed" type="number" min="0" max="5" step="0.1" value="${escapeHtml(String(guidedTourSpeed))}" /></div>
         <div class="bo-field"><label>${escapeHtml(t('backoffice.exhibitions.guidedTourDwellSeconds'))}</label><input name="guidedTourDwellSeconds" type="number" min="0" max="120" step="0.5" value="${escapeHtml(String(guidedTourDwellSeconds))}" /></div>
+        <div class="bo-field"><label>${escapeHtml(t('backoffice.exhibitions.tourOrderMode'))}</label>
+          <select name="tourOrderMode">
+            ${tourOrderModes
+              .map((m) => `<option value="${m}" ${tourOrderMode === m ? 'selected' : ''}>${escapeHtml(t(`backoffice.exhibitions.tourOrderMode.${m}` as TranslationKey))}</option>`)
+              .join('')}
+          </select>
+        </div>
       </div>
       <div class="bo-field">
         <label>${escapeHtml(t('backoffice.exhibitions.posterFile'))}</label>
@@ -2642,6 +2661,16 @@ async function buildFormPayload(
   const guidedTourSpeed = Number.isFinite(rawSpeed) ? Math.max(0, Math.min(5, rawSpeed)) : 1.2;
   const rawDwell = Number(fd.get('guidedTourDwellSeconds'));
   const guidedTourDwellSeconds = Number.isFinite(rawDwell) ? Math.max(0, Math.min(120, rawDwell)) : 5;
+  const rawOrderMode = String(fd.get('tourOrderMode') || 'room_clockwise');
+  const validOrderModes: readonly TourOrderMode[] = [
+    'room_clockwise',
+    'room_counterclockwise',
+    'nearest_neighbor',
+    'manual',
+  ];
+  const tourOrderMode: TourOrderMode = (validOrderModes as readonly string[]).includes(rawOrderMode)
+    ? (rawOrderMode as TourOrderMode)
+    : 'room_clockwise';
   const { ambientAudioPlaylist, ambientAudioVolume } = extractAudioPlaylistFromFormData(fd);
 
   return {
@@ -2668,6 +2697,7 @@ async function buildFormPayload(
       guidedTourEnabled: guidedTourSpeed > 0,
       guidedTourSpeed,
       guidedTourDwellSeconds,
+      tourOrderMode,
     },
   };
 }

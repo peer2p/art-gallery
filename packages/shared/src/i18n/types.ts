@@ -464,6 +464,11 @@ export interface TranslationDictionary {
   'backoffice.exhibitions.posterFile': string;
   'backoffice.exhibitions.guidedTourSpeed': string;
   'backoffice.exhibitions.guidedTourDwellSeconds': string;
+  'backoffice.exhibitions.tourOrderMode': string;
+  'backoffice.exhibitions.tourOrderMode.room_clockwise': string;
+  'backoffice.exhibitions.tourOrderMode.room_counterclockwise': string;
+  'backoffice.exhibitions.tourOrderMode.nearest_neighbor': string;
+  'backoffice.exhibitions.tourOrderMode.manual': string;
   'backoffice.exhibitions.description': string;
   'backoffice.exhibitions.placeIn3d': string;
   'backoffice.exhibitions.backgroundMusic': string;

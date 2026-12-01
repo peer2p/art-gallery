@@ -131,6 +131,28 @@ describe('@art-gallery/shared schemas', () => {
     expect(parsed.sceneConfig.guidedTourEnabled).toBe(true);
     expect(parsed.sceneConfig.guidedTourSpeed).toBe(1.2);
     expect(parsed.sceneConfig.guidedTourDwellSeconds).toBe(5);
+    expect(parsed.sceneConfig.tourOrderMode).toBe('room_clockwise');
+  });
+
+  it('accepts all valid tourOrderMode strategies and rejects unknown modes', () => {
+    for (const mode of ['room_clockwise', 'room_counterclockwise', 'nearest_neighbor', 'manual'] as const) {
+      const parsed = createExhibitionSchema.parse({
+        galleryId: '33333333-3333-4333-8333-333333333333',
+        slug: `mode-${mode.replace(/_/g, '-')}`,
+        title: `Mode ${mode}`,
+        sceneConfig: { tourOrderMode: mode },
+      });
+      expect(parsed.sceneConfig.tourOrderMode).toBe(mode);
+    }
+
+    expect(() =>
+      createExhibitionSchema.parse({
+        galleryId: '33333333-3333-4333-8333-333333333333',
+        slug: 'bad-order-mode',
+        title: 'Bad Order Mode',
+        sceneConfig: { tourOrderMode: 'random_walk' },
+      }),
+    ).toThrow();
   });
 
   it('accepts custom guided tour speed (including 0 to disable) and dwell time, rejecting out-of-range values', () => {

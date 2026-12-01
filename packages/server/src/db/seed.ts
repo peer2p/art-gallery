@@ -363,6 +363,7 @@ async function main() {
           guidedTourEnabled: true,
           guidedTourSpeed: 1.2,
           guidedTourDwellSeconds: 5,
+          tourOrderMode: 'room_clockwise',
         },
       })
       .returning();

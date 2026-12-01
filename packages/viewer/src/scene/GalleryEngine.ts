@@ -16,7 +16,7 @@ import {
   type WebXRDefaultExperience,
 } from '@babylonjs/core';
 import '@babylonjs/loaders/glTF';
-import type { ProceduralGalleryConfig, Vector3 as Vec3Dto } from '@art-gallery/shared';
+import type { ProceduralGalleryConfig, TourOrderMode, Vector3 as Vec3Dto } from '@art-gallery/shared';
 import type { DecorationSpec, ExhibitionPayload, ResolvedDecorationPlacement, ResolvedPlacement } from '../types.js';
 import { renderPlacementInScene } from './ArtworkRenderer.js';
 import {
@@ -172,6 +172,9 @@ export class GalleryEngine {
   private selectionRingMesh: Mesh | null = null;
   private readonly tourController: CameraTourController;
   private guidedTourConfig: GuidedTourConfig = { speed: 1.2, dwellSeconds: 5 };
+  private tourOrderMode: TourOrderMode = 'room_clockwise';
+  private spawnPosition: { x: number; y: number; z: number } = { x: 0, y: 1.65, z: 0 };
+  private spawnRotationY = 0;
   private readonly onManualKeyDown = (event: KeyboardEvent) => {
     const tag = (event.target as HTMLElement | null)?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
@@ -464,6 +467,9 @@ export class GalleryEngine {
 
     const spawn = exhibition.sceneConfig.spawnPositionOverride ?? defaultSpawn;
     const rotY = exhibition.sceneConfig.spawnRotationYOverride ?? defaultRotY;
+    this.spawnPosition = { x: spawn.x, y: spawn.y, z: spawn.z };
+    this.spawnRotationY = rotY;
+    this.tourOrderMode = exhibition.sceneConfig.tourOrderMode ?? 'room_clockwise';
     this.camera.position = new Vector3(spawn.x, spawn.y, spawn.z);
     this.camera.rotation = new Vector3(0, rotY, 0);
 
@@ -558,8 +564,17 @@ export class GalleryEngine {
     this.placements = this.placements.filter((p) => p.id !== placementId);
   }
 
+  public getSortedTourPlacements(): ResolvedPlacement[] {
+    return sortPlacementsForTour(this.placements, {
+      mode: this.tourOrderMode,
+      floorPlan: this.currentPlan,
+      spawnPosition: this.spawnPosition,
+      spawnRotationY: this.spawnRotationY,
+    });
+  }
+
   public focusPlacement(placementId: string): void {
-    const sorted = sortPlacementsForTour(this.placements);
+    const sorted = this.getSortedTourPlacements();
     const idx = sorted.findIndex((p) => p.id === placementId);
     const placement = idx >= 0 ? sorted[idx] : this.placements.find((p) => p.id === placementId);
     if (!placement) return;
@@ -632,7 +647,7 @@ export class GalleryEngine {
   }
 
   private rebuildTourViewpoints(): void {
-    const sorted = sortPlacementsForTour(this.placements);
+    const sorted = this.getSortedTourPlacements();
     const rooms = this.currentPlan?.rooms ?? [];
     const viewpoints = sorted.map((p) =>
       computeArtworkViewpoint(p, rooms, this.wallObstacles, { fovRad: this.camera.fov }),

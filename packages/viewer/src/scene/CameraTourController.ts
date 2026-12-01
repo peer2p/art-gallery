@@ -1,6 +1,9 @@
 import type { ResolvedPlacement } from '../types.js';
 import type { WallObstacle } from './PlacementHelpers.js';
 import type { FloorPlan, RoomRect } from './procedural/FloorPlanGenerator.js';
+import { solveTourOrder, type TourOrderOptions } from './TourOrderSolver.js';
+
+export type { TourOrderOptions } from './TourOrderSolver.js';
 
 export const DEFAULT_EYE_HEIGHT_METERS = 1.65;
 
@@ -82,18 +85,14 @@ export function computeLookRotation(from: Vec3Like, to: Vec3Like): { yaw: number
 }
 
 /**
- * Sorts placements in exhibition tour order (ascending `tourOrder`, nulls last, stable on ties).
+ * Sorts placements in exhibition tour order using the configured strategy
+ * (defaults to manual `tourOrder` ordering when `options` is omitted).
  */
-export function sortPlacementsForTour(placements: readonly ResolvedPlacement[]): ResolvedPlacement[] {
-  return placements
-    .map((p, idx) => ({ p, idx }))
-    .sort((a, b) => {
-      const oa = a.p.tourOrder ?? Number.MAX_SAFE_INTEGER;
-      const ob = b.p.tourOrder ?? Number.MAX_SAFE_INTEGER;
-      if (oa !== ob) return oa - ob;
-      return a.idx - b.idx;
-    })
-    .map((entry) => entry.p);
+export function sortPlacementsForTour(
+  placements: readonly ResolvedPlacement[],
+  options?: TourOrderOptions,
+): ResolvedPlacement[] {
+  return solveTourOrder(placements, options);
 }
 
 function findContainingOrNearestRoom(x: number, z: number, rooms: readonly RoomRect[]): RoomRect | null {

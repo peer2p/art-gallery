@@ -1022,6 +1022,7 @@ export class PlacementEditor3D {
           guidedTourEnabled: true,
           guidedTourSpeed: 1.2,
           guidedTourDwellSeconds: 5,
+          tourOrderMode: 'room_clockwise',
         }) as ExhibitionPayload['exhibition']['sceneConfig'],
       },
       gallery: {

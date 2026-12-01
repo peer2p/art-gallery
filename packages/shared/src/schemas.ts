@@ -427,6 +427,13 @@ export const ambientAudioTrackSchema = z.object({
   title: z.string().trim().min(1).max(200),
 });
 
+export const tourOrderModeSchema = z.enum([
+  'room_clockwise',
+  'room_counterclockwise',
+  'nearest_neighbor',
+  'manual',
+]);
+
 export const exhibitionSceneConfigSchema = z.object({
   spawnPositionOverride: vector3Schema.nullable().optional(),
   spawnRotationYOverride: z.number().nullable().optional(),
@@ -439,6 +446,8 @@ export const exhibitionSceneConfigSchema = z.object({
   guidedTourSpeed: z.number().min(0).max(5).default(1.2),
   /** Guided tour dwell duration in seconds per artwork */
   guidedTourDwellSeconds: z.number().min(0).max(120).default(5),
+  /** Artwork ordering strategy for previous/next navigation and guided tour */
+  tourOrderMode: tourOrderModeSchema.default('room_clockwise'),
 });
 
 export const createExhibitionSchema = z.object({
@@ -565,6 +574,7 @@ export type CreatePedestalInput = z.infer<typeof createPedestalSchema>;
 export type CreateArtworkInput = z.infer<typeof createArtworkSchema>;
 export type AmbientAudioTrack = z.infer<typeof ambientAudioTrackSchema>;
 export type ExhibitionThemeConfig = z.infer<typeof exhibitionThemeConfigSchema>;
+export type TourOrderMode = z.infer<typeof tourOrderModeSchema>;
 export type ExhibitionSceneConfig = z.infer<typeof exhibitionSceneConfigSchema>;
 export type CreateExhibitionInput = z.infer<typeof createExhibitionSchema>;
 export type SpotlightConfig = z.infer<typeof spotlightConfigSchema>;
