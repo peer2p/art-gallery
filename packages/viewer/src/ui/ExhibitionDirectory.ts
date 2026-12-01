@@ -52,12 +52,10 @@ export async function renderExhibitionDirectory(
         <div class="ag-dir-brand">
           ${gallerist?.logoUrl ? `<img class="ag-dir-logo" src="${escapeHtml(gallerist.logoUrl)}" alt="${escapeHtml(pageTitle)}" />` : ''}
           <div>
-            <span class="ag-kicker">${escapeHtml(t('viewer.kicker'))}</span>
             <h1>${escapeHtml(pageTitle)}</h1>
             ${pageSubtitle ? `<p>${escapeHtml(pageSubtitle)}</p>` : ''}
           </div>
         </div>
-        <a class="ag-btn ag-btn--secondary" href="/backoffice/">${escapeHtml(t('common.backoffice'))}</a>
       </header>
 
       ${introHtml ? `<section class="ag-gallerist-intro ag-prose">${introHtml}</section>` : ''}
