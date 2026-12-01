@@ -143,6 +143,8 @@ export function getProceduralDecorationFootprint(
       return { width: 2.16, depth: 2.16 };
     case 'wooden_bench':
       return { width: 1.8, depth: 0.52 };
+    case 'l_bench':
+      return { width: 2.6, depth: 2.0 };
     case 'plant_pot':
       return { width: 0.78, depth: 0.78 };
     case 'planter_box':

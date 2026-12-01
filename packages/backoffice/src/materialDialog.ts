@@ -72,6 +72,16 @@ export interface PbrMaterialDialogOptions {
   onSave: (next: MaterialConfig) => void;
 }
 
+export function getTextureDisplayName(tex: {
+  id: string;
+  name?: unknown;
+  originalFilename?: unknown;
+}): string {
+  const custom = typeof tex.name === 'string' ? tex.name.trim() : '';
+  if (custom) return custom;
+  return String(tex.originalFilename ?? tex.id);
+}
+
 function renderTextureSelect(
   name: string,
   currentId: string | null | undefined,
@@ -84,7 +94,7 @@ function renderTextureSelect(
       ${textures
         .map(
           (tex) =>
-            `<option value="${tex.id}" ${currentId === tex.id ? 'selected' : ''}>${escapeHtml(String(tex.originalFilename ?? tex.id))}</option>`,
+            `<option value="${tex.id}" ${currentId === tex.id ? 'selected' : ''}>${escapeHtml(getTextureDisplayName(tex))}</option>`,
         )
         .join('')}
     </select>

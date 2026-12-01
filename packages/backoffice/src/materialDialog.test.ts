@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { extractMaterialFromFormData, normalizeHexColor } from './materialDialog.js';
+import { extractMaterialFromFormData, getTextureDisplayName, normalizeHexColor } from './materialDialog.js';
 
 describe('@art-gallery/backoffice materialDialog', () => {
   it('normalizes 3-digit and 6-digit hex colors and falls back safely', () => {
@@ -63,5 +63,23 @@ describe('@art-gallery/backoffice materialDialog', () => {
     const wallMat = extractMaterialFromFormData(wallFd, false, true);
     expect(wallMat.wallPreset).toBe('raw_concrete');
     expect(wallMat.floorPreset).toBeUndefined();
+  });
+
+  it('prefers custom texture display name and falls back to originalFilename or id', () => {
+    expect(
+      getTextureDisplayName({
+        id: 'tex-1',
+        name: 'Warm Oak Planks',
+        originalFilename: 'very_long_pbr_texture_download_4k_oak_planks_albedo_v2.png',
+      }),
+    ).toBe('Warm Oak Planks');
+    expect(
+      getTextureDisplayName({
+        id: 'tex-2',
+        name: '   ',
+        originalFilename: 'plaster.png',
+      }),
+    ).toBe('plaster.png');
+    expect(getTextureDisplayName({ id: 'tex-3', name: null, originalFilename: undefined })).toBe('tex-3');
   });
 });

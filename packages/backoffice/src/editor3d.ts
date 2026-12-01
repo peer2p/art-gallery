@@ -713,7 +713,6 @@ export class PlacementEditor3D {
 
   private async handleSurfacePick(pick: SurfacePickResult): Promise<void> {
     if (this.mode === 'decorations') {
-      if (pick.placementType !== 'floor') return;
       if (!this.selectedDecorationId) {
         this.showStatus(this.t('backoffice.editor.noDecorations'));
         return;
@@ -723,6 +722,50 @@ export class PlacementEditor3D {
 
       const decSpec = this.toDecorationSpec(dec);
       const rotRad = Number(((this.decorationRotationDeg * Math.PI) / 180).toFixed(4));
+
+      // Decals can be projected onto both walls (signs, ornaments) and floors (rugs, markings)
+      if (decSpec.type === 'decal') {
+        if (pick.placementType !== 'wall' && pick.placementType !== 'floor') return;
+        try {
+          const created = await api.createDecorationPlacement(this.exhibition.id, {
+            exhibitionId: this.exhibition.id,
+            decorationId: dec.id,
+            position: {
+              x: Number(pick.position.x.toFixed(4)),
+              y: Number(pick.position.y.toFixed(4)),
+              z: Number(pick.position.z.toFixed(4)),
+            },
+            rotation: { x: 0, y: rotRad, z: 0 },
+            surfaceNormal: pick.normal
+              ? {
+                  x: Number(pick.normal.x.toFixed(4)),
+                  y: Number(pick.normal.y.toFixed(4)),
+                  z: Number(pick.normal.z.toFixed(4)),
+                }
+              : pick.placementType === 'floor'
+                ? { x: 0, y: 1, z: 0 }
+                : { x: 0, y: 0, z: 1 },
+            scaleOverride: 1,
+          });
+          const resolved = this.resolveDecorationPlacement(created);
+          if (resolved) {
+            await this.engine?.addOrUpdateDecorationPlacement(resolved);
+            this.selectDecorationPlacement(resolved);
+          }
+          this.showStatus(
+            this.t('backoffice.editor.decorationPlacedStatus', {
+              name: String(dec.name),
+              x: pick.position.x,
+              z: pick.position.z,
+            }),
+          );
+        } catch (err) {
+          this.showStatus(this.t('backoffice.editor.placeError', { details: String(err) }), 8000);
+        }
+        return;
+      }
+
+      if (pick.placementType !== 'floor') return;
       const clamped = this.engine?.clampDecorationPosition(
         pick.position.x,
         pick.position.z,
@@ -899,9 +942,15 @@ export class PlacementEditor3D {
     return {
       id: d.id,
       name: String(d.name ?? ''),
-      type: (d.type as 'gltf' | 'procedural') ?? 'procedural',
+      type: (d.type as 'gltf' | 'procedural' | 'decal') ?? 'procedural',
       proceduralKind: (d.proceduralKind as DecorationSpec['proceduralKind']) ?? null,
       modelAssetUrl: d.modelAssetId ? `/api/assets/${String(d.modelAssetId)}/file` : null,
+      textureAssetUrl: d.textureAssetId ? `/api/assets/${String(d.textureAssetId)}/file` : null,
+      decalWidthMeters: Number(d.decalWidthMeters ?? 1.2),
+      decalHeightMeters: Number(d.decalHeightMeters ?? 1.2),
+      decalOpacity: Number(d.decalOpacity ?? 1),
+      decalTintColor: String(d.decalTintColor ?? '#ffffff'),
+      collidable: d.collidable === undefined ? d.type !== 'decal' : Boolean(d.collidable),
       scale: Number(d.scale ?? 1),
       alignX: Number(d.alignX ?? 0.5),
       alignZ: Number(d.alignZ ?? 0.5),
@@ -918,6 +967,7 @@ export class PlacementEditor3D {
       decorationId: String(dp.decorationId),
       position: dp.position as { x: number; y: number; z: number },
       rotation: dp.rotation as { x: number; y: number; z: number },
+      surfaceNormal: (dp.surfaceNormal as { x: number; y: number; z: number } | null | undefined) ?? null,
       scaleOverride: Number(dp.scaleOverride ?? 1),
       decoration: this.toDecorationSpec(dec),
     };

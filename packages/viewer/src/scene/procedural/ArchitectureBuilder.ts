@@ -69,6 +69,12 @@ export function buildArchitecture(
   const wallMat = createPbrMaterial('pbr_wall', config.wallMaterial, scene, apiBase, false);
   const floorMat = createPbrMaterial('pbr_floor', config.floorMaterial, scene, apiBase, true);
   const ceilingMat = createPbrMaterial('pbr_ceiling', config.ceilingMaterial, scene, apiBase, false);
+  const ceilingStructMat = config.ceilingStructureMaterial
+    ? createPbrMaterial('pbr_ceiling_structure', config.ceilingStructureMaterial, scene, apiBase, false)
+    : ceilingMat;
+  const ceilingAccentMat = config.ceilingAccentMaterial
+    ? createPbrMaterial('pbr_ceiling_accent', config.ceilingAccentMaterial, scene, apiBase, false)
+    : ceilingStructMat;
 
   const accentWallMat = config.accentWallColor
     ? createPbrMaterial(
@@ -152,27 +158,32 @@ export function buildArchitecture(
     allMeshes.push(floor);
 
     if (ceilingStyle === 'luminous_grid') {
-      buildLuminousGridCeiling(room, ceilingMat, skyMat, scene, allMeshes, floorLayerY);
+      buildLuminousGridCeiling(room, ceilingStructMat, skyMat, scene, allMeshes, floorLayerY);
     } else if (ceilingStyle === 'skylight_beams' && room.kind === 'hall') {
-      buildSkylightBeamCeiling(room, config, ceilingMat, skyMat, scene, shadowCasters, allMeshes);
+      buildSkylightBeamCeiling(room, config, ceilingMat, ceilingStructMat, skyMat, scene, shadowCasters, allMeshes);
     } else if (ceilingStyle === 'pitched_truss_skylight' && room.kind === 'hall') {
-      buildPitchedTrussSkylightCeiling(room, config, ceilingMat, skyMat, scene, shadowCasters, allMeshes);
+      buildPitchedTrussSkylightCeiling(room, config, ceilingMat, ceilingStructMat, ceilingAccentMat, skyMat, scene, shadowCasters, allMeshes);
     } else if (ceilingStyle === 'pitched_panel_skylights' && room.kind === 'hall') {
-      buildPitchedPanelSkylightsCeiling(room, config, ceilingMat, wallMat, skyMat, lensMat, scene, allMeshes);
+      buildPitchedPanelSkylightsCeiling(room, config, ceilingMat, ceilingStructMat, wallMat, skyMat, lensMat, scene, allMeshes);
     } else if (ceilingStyle === 'wood_slat_perimeter_skylight' && room.kind === 'hall') {
-      buildWoodSlatPerimeterSkylightCeiling(room, config, ceilingMat, skyMat, woodTrimMat, scene, shadowCasters, allMeshes);
+      const slatMat = config.ceilingAccentMaterial
+        ? ceilingAccentMat
+        : config.ceilingStructureMaterial
+          ? ceilingStructMat
+          : woodTrimMat;
+      buildWoodSlatPerimeterSkylightCeiling(room, config, ceilingMat, skyMat, slatMat, scene, shadowCasters, allMeshes);
     } else if (ceilingStyle === 'exposed_joists') {
-      buildExposedJoistsCeiling(room, config, ceilingMat, lensMat, scene, shadowCasters, allMeshes, floorLayerY);
+      buildExposedJoistsCeiling(room, config, ceilingMat, ceilingStructMat, lensMat, scene, shadowCasters, allMeshes, floorLayerY);
     } else if (ceilingStyle === 'baffle_skylight' && room.kind === 'hall') {
-      buildBaffleSkylightCeiling(room, config, ceilingMat, skyMat, scene, shadowCasters, allMeshes);
+      buildBaffleSkylightCeiling(room, config, ceilingStructMat, skyMat, scene, shadowCasters, allMeshes);
     } else if (ceilingStyle === 'ribbed_led_canopy') {
-      buildRibbedLedCanopyCeiling(room, config, ceilingMat, lensMat, scene, shadowCasters, allMeshes);
+      buildRibbedLedCanopyCeiling(room, config, ceilingMat, ceilingStructMat, lensMat, scene, shadowCasters, allMeshes);
     } else if (ceilingStyle === 'oculus_sky' && room.kind === 'hall') {
-      buildOculusSkyCeiling(room, ceilingMat, lensMat, scene, allMeshes);
+      buildOculusSkyCeiling(room, ceilingMat, ceilingStructMat, lensMat, scene, allMeshes);
     } else if (ceilingStyle === 'coffered_sky_grid' && room.kind === 'hall') {
-      buildCofferedSkyGridCeiling(room, ceilingMat, skyMat, scene, shadowCasters, allMeshes);
+      buildCofferedSkyGridCeiling(room, ceilingMat, ceilingStructMat, skyMat, scene, shadowCasters, allMeshes);
     } else if (ceilingStyle === 'coffered') {
-      buildCofferedCeiling(room, ceilingMat, lensMat, scene, shadowCasters, allMeshes);
+      buildCofferedCeiling(room, ceilingMat, ceilingStructMat, lensMat, scene, shadowCasters, allMeshes);
     } else {
       buildFlatRecessedCeiling(room, ceilingMat, lensMat, scene, allMeshes, floorLayerY);
     }
@@ -182,12 +193,16 @@ export function buildArchitecture(
   const portalFrameStyle = config.portalFrameStyle ?? 'frameless';
   for (const seg of plan.walls) {
     const useAccent = accentWallMat !== null && (seg.side === 'east' || (seg.side === 'north' && seg.roomId !== 'room_0'));
+    const isRecessedPlinth = skirtingStyle === 'recessed_plinth' && skirtingH > 0.005 && seg.hasSkirting;
+    const wallH = isRecessedPlinth ? Math.max(0.5, seg.height - skirtingH) : seg.height;
+    const wallY = isRecessedPlinth ? skirtingH + wallH / 2 : seg.centerY;
+
     const wall = MeshBuilder.CreateBox(
       seg.id,
-      { width: seg.length, height: seg.height, depth: seg.thickness },
+      { width: seg.length, height: wallH, depth: seg.thickness },
       scene,
     );
-    wall.position = new Vector3(seg.centerX, seg.centerY, seg.centerZ);
+    wall.position = new Vector3(seg.centerX, wallY, seg.centerZ);
     wall.rotation.y = seg.rotationY;
     wall.material = useAccent ? accentWallMat : wallMat;
     wall.checkCollisions = true;
@@ -238,13 +253,18 @@ export function buildArchitecture(
       allMeshes.push(band);
     }
 
-    // Skirting / Shadow-gap / Vent-grille baseboard
+    // Skirting / Shadow-gap / Vent-grille / Inward-recessed floating plinth baseboard
     if (skirtingH > 0.005 && seg.hasSkirting) {
       const effectiveH = skirtingStyle === 'shadow_gap' ? Math.min(skirtingH, 0.05) : skirtingH;
-      const depthBump = skirtingStyle === 'shadow_gap' ? 0.008 : 0.025;
+      const skirtDepth =
+        skirtingStyle === 'recessed_plinth'
+          ? Math.max(0.08, seg.thickness - 0.1)
+          : seg.thickness + (skirtingStyle === 'shadow_gap' ? 0.008 : 0.025);
+      const skirtWidth =
+        skirtingStyle === 'recessed_plinth' ? Math.max(0.1, seg.length - 0.04) : seg.length + 0.01;
       const skirt = MeshBuilder.CreateBox(
         `skirting_${seg.id}`,
-        { width: seg.length + 0.01, height: effectiveH, depth: seg.thickness + depthBump },
+        { width: skirtWidth, height: effectiveH, depth: skirtDepth },
         scene,
       );
       skirt.position = new Vector3(seg.centerX, effectiveH / 2, seg.centerZ);
@@ -262,7 +282,7 @@ export function buildArchitecture(
         for (const frac of [0.32, 0.68]) {
           const slat = MeshBuilder.CreateBox(
             `skirting_vent_${seg.id}_${frac}`,
-            { width: seg.length + 0.014, height: 0.014, depth: seg.thickness + depthBump + 0.008 },
+            { width: seg.length + 0.014, height: 0.014, depth: skirtDepth + 0.008 },
             scene,
           );
           slat.position = new Vector3(seg.centerX, effectiveH * frac, seg.centerZ);
@@ -345,6 +365,7 @@ function buildSkylightBeamCeiling(
   room: RoomRect,
   config: ProceduralGalleryConfig,
   ceilingMat: PBRMaterial,
+  structMat: PBRMaterial,
   skyMat: PBRMaterial,
   scene: Scene,
   shadowCasters: AbstractMesh[],
@@ -376,7 +397,7 @@ function buildSkylightBeamCeiling(
       scene,
     );
     beam.position = new Vector3(room.centerX, h + beamDepth / 2, z);
-    beam.material = ceilingMat;
+    beam.material = structMat;
     beam.checkCollisions = true;
     beam.isPickable = false;
     shadowCasters.push(beam);
@@ -390,7 +411,7 @@ function buildSkylightBeamCeiling(
       scene,
     );
     longBeam.position = new Vector3(room.centerX + sign * (room.width * 0.28), h + beamDepth / 2, room.centerZ);
-    longBeam.material = ceilingMat;
+    longBeam.material = structMat;
     longBeam.isPickable = false;
     shadowCasters.push(longBeam);
     allMeshes.push(longBeam);
@@ -454,6 +475,8 @@ function buildPitchedTrussSkylightCeiling(
   room: RoomRect,
   config: ProceduralGalleryConfig,
   ceilingMat: PBRMaterial,
+  structMat: PBRMaterial,
+  accentMat: PBRMaterial,
   skyMat: PBRMaterial,
   scene: Scene,
   shadowCasters: AbstractMesh[],
@@ -520,7 +543,7 @@ function buildPitchedTrussSkylightCeiling(
       scene,
     );
     lowerChord.position = new Vector3(room.centerX, h + 0.25, z);
-    lowerChord.material = ceilingMat;
+    lowerChord.material = structMat;
     lowerChord.isPickable = false;
     shadowCasters.push(lowerChord);
     allMeshes.push(lowerChord);
@@ -532,7 +555,7 @@ function buildPitchedTrussSkylightCeiling(
       scene,
     );
     upperChord.position = new Vector3(room.centerX, h + 0.72, z);
-    upperChord.material = ceilingMat;
+    upperChord.material = structMat;
     upperChord.isPickable = false;
     allMeshes.push(upperChord);
 
@@ -546,7 +569,7 @@ function buildPitchedTrussSkylightCeiling(
         scene,
       );
       post.position = new Vector3(px, h + 0.48, z);
-      post.material = ceilingMat;
+      post.material = accentMat;
       post.isPickable = false;
       allMeshes.push(post);
     }
@@ -557,6 +580,7 @@ function buildPitchedPanelSkylightsCeiling(
   room: RoomRect,
   config: ProceduralGalleryConfig,
   ceilingMat: PBRMaterial,
+  structMat: PBRMaterial,
   wallMat: PBRMaterial,
   skyMat: PBRMaterial,
   lensMat: PBRMaterial,
@@ -624,7 +648,7 @@ function buildPitchedPanelSkylightsCeiling(
         scene,
       );
       rib.position = new Vector3(sign * skyCenterU, 0, z);
-      rib.material = ceilingMat;
+      rib.material = structMat;
       rib.isPickable = false;
       rib.parent = wing;
       allMeshes.push(rib);
@@ -743,6 +767,7 @@ function buildExposedJoistsCeiling(
   room: RoomRect,
   config: ProceduralGalleryConfig,
   ceilingMat: PBRMaterial,
+  structMat: PBRMaterial,
   lensMat: PBRMaterial,
   scene: Scene,
   shadowCasters: AbstractMesh[],
@@ -763,7 +788,7 @@ function buildExposedJoistsCeiling(
       scene,
     );
     joist.position = new Vector3(room.centerX, room.height - joistH / 2 - layerOffsetY, z);
-    joist.material = ceilingMat;
+    joist.material = structMat;
     joist.isPickable = false;
     shadowCasters.push(joist);
     allMeshes.push(joist);
@@ -816,6 +841,7 @@ function buildRibbedLedCanopyCeiling(
   room: RoomRect,
   config: ProceduralGalleryConfig,
   ceilingMat: PBRMaterial,
+  structMat: PBRMaterial,
   lensMat: PBRMaterial,
   scene: Scene,
   shadowCasters: AbstractMesh[],
@@ -845,7 +871,7 @@ function buildRibbedLedCanopyCeiling(
       scene,
     );
     rib.position = new Vector3(x, h + 0.11, room.centerZ);
-    rib.material = ceilingMat;
+    rib.material = structMat;
     rib.isPickable = false;
     shadowCasters.push(rib);
     allMeshes.push(rib);
@@ -867,6 +893,7 @@ function buildRibbedLedCanopyCeiling(
 function buildOculusSkyCeiling(
   room: RoomRect,
   ceilingMat: PBRMaterial,
+  structMat: PBRMaterial,
   lensMat: PBRMaterial,
   scene: Scene,
   allMeshes: AbstractMesh[],
@@ -912,7 +939,7 @@ function buildOculusSkyCeiling(
   );
   collar.position = new Vector3(room.centerX, h + 0.04, room.centerZ);
   collar.scaling = new Vector3(1, 0.4, 1);
-  collar.material = ceilingMat;
+  collar.material = structMat;
   collar.isPickable = false;
   allMeshes.push(collar);
 
@@ -981,6 +1008,7 @@ function buildOculusSkyCeiling(
 function buildCofferedSkyGridCeiling(
   room: RoomRect,
   ceilingMat: PBRMaterial,
+  structMat: PBRMaterial,
   skyMat: PBRMaterial,
   scene: Scene,
   shadowCasters: AbstractMesh[],
@@ -1037,7 +1065,7 @@ function buildCofferedSkyGridCeiling(
       scene,
     );
     bar.position = new Vector3(x, h + 0.16, room.centerZ);
-    bar.material = ceilingMat;
+    bar.material = structMat;
     bar.isPickable = false;
     shadowCasters.push(bar);
     allMeshes.push(bar);
@@ -1050,7 +1078,7 @@ function buildCofferedSkyGridCeiling(
       scene,
     );
     bar.position = new Vector3(room.centerX, h + 0.16, z);
-    bar.material = ceilingMat;
+    bar.material = structMat;
     bar.isPickable = false;
     shadowCasters.push(bar);
     allMeshes.push(bar);
@@ -1101,6 +1129,7 @@ function buildFlatRecessedCeiling(
 function buildCofferedCeiling(
   room: RoomRect,
   ceilingMat: PBRMaterial,
+  structMat: PBRMaterial,
   lensMat: PBRMaterial,
   scene: Scene,
   shadowCasters: AbstractMesh[],
@@ -1115,7 +1144,7 @@ function buildCofferedCeiling(
       scene,
     );
     rib.position = new Vector3(room.centerX, room.height - ribH / 2, room.centerZ + offset);
-    rib.material = ceilingMat;
+    rib.material = structMat;
     rib.isPickable = false;
     shadowCasters.push(rib);
     allMeshes.push(rib);

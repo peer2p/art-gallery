@@ -172,6 +172,7 @@ body {
   border-radius: 8px;
   padding: 12px 14px 4px;
   margin: 0 0 14px;
+  min-width: 0;
 }
 
 .bo-fieldset legend {
@@ -188,6 +189,7 @@ body {
   flex-direction: column;
   gap: 4px;
   margin-bottom: 12px;
+  min-width: 0;
 }
 
 .bo-field label {
@@ -203,6 +205,9 @@ body {
   border: 1px solid #d4d4d8;
   border-radius: 6px;
   font: inherit;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
   font-size: 14px;
 }
 
@@ -452,6 +457,15 @@ body {
   border-radius: 6px;
   border: 1px solid #e4e4e7;
   display: block;
+}
+
+.bo-filename-ellipsis {
+  display: inline-block;
+  max-width: 70px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
 }
 
 .bo-avatar {

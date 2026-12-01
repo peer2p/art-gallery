@@ -16,6 +16,7 @@ import {
   createPlacementSchema,
   exhibitionThemeConfigSchema,
   inquiryStatusSchema,
+  updateTextureSchema,
   uuidSchema,
 } from '@art-gallery/shared';
 import { requireAdmin } from '../auth.js';
@@ -417,12 +418,13 @@ export function registerAdminRoutes(app: FastifyInstance, db: Database, config: 
   // --- Global Texture Library (assets with kind = 'texture') ---
   app.get('/api/admin/textures', { preHandler }, async (request) => {
     return queryPaginated<
-      'originalFilename' | 'sizeBytes' | 'createdAt',
+      'name' | 'originalFilename' | 'sizeBytes' | 'createdAt',
       typeof assets.$inferSelect
     >(
       db,
       assets,
       {
+        name: assets.name,
         originalFilename: assets.originalFilename,
         sizeBytes: assets.sizeBytes,
         createdAt: assets.createdAt,
@@ -449,6 +451,21 @@ export function registerAdminRoutes(app: FastifyInstance, db: Database, config: 
     return {
       ...row,
       url: `/api/assets/${row.id}/file`,
+    };
+  });
+
+  app.patch<{ Params: { id: string } }>('/api/admin/textures/:id', { preHandler }, async (request, reply) => {
+    const parsed = updateTextureSchema.safeParse(request.body);
+    if (!parsed.success) return reply.status(400).send({ error: 'Validation failed', details: parsed.error.flatten() });
+    const [updated] = await db
+      .update(assets)
+      .set({ name: parsed.data.name })
+      .where(and(eq(assets.id, request.params.id), eq(assets.kind, 'texture')))
+      .returning();
+    if (!updated) return reply.status(404).send({ error: 'Texture not found' });
+    return {
+      ...updated,
+      url: `/api/assets/${updated.id}/file`,
     };
   });
 

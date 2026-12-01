@@ -186,6 +186,7 @@ export function registerPublicRoutes(app: FastifyInstance, db: Database, config:
         {
           ...d,
           modelAssetUrl: d.modelAssetId ? `/api/assets/${d.modelAssetId}/file` : null,
+          textureAssetUrl: d.textureAssetId ? `/api/assets/${d.textureAssetId}/file` : null,
         },
       ]),
     );

@@ -46,6 +46,7 @@ describe('@art-gallery/viewer PlacementHelpers', () => {
 
     expect(getProceduralDecorationFootprint('round_bench')).toEqual({ width: 2.16, depth: 2.16 });
     expect(getProceduralDecorationFootprint('wooden_bench')).toEqual({ width: 1.8, depth: 0.52 });
+    expect(getProceduralDecorationFootprint('l_bench')).toEqual({ width: 2.6, depth: 2.0 });
     expect(getProceduralDecorationFootprint('planter_box')).toEqual({ width: 1.5, depth: 0.55 });
     expect(getProceduralDecorationFootprint('sculpture_pedestal')).toEqual({ width: 0.65, depth: 0.65 });
     expect(getProceduralDecorationFootprint('floor_lamp')).toEqual({ width: 0.54, depth: 0.54 });

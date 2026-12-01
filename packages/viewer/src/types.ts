@@ -128,9 +128,15 @@ export interface ResolvedPlacement {
 export interface DecorationSpec {
   id: string;
   name: string;
-  type: 'gltf' | 'procedural';
+  type: 'gltf' | 'procedural' | 'decal';
   proceduralKind: ProceduralDecorationKind | null;
   modelAssetUrl: string | null;
+  textureAssetUrl?: string | null;
+  decalWidthMeters?: number;
+  decalHeightMeters?: number;
+  decalOpacity?: number;
+  decalTintColor?: string;
+  collidable?: boolean;
   scale: number;
   alignX: number;
   alignZ: number;
@@ -143,6 +149,7 @@ export interface ResolvedDecorationPlacement {
   decorationId: string;
   position: Vector3;
   rotation: Vector3;
+  surfaceNormal?: Vector3 | null;
   scaleOverride: number;
   decoration: DecorationSpec;
 }

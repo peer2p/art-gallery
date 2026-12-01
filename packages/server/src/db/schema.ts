@@ -30,11 +30,12 @@ export const frameTypeEnum = pgEnum('frame_type', ['procedural', 'gltf']);
 export const frameProfileShapeEnum = pgEnum('frame_profile_shape', ['flat', 'beveled', 'shadow_gap', 'ornate']);
 export const pedestalTypeEnum = pgEnum('pedestal_type', ['procedural', 'gltf']);
 export const pedestalShapeEnum = pgEnum('pedestal_shape', ['box', 'cylinder']);
-export const decorationTypeEnum = pgEnum('decoration_type', ['gltf', 'procedural']);
+export const decorationTypeEnum = pgEnum('decoration_type', ['gltf', 'procedural', 'decal']);
 export const proceduralDecorationKindEnum = pgEnum('procedural_decoration_kind', [
   'museum_bench',
   'round_bench',
   'wooden_bench',
+  'l_bench',
   'plant_pot',
   'planter_box',
   'info_kiosk',
@@ -61,6 +62,7 @@ export const assets = pgTable('assets', {
   storageKey: text('storage_key').notNull(),
   mimeType: text('mime_type').notNull(),
   sizeBytes: integer('size_bytes').notNull(),
+  name: text('name'),
   originalFilename: text('original_filename').notNull(),
   widthPx: integer('width_px'),
   heightPx: integer('height_px'),
@@ -142,6 +144,12 @@ export const decorations = pgTable('decorations', {
   type: decorationTypeEnum('type').notNull().default('gltf'),
   proceduralKind: proceduralDecorationKindEnum('procedural_kind'),
   modelAssetId: uuid('model_asset_id').references(() => assets.id, { onDelete: 'set null' }),
+  textureAssetId: uuid('texture_asset_id').references(() => assets.id, { onDelete: 'set null' }),
+  decalWidthMeters: doublePrecision('decal_width_meters').notNull().default(1.2),
+  decalHeightMeters: doublePrecision('decal_height_meters').notNull().default(1.2),
+  decalOpacity: doublePrecision('decal_opacity').notNull().default(1),
+  decalTintColor: text('decal_tint_color').notNull().default('#ffffff'),
+  collidable: boolean('collidable').notNull().default(true),
   scale: doublePrecision('scale').notNull().default(1),
   alignX: doublePrecision('align_x').notNull().default(0.5),
   alignZ: doublePrecision('align_z').notNull().default(0.5),
@@ -246,6 +254,7 @@ export const exhibitionDecorationPlacements = pgTable('exhibition_decoration_pla
     .references(() => decorations.id, { onDelete: 'cascade' }),
   position: jsonb('position').$type<Vector3>().notNull(),
   rotation: jsonb('rotation').$type<Vector3>().notNull(),
+  surfaceNormal: jsonb('surface_normal').$type<Vector3 | null>(),
   scaleOverride: doublePrecision('scale_override').notNull().default(1),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),

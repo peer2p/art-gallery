@@ -40,11 +40,12 @@ export function registerAssetRoutes(
     const buffer = await file.toBuffer();
     const stored = await storage.put(file.filename, buffer);
 
-    const queryKind = (request.query as { kind?: string } | undefined)?.kind;
-    const parsedKind = assetKindSchema.safeParse(queryKind);
+    const query = request.query as { kind?: string; name?: string } | undefined;
+    const parsedKind = assetKindSchema.safeParse(query?.kind);
     const kind: AssetKind = parsedKind.success
       ? parsedKind.data
       : inferAssetKind(file.mimetype, file.filename);
+    const customName = typeof query?.name === 'string' && query.name.trim() ? query.name.trim().slice(0, 160) : null;
 
     const [created] = await db
       .insert(assets)
@@ -53,6 +54,7 @@ export function registerAssetRoutes(
         storageKey: stored.storageKey,
         mimeType: file.mimetype || 'application/octet-stream',
         sizeBytes: stored.sizeBytes,
+        name: customName,
         originalFilename: file.filename,
         sha256: stored.sha256,
         variants: {},

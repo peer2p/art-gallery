@@ -77,6 +77,7 @@ export interface SurfacePickResult {
   placementType: 'wall' | 'floor';
   position: Vec3Dto;
   rotation: Vec3Dto;
+  normal?: Vec3Dto;
   surfaceMeshName: string;
   wallHeightMeters?: number;
 }
@@ -450,8 +451,12 @@ export class GalleryEngine {
             tr.rotationYRad,
             1,
             this.scene,
+            undefined,
+            { targetMeshes: [...this.wallMeshes, ...this.floorMeshes] },
           );
-          for (const m of node.getChildMeshes()) this.lightingRig?.addShadowCaster(m);
+          if (dec.type !== 'decal') {
+            for (const m of node.getChildMeshes()) this.lightingRig?.addShadowCaster(m);
+          }
           this.decorationNodes.set(`auto_${dec.id}_${i}`, node);
         }
       }
@@ -508,8 +513,14 @@ export class GalleryEngine {
       placement.scaleOverride,
       this.scene,
       placement.id,
+      {
+        surfaceNormal: placement.surfaceNormal ?? null,
+        targetMeshes: [...this.wallMeshes, ...this.floorMeshes],
+      },
     );
-    for (const m of node.getChildMeshes()) this.lightingRig?.addShadowCaster(m);
+    if (placement.decoration.type !== 'decal') {
+      for (const m of node.getChildMeshes()) this.lightingRig?.addShadowCaster(m);
+    }
     this.decorationNodes.set(placement.id, node);
     if (this.selectedDecorationPlacementId === placement.id) {
       this.setSelectedDecorationPlacement(placement.id);
@@ -1253,6 +1264,11 @@ export class GalleryEngine {
             z: Number(pick.pickedPoint.z.toFixed(3)),
           },
           rotation: { x: 0, y: Number(rotY.toFixed(3)), z: 0 },
+          normal: {
+            x: Number(normal.x.toFixed(4)),
+            y: Number(normal.y.toFixed(4)),
+            z: Number(normal.z.toFixed(4)),
+          },
           surfaceMeshName: mesh.name,
           wallHeightMeters: wallSegment?.height ?? this.wallHeightMeters,
         });

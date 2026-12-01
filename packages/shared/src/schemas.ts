@@ -80,6 +80,9 @@ export const materialConfigSchema = z.object({
 // --- Assets ---
 
 export const assetKindSchema = z.enum(['image', 'model_gltf', 'texture', 'font', 'audio']);
+export const updateTextureSchema = z.object({
+  name: z.string().trim().min(1).max(160),
+});
 
 export const assetVariantsSchema = z.object({
   thumb: z.string().optional(),
@@ -91,11 +94,12 @@ export const assetVariantsSchema = z.object({
 
 export const galleryModelTypeSchema = z.enum(['procedural', 'gltf']);
 
-export const decorationTypeSchema = z.enum(['gltf', 'procedural']);
+export const decorationTypeSchema = z.enum(['gltf', 'procedural', 'decal']);
 export const proceduralDecorationKindSchema = z.enum([
   'museum_bench',
   'round_bench',
   'wooden_bench',
+  'l_bench',
   'plant_pot',
   'planter_box',
   'info_kiosk',
@@ -111,6 +115,12 @@ export const createDecorationSchema = z.object({
   type: decorationTypeSchema.default('gltf'),
   proceduralKind: proceduralDecorationKindSchema.nullable().optional(),
   modelAssetId: uuidSchema.nullable().optional(),
+  textureAssetId: uuidSchema.nullable().optional(),
+  decalWidthMeters: z.number().positive().max(30).default(1.2),
+  decalHeightMeters: z.number().positive().max(30).default(1.2),
+  decalOpacity: z.number().min(0.05).max(1).default(1),
+  decalTintColor: hexColorSchema.default('#ffffff'),
+  collidable: z.boolean().default(true),
   scale: z.number().positive().max(50).default(1),
   /** Horizontal room alignment: 0 = left, 0.5 = center, 1 = right */
   alignX: z.number().min(0).max(1).default(0.5),
@@ -129,6 +139,7 @@ export const createDecorationPlacementSchema = z.object({
   decorationId: uuidSchema,
   position: vector3Schema,
   rotation: vector3Schema.default({ x: 0, y: 0, z: 0 }),
+  surfaceNormal: vector3Schema.nullable().optional(),
   scaleOverride: z.number().positive().max(50).default(1),
 });
 
@@ -157,7 +168,7 @@ export const ceilingStyleSchema = z.enum([
   'coffered_sky_grid',
 ]);
 export const columnStyleSchema = z.enum(['none', 'square_concrete', 'round_concrete', 'cast_iron']);
-export const skirtingStyleSchema = z.enum(['flush', 'shadow_gap', 'vent_grille']);
+export const skirtingStyleSchema = z.enum(['flush', 'shadow_gap', 'vent_grille', 'recessed_plinth']);
 export const portalFrameStyleSchema = z.enum(['frameless', 'wood_trim']);
 export const windowStyleSchema = z.enum([
   'none',
@@ -169,7 +180,7 @@ export const windowStyleSchema = z.enum([
   'skyline_terrace',
 ]);
 export const trackStyleSchema = z.enum(['wall_wash', 'perimeter_loop', 'recessed_slot', 'suspended_cable']);
-export const shadowQualitySchema = z.enum(['low', 'medium', 'high']);
+export const shadowQualitySchema = z.enum(['low', 'medium', 'high', 'ultra']);
 
 export const proceduralGalleryConfigSchema = z.object({
   widthMeters: z.number().min(3).max(100).default(12),
@@ -191,6 +202,8 @@ export const proceduralGalleryConfigSchema = z.object({
     floorPreset: 'charcoal_tiles',
   }),
   ceilingMaterial: materialConfigSchema.default({ albedoColor: '#fafafa', roughness: 0.9, metallic: 0, uvScale: 1 }),
+  ceilingStructureMaterial: materialConfigSchema.nullable().optional(),
+  ceilingAccentMaterial: materialConfigSchema.nullable().optional(),
   lightingPreset: z
     .enum(['daylight', 'warm_museum', 'dramatic_spot', 'bright_white_cube'])
     .default('warm_museum'),
@@ -226,13 +239,20 @@ export const proceduralGalleryConfigSchema = z.object({
   // V2 Lighting, Shadows & Post-Processing
   ambientIntensity: z.number().min(0.05).max(1.5).optional(),
   environmentIntensity: z.number().min(0.1).max(2.0).optional(),
+  keyLightIntensity: z.number().min(0).max(4).optional(),
   skylightSunElevationDeg: z.number().min(15).max(85).optional(),
+  skylightSunAzimuthDeg: z.number().min(0).max(360).optional(),
   spotColorTempKelvin: z.number().min(2400).max(7000).optional(),
   spotIntensity: z.number().min(0).max(4).optional(),
   spotAngleDeg: z.number().min(20).max(90).optional(),
   spotSpacingMeters: z.number().min(1.2).max(5).optional(),
   shadowsEnabled: z.boolean().optional(),
   shadowQuality: shadowQualitySchema.optional(),
+  shadowDarkness: z.number().min(0).max(0.95).optional(),
+  ssaoEnabled: z.boolean().optional(),
+  ssaoStrength: z.number().min(0.2).max(2.5).optional(),
+  exposure: z.number().min(0.4).max(2.0).optional(),
+  contrast: z.number().min(0.5).max(2.0).optional(),
   bloomEnabled: z.boolean().optional(),
   toneMapping: z.enum(['aces', 'standard']).optional(),
 

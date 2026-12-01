@@ -1,10 +1,13 @@
 import {
+  AbstractMesh,
   Color3,
   Mesh,
   MeshBuilder,
   PBRMaterial,
+  Quaternion,
   Scene,
   SceneLoader,
+  Texture,
   TransformNode,
   Vector3,
   VertexData,
@@ -187,7 +190,7 @@ function buildProceduralDecorationMeshes(
     pot.parent = root;
 
     const soil = MeshBuilder.CreateCylinder(`${name}_soil`, { diameter: 0.56, height: 0.04, tessellation: 20 }, scene);
-    soil.position.y = 0.63;
+    soil.position.y = 0.648;
     soil.material = soilMat;
     soil.parent = root;
 
@@ -364,6 +367,49 @@ function buildProceduralDecorationMeshes(
     return;
   }
 
+  if (kind === 'l_bench') {
+    const monolithMat = new PBRMaterial(`${name}_monolith_mat`, scene);
+    monolithMat.albedoColor = Color3.FromHexString('#f1f0ec');
+    monolithMat.roughness = 0.68;
+    monolithMat.metallic = 0.02;
+
+    // Monolithic L-shaped architectural bench/counter (non-overlapping blocks for clean shading)
+    const backH = 0.92;
+    const backT = 0.22;
+    const seatH = 0.48;
+    const seatD = 0.56;
+    const totalW = 2.6;
+    const totalD = 2.0;
+
+    // Outer tall backrest along the long arm (-Z edge)
+    const backLong = MeshBuilder.CreateBox(`${name}_back_long`, { width: totalW, height: backH, depth: backT }, scene);
+    backLong.position = new Vector3(0, backH / 2, -totalD / 2 + backT / 2);
+    backLong.material = monolithMat;
+    backLong.parent = root;
+
+    // Outer tall return wall along the short arm (+X edge)
+    const backShortD = totalD - backT;
+    const backShort = MeshBuilder.CreateBox(`${name}_back_short`, { width: backT, height: backH, depth: backShortD }, scene);
+    backShort.position = new Vector3(totalW / 2 - backT / 2, backH / 2, backT / 2);
+    backShort.material = monolithMat;
+    backShort.parent = root;
+
+    // Inner lower monolithic bench along the long arm
+    const seatLongW = totalW - backT;
+    const seatLong = MeshBuilder.CreateBox(`${name}_seat_long`, { width: seatLongW, height: seatH, depth: seatD }, scene);
+    seatLong.position = new Vector3(-backT / 2, seatH / 2, -totalD / 2 + backT + seatD / 2);
+    seatLong.material = monolithMat;
+    seatLong.parent = root;
+
+    // Inner lower monolithic bench along the short arm
+    const seatShortD = totalD - backT - seatD;
+    const seatShort = MeshBuilder.CreateBox(`${name}_seat_short`, { width: seatD, height: seatH, depth: seatShortD }, scene);
+    seatShort.position = new Vector3(totalW / 2 - backT - seatD / 2, seatH / 2, -totalD / 2 + backT + seatD + seatShortD / 2);
+    seatShort.material = monolithMat;
+    seatShort.parent = root;
+    return;
+  }
+
   if (kind === 'wooden_bench') {
     const oakMat = new PBRMaterial(`${name}_oak_mat`, scene);
     oakMat.albedoColor = Color3.FromHexString('#c89f70');
@@ -421,7 +467,7 @@ function buildProceduralDecorationMeshes(
     box.parent = root;
 
     const soil = MeshBuilder.CreateBox(`${name}_soil`, { width: 1.42, height: 0.03, depth: 0.47 }, scene);
-    soil.position.y = 0.42;
+    soil.position.y = 0.428;
     soil.material = soilMat;
     soil.parent = root;
 
@@ -551,9 +597,106 @@ function buildProceduralDecorationMeshes(
   }
 }
 
+export interface RenderDecorationOptions {
+  surfaceNormal?: { x: number; y: number; z: number } | null;
+  targetMeshes?: AbstractMesh[];
+}
+
+function buildDecalDecorationMesh(
+  name: string,
+  decoration: DecorationSpec,
+  position: { x: number; y: number; z: number },
+  rotationYRad: number,
+  finalScale: number,
+  scene: Scene,
+  options?: RenderDecorationOptions,
+): Mesh {
+  const w = Math.max(0.05, (decoration.decalWidthMeters ?? 1.2) * finalScale);
+  const h = Math.max(0.05, (decoration.decalHeightMeters ?? 1.2) * finalScale);
+  const pos = new Vector3(position.x, position.y, position.z);
+  const rawN = options?.surfaceNormal;
+  const normal = rawN
+    ? new Vector3(rawN.x, rawN.y, rawN.z).normalize()
+    : Vector3.Up();
+
+  const mat = new PBRMaterial(`${name}_decal_mat`, scene);
+  mat.albedoColor = Color3.FromHexString(decoration.decalTintColor ?? '#ffffff');
+  mat.roughness = 0.72;
+  mat.metallic = 0.02;
+  mat.alpha = Math.min(Math.max(decoration.decalOpacity ?? 1, 0.05), 1);
+  mat.zOffset = -2;
+  mat.backFaceCulling = true;
+
+  if (decoration.textureAssetUrl) {
+    const tex = new Texture(decoration.textureAssetUrl, scene);
+    tex.hasAlpha = true;
+    mat.albedoTexture = tex;
+    mat.useAlphaFromAlbedoTexture = true;
+    mat.transparencyMode = PBRMaterial.PBRMATERIAL_ALPHABLEND;
+  } else if (mat.alpha < 1) {
+    mat.transparencyMode = PBRMaterial.PBRMATERIAL_ALPHABLEND;
+  }
+
+  // Try projecting a true Babylon.js decal onto the nearest wall/floor target mesh
+  const candidates = (options?.targetMeshes ?? []).filter(
+    (m): m is Mesh => m instanceof Mesh && m.getTotalVertices() > 0,
+  );
+  let targetMesh: Mesh | null = null;
+  let bestDist = Infinity;
+  for (const m of candidates) {
+    m.computeWorldMatrix(true);
+    const bb = m.getBoundingInfo()?.boundingBox;
+    if (!bb) continue;
+    const min = bb.minimumWorld;
+    const max = bb.maximumWorld;
+    const cx = Math.min(Math.max(pos.x, min.x), max.x);
+    const cy = Math.min(Math.max(pos.y, min.y), max.y);
+    const cz = Math.min(Math.max(pos.z, min.z), max.z);
+    const d = Vector3.DistanceSquared(pos, new Vector3(cx, cy, cz));
+    if (d < bestDist && d < 0.25) {
+      bestDist = d;
+      targetMesh = m;
+    }
+  }
+
+  if (targetMesh) {
+    try {
+      const decal = MeshBuilder.CreateDecal(name, targetMesh, {
+        position: pos,
+        normal,
+        size: new Vector3(w, h, 0.35),
+        angle: rotationYRad,
+        cullBackFaces: true,
+        localMode: false,
+      });
+      if (decal.getTotalVertices() > 0) {
+        decal.position.addInPlace(normal.scale(0.002));
+        decal.material = mat;
+        return decal;
+      }
+      decal.dispose();
+    } catch {
+      // Fallback to oriented plane below
+    }
+  }
+
+  // Fallback oriented plane (used in previews, headless tests, or if target surface is unavailable)
+  const plane = MeshBuilder.CreatePlane(name, { width: w, height: h }, scene);
+  plane.position = pos.add(normal.scale(0.004));
+  const upRef = Math.abs(Vector3.Dot(normal, Vector3.Up())) > 0.98 ? Vector3.Forward() : Vector3.Up();
+  const forward = normal.scale(-1);
+  const right = Vector3.Cross(upRef, forward).normalize();
+  const trueUp = Vector3.Cross(forward, right).normalize();
+  const baseQ = Quaternion.RotationQuaternionFromAxis(right, trueUp, forward);
+  const spinQ = Quaternion.RotationAxis(normal, rotationYRad);
+  plane.rotationQuaternion = spinQ.multiply(baseQ);
+  plane.material = mat;
+  return plane;
+}
+
 /**
- * Renders a decoration (uploaded GLB auto-grounded to y=0, or built-in procedural PBR model)
- * on the gallery floor with collisions and optional click-to-remove metadata.
+ * Renders a decoration (uploaded GLB auto-grounded to y=0, surface decal, or built-in procedural PBR model)
+ * in the gallery with configurable camera collisions and optional click-to-remove metadata.
  */
 export async function renderDecorationInScene(
   instanceId: string,
@@ -563,52 +706,69 @@ export async function renderDecorationInScene(
   scaleMultiplier: number,
   scene: Scene,
   manualPlacementId?: string,
+  options?: RenderDecorationOptions,
 ): Promise<TransformNode> {
   const root = new TransformNode(`decoration_${instanceId}`, scene);
-  root.position = new Vector3(position.x, 0, position.z);
-  root.rotation = new Vector3(0, rotationYRad, 0);
-
   const finalScale = Math.max(0.01, (decoration.scale || 1) * (scaleMultiplier || 1));
 
-  if (decoration.type === 'gltf' && decoration.modelAssetUrl) {
-    try {
-      const result = await SceneLoader.ImportMeshAsync('', '', decoration.modelAssetUrl, scene);
-      const container = new TransformNode(`decoration_gltf_${instanceId}`, scene);
-      container.scaling.setAll(finalScale);
-      container.parent = root;
+  if (decoration.type === 'decal') {
+    const decalMesh = buildDecalDecorationMesh(
+      `dec_decal_${instanceId}`,
+      decoration,
+      position,
+      rotationYRad,
+      finalScale,
+      scene,
+      options,
+    );
+    decalMesh.parent = root;
+  } else {
+    root.position = new Vector3(position.x, 0, position.z);
+    root.rotation = new Vector3(0, rotationYRad, 0);
 
-      let minY = Infinity;
-      for (const m of result.meshes) {
-        if (!m.parent) m.parent = container;
-      }
-      container.computeWorldMatrix(true);
-      for (const m of result.meshes) {
-        m.computeWorldMatrix(true);
-        const bb = m.getBoundingInfo()?.boundingBox;
-        if (bb && Number.isFinite(bb.minimumWorld.y)) {
-          minY = Math.min(minY, bb.minimumWorld.y);
+    if (decoration.type === 'gltf' && decoration.modelAssetUrl) {
+      try {
+        const result = await SceneLoader.ImportMeshAsync('', '', decoration.modelAssetUrl, scene);
+        const container = new TransformNode(`decoration_gltf_${instanceId}`, scene);
+        container.scaling.setAll(finalScale);
+        container.parent = root;
+
+        let minY = Infinity;
+        for (const m of result.meshes) {
+          if (!m.parent) m.parent = container;
         }
+        container.computeWorldMatrix(true);
+        for (const m of result.meshes) {
+          m.computeWorldMatrix(true);
+          const bb = m.getBoundingInfo()?.boundingBox;
+          if (bb && Number.isFinite(bb.minimumWorld.y)) {
+            minY = Math.min(minY, bb.minimumWorld.y);
+          }
+        }
+        if (Number.isFinite(minY)) {
+          container.position.y -= minY;
+        }
+      } catch {
+        // Fallback to museum bench if GLB fails to load
+        buildProceduralDecorationMeshes(`dec_fb_${instanceId}`, 'museum_bench', root, scene);
+        root.scaling.setAll(finalScale);
       }
-      if (Number.isFinite(minY)) {
-        container.position.y -= minY;
-      }
-    } catch {
-      // Fallback to museum bench if GLB fails to load
-      buildProceduralDecorationMeshes(`dec_fb_${instanceId}`, 'museum_bench', root, scene);
+    } else {
+      buildProceduralDecorationMeshes(
+        `dec_proc_${instanceId}`,
+        decoration.proceduralKind ?? 'museum_bench',
+        root,
+        scene,
+      );
       root.scaling.setAll(finalScale);
     }
-  } else {
-    buildProceduralDecorationMeshes(
-      `dec_proc_${instanceId}`,
-      decoration.proceduralKind ?? 'museum_bench',
-      root,
-      scene,
-    );
-    root.scaling.setAll(finalScale);
   }
 
+  const shouldCollide =
+    decoration.type === 'decal' ? decoration.collidable === true : decoration.collidable !== false;
+
   for (const childMesh of root.getChildMeshes()) {
-    childMesh.checkCollisions = true;
+    childMesh.checkCollisions = shouldCollide;
     childMesh.receiveShadows = true;
     if (manualPlacementId) {
       childMesh.isPickable = true;

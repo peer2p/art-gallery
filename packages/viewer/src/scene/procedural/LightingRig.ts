@@ -6,6 +6,7 @@ import {
   DirectionalLight,
   HemisphericLight,
   ImageProcessingConfiguration,
+  SSAO2RenderingPipeline,
   Scene,
   ShadowGenerator,
   SpotLight,
@@ -88,17 +89,19 @@ export function buildLightingRig(
   const planCenterZ = Number.isFinite(minZ) ? (minZ + maxZ) / 2 : 0;
 
   const elevRad = ((config.skylightSunElevationDeg ?? 58) * Math.PI) / 180;
+  const azimRad = ((config.skylightSunAzimuthDeg ?? 34) * Math.PI) / 180;
   const dir = new Vector3(
-    Math.cos(elevRad) * 0.55,
+    Math.cos(elevRad) * Math.sin(azimRad),
     -Math.sin(elevRad),
-    Math.cos(elevRad) * 0.83,
+    Math.cos(elevRad) * Math.cos(azimRad),
   ).normalize();
 
   const keyLight = new DirectionalLight('galleryKeyLight', dir, scene);
   keyLight.position = new Vector3(planCenterX - 6, maxH + 10, planCenterZ - 6);
   keyLight.autoUpdateExtends = true;
   keyLight.autoCalcShadowZBounds = true;
-  keyLight.intensity = preset === 'dramatic_spot' ? 0.9 : preset === 'daylight' ? 1.65 : 1.35;
+  keyLight.intensity =
+    config.keyLightIntensity ?? (preset === 'dramatic_spot' ? 0.9 : preset === 'daylight' ? 1.65 : 1.35);
   keyLight.diffuse =
     preset === 'daylight'
       ? Color3.FromHexString('#f7fbff')
@@ -106,16 +109,16 @@ export function buildLightingRig(
 
   let shadowGenerator: ShadowGenerator | null = null;
   if (config.shadowsEnabled ?? true) {
-    const quality = config.shadowQuality ?? 'medium';
-    const mapSize = quality === 'high' ? 2048 : quality === 'low' ? 512 : 1024;
+    const quality = config.shadowQuality ?? 'high';
+    const mapSize = quality === 'ultra' ? 4096 : quality === 'high' ? 2048 : quality === 'low' ? 512 : 1024;
     try {
       shadowGenerator = new ShadowGenerator(mapSize, keyLight);
       shadowGenerator.usePercentageCloserFiltering = true;
       shadowGenerator.filteringQuality = ShadowGenerator.QUALITY_HIGH;
       shadowGenerator.transparencyShadow = true;
-      shadowGenerator.bias = 0.0005;
-      shadowGenerator.normalBias = 0.01;
-      shadowGenerator.setDarkness(0.15);
+      shadowGenerator.bias = 0.0004;
+      shadowGenerator.normalBias = 0.008;
+      shadowGenerator.setDarkness(config.shadowDarkness ?? 0.35);
       for (const caster of shadowCasters) {
         shadowGenerator.addShadowCaster(caster, true);
       }
@@ -157,8 +160,8 @@ export function buildLightingRig(
         (config.toneMapping ?? 'aces') === 'aces'
           ? ImageProcessingConfiguration.TONEMAPPING_ACES
           : ImageProcessingConfiguration.TONEMAPPING_STANDARD;
-      pipeline.imageProcessing.exposure = preset === 'bright_white_cube' ? 1.08 : 1.0;
-      pipeline.imageProcessing.contrast = 1.08;
+      pipeline.imageProcessing.exposure = config.exposure ?? (preset === 'bright_white_cube' ? 1.08 : 1.0);
+      pipeline.imageProcessing.contrast = config.contrast ?? 1.08;
 
       if (config.bloomEnabled ?? true) {
         pipeline.bloomEnabled = true;
@@ -171,12 +174,27 @@ export function buildLightingRig(
     pipeline = null;
   }
 
+  // Optional Screen-Space Ambient Occlusion (SSAO2) for soft floor/wall/bench contact shadows (WebGL2 only)
+  let ssao: SSAO2RenderingPipeline | null = null;
+  try {
+    if ((config.ssaoEnabled ?? false) && hasBrowserWebGL && scene.getEngine().version >= 2) {
+      ssao = new SSAO2RenderingPipeline('gallerySSAO', scene, { ssaoRatio: 0.5, blurRatio: 1 }, [camera]);
+      ssao.radius = 1.6;
+      ssao.totalStrength = config.ssaoStrength ?? 1.0;
+      ssao.samples = 16;
+      ssao.maxZ = 60;
+    }
+  } catch {
+    ssao = null;
+  }
+
   return {
     shadowGenerator,
     addShadowCaster: (mesh: AbstractMesh) => {
       shadowGenerator?.addShadowCaster(mesh, true);
     },
     dispose: () => {
+      ssao?.dispose();
       pipeline?.dispose();
       shadowGenerator?.dispose();
       envHelper?.dispose();

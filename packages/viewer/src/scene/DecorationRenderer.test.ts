@@ -51,6 +51,7 @@ describe('@art-gallery/viewer DecorationRenderer & distribution', () => {
       'museum_bench',
       'round_bench',
       'wooden_bench',
+      'l_bench',
       'plant_pot',
       'planter_box',
       'info_kiosk',
@@ -88,7 +89,76 @@ describe('@art-gallery/viewer DecorationRenderer & distribution', () => {
         expect(m.checkCollisions).toBe(true);
         expect((m.metadata as { decorationPlacementId?: string })?.decorationPlacementId).toBe(`manual_${kind}`);
       }
+      if (kind === 'plant_pot') {
+        const pot = meshes.find((m) => m.name.endsWith('_pot'));
+        const soil = meshes.find((m) => m.name.endsWith('_soil'));
+        expect(pot && soil).toBeTruthy();
+        expect(soil!.position.y).toBeGreaterThan(0.64);
+      }
     }
+
+    scene.dispose();
+    engine.dispose();
+  });
+
+  it('respects collidable toggle and renders surface decals with zOffset and normal orientation', async () => {
+    const engine = new NullEngine();
+    const scene = new Scene(engine);
+
+    const nonColliding = await renderDecorationInScene(
+      'non_colliding_bench',
+      {
+        id: 'dec_nc',
+        name: 'Ghost Bench',
+        type: 'procedural',
+        proceduralKind: 'museum_bench',
+        modelAssetUrl: null,
+        collidable: false,
+        scale: 1,
+        alignX: 0.5,
+        alignZ: 0.5,
+        rotationYDeg: 0,
+      },
+      { x: 0, y: 0, z: 0 },
+      0,
+      1,
+      scene,
+    );
+    for (const m of nonColliding.getChildMeshes()) {
+      expect(m.checkCollisions).toBe(false);
+    }
+
+    const wallDecal = await renderDecorationInScene(
+      'wall_sign_decal',
+      {
+        id: 'dec_sign',
+        name: 'Gallery Sign',
+        type: 'decal',
+        proceduralKind: null,
+        modelAssetUrl: null,
+        textureAssetUrl: null,
+        decalWidthMeters: 1.5,
+        decalHeightMeters: 0.6,
+        decalOpacity: 0.9,
+        decalTintColor: '#ffffff',
+        collidable: false,
+        scale: 1,
+        alignX: 0.5,
+        alignZ: 0.5,
+        rotationYDeg: 0,
+      },
+      { x: 0, y: 1.8, z: -4 },
+      0,
+      1,
+      scene,
+      'manual_decal_1',
+      { surfaceNormal: { x: 0, y: 0, z: 1 } },
+    );
+    const decalMeshes = wallDecal.getChildMeshes();
+    expect(decalMeshes.length).toBe(1);
+    expect(decalMeshes[0].checkCollisions).toBe(false);
+    expect((decalMeshes[0].material as PBRMaterial).zOffset).toBe(-2);
+    expect((decalMeshes[0].metadata as { decorationPlacementId?: string })?.decorationPlacementId).toBe('manual_decal_1');
 
     scene.dispose();
     engine.dispose();

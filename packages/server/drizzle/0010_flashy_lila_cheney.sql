@@ -1,0 +1,1 @@
+ALTER TYPE "public"."procedural_decoration_kind" ADD VALUE 'l_bench' BEFORE 'plant_pot';

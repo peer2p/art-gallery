@@ -204,6 +204,37 @@ describe('@art-gallery/viewer procedural gallery V2', () => {
     expect(built.shadowCasters.some((m) => m.name.startsWith('beam_z_'))).toBe(true);
     expect(built.shadowCasters.some((m) => m.name === 'wall_room_0_west')).toBe(false);
 
+    // Optional ceilingStructureMaterial & ceilingAccentMaterial + recessed_plinth skirting
+    const customScene = new Scene(engine);
+    const customCfg = proceduralGalleryConfigSchema.parse({
+      layoutType: 'single_hall',
+      widthMeters: 12,
+      depthMeters: 16,
+      heightMeters: 4.8,
+      ceilingStyle: 'pitched_truss_skylight',
+      skirtingStyle: 'recessed_plinth',
+      skirtingHeightCm: 12,
+      ceilingStructureMaterial: { albedoColor: '#1f2937', roughness: 0.4, metallic: 0.5, uvScale: 1 },
+      ceilingAccentMaterial: { albedoColor: '#b45309', roughness: 0.5, metallic: 0.1, uvScale: 1 },
+      shadowQuality: 'ultra',
+      shadowDarkness: 0.45,
+      keyLightIntensity: 1.4,
+      skylightSunAzimuthDeg: 120,
+      ssaoEnabled: true,
+      ssaoStrength: 1.2,
+      exposure: 1.05,
+      contrast: 1.1,
+    });
+    const customPlan = generateFloorPlan(customCfg);
+    const customBuilt = buildArchitecture(customPlan, customCfg, customScene);
+    const trussLower = customBuilt.allMeshes.find((m) => m.name.startsWith('truss_lower_'));
+    const trussPost = customBuilt.allMeshes.find((m) => m.name.startsWith('truss_post_'));
+    expect(trussLower?.material?.name).toBe('pbr_ceiling_structure');
+    expect(trussPost?.material?.name).toBe('pbr_ceiling_accent');
+    const customWall = customBuilt.wallMeshes[0];
+    expect(customWall.position.y).toBeGreaterThan(customCfg.heightMeters / 2);
+    customScene.dispose();
+
     rig.dispose();
     scene.dispose();
     engine.dispose();

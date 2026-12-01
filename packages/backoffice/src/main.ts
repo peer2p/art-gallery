@@ -17,7 +17,8 @@ import { PlacementEditor3D, sortArtistsByName } from './editor3d.js';
 import { ListController } from './listController.js';
 import { getGalleryUrl } from './urls.js';
 import { stripFileExtension, toArtworkSlug } from './filenameUtils.js';
-import { bindColorControls, openPbrMaterialDialog, renderColorInput } from './materialDialog.js';
+import { bindColorControls, getTextureDisplayName, openPbrMaterialDialog, renderColorInput } from './materialDialog.js';
+import { generateDerivedTextureFiles, type DerivedTextureMapMode } from './normalMapGenerator.js';
 import {
   buildBackofficeUrl,
   DEFAULT_SORT_BY,
@@ -524,7 +525,21 @@ function getColumnsForSection(section: SectionId): ColumnDef[] {
               : `<span class="bo-muted">${escapeHtml(t('common.none'))}</span>`;
           },
         },
-        { key: 'originalFilename', labelKey: 'columns.filename', sortable: true },
+        {
+          key: 'name',
+          labelKey: 'columns.name',
+          sortable: true,
+          render: (row) => escapeHtml(getTextureDisplayName(row)),
+        },
+        {
+          key: 'originalFilename',
+          labelKey: 'columns.filename',
+          sortable: true,
+          render: (row) => {
+            const fname = String(row.originalFilename ?? '');
+            return `<span class="bo-filename-ellipsis" title="${escapeHtml(fname)}">${escapeHtml(fname)}</span>`;
+          },
+        },
         {
           key: 'sizeBytes',
           labelKey: 'columns.sizeBytes',
@@ -729,6 +744,7 @@ function renderMasterForm(
     framesList: ApiEntity[];
     pedestalsList: ApiEntity[];
     decorationsList: ApiEntity[];
+    texturesList: ApiEntity[];
   },
 ): string {
   const isEdit = Boolean(selected);
@@ -743,13 +759,63 @@ function renderMasterForm(
   if (section === 'subscribers') return '';
 
   if (section === 'textures') {
+    if (isEdit && selected) {
+      return `
+        <form class="bo-card" data-master-form>
+          <h2>${escapeHtml(t('backoffice.textures.formEdit'))}</h2>
+          ${editHeader}
+          <div class="bo-field">
+            <label>${escapeHtml(t('backoffice.textures.nameLabel'))}</label>
+            <input name="name" required maxlength="160" placeholder="${escapeHtml(t('backoffice.textures.namePlaceholder'))}" value="${escapeHtml(getTextureDisplayName(selected))}" />
+          </div>
+          <div class="bo-field">
+            <label>${escapeHtml(t('columns.filename'))}</label>
+            <input value="${escapeHtml(String(selected.originalFilename ?? ''))}" disabled />
+          </div>
+          <button type="submit" class="bo-btn bo-btn--primary">${escapeHtml(submitLabel)}</button>
+        </form>
+      `;
+    }
     return `
       <form class="bo-card" data-master-form>
         <h2>${escapeHtml(t('backoffice.textures.formCreate'))}</h2>
         <div class="bo-field">
+          <label>${escapeHtml(t('backoffice.textures.nameLabel'))}</label>
+          <input name="name" maxlength="160" placeholder="${escapeHtml(t('backoffice.textures.namePlaceholder'))}" />
+        </div>
+        <div class="bo-field">
           <label>${escapeHtml(t('backoffice.textures.fileLabel'))}</label>
           <input name="textureFile" type="file" accept="image/*" required />
         </div>
+        <fieldset class="bo-fieldset">
+          <legend>${escapeHtml(t('backoffice.textures.mapMode'))}</legend>
+          <div class="bo-field">
+            <label><input name="generateMaps" type="checkbox" /> ${escapeHtml(t('backoffice.textures.generateMaps'))}</label>
+          </div>
+          <div data-map-options hidden>
+            <div class="bo-field">
+              <label>${escapeHtml(t('backoffice.textures.mapMode'))}</label>
+              <select name="mapMode">
+                <option value="normal" selected>${escapeHtml(t('backoffice.textures.mapModeNormal'))}</option>
+                <option value="bump">${escapeHtml(t('backoffice.textures.mapModeBump'))}</option>
+                <option value="both">${escapeHtml(t('backoffice.textures.mapModeBoth'))}</option>
+              </select>
+            </div>
+            <div class="bo-row">
+              <div class="bo-field">
+                <label>${escapeHtml(t('backoffice.textures.mapStrength'))}</label>
+                <input name="mapStrength" type="number" min="0.5" max="10" step="0.5" value="2.5" />
+              </div>
+              <div class="bo-field">
+                <label>${escapeHtml(t('backoffice.textures.mapBlur'))}</label>
+                <input name="mapBlur" type="number" min="0" max="3" step="1" value="0" />
+              </div>
+            </div>
+            <div class="bo-field">
+              <label><input name="mapInvert" type="checkbox" /> ${escapeHtml(t('backoffice.textures.mapInvert'))}</label>
+            </div>
+          </div>
+        </fieldset>
         <button type="submit" class="bo-btn bo-btn--primary">${escapeHtml(t('backoffice.textures.uploadButton'))}</button>
       </form>
     `;
@@ -814,6 +880,32 @@ function renderMasterForm(
     const wallMat: MaterialConfig = { ...defaultWall, ...((proc.wallMaterial ?? {}) as Partial<MaterialConfig>) };
     const floorMat: MaterialConfig = { ...defaultFloor, ...((proc.floorMaterial ?? {}) as Partial<MaterialConfig>) };
     const ceilingMat: MaterialConfig = { ...defaultCeiling, ...((proc.ceilingMaterial ?? {}) as Partial<MaterialConfig>) };
+    const defaultCeilingStruct: MaterialConfig = {
+      albedoColor: '#27272a',
+      roughness: 0.45,
+      metallic: 0.35,
+      uvScale: 1,
+      uScale: 1,
+      vScale: 1,
+    };
+    const defaultCeilingAccent: MaterialConfig = {
+      albedoColor: '#b08659',
+      roughness: 0.52,
+      metallic: 0.04,
+      uvScale: 1,
+      uScale: 1,
+      vScale: 1,
+    };
+    const hasCeilingStructMat = Boolean(proc.ceilingStructureMaterial);
+    const hasCeilingAccentMat = Boolean(proc.ceilingAccentMaterial);
+    const ceilingStructMat: MaterialConfig = {
+      ...defaultCeilingStruct,
+      ...((proc.ceilingStructureMaterial ?? {}) as Partial<MaterialConfig>),
+    };
+    const ceilingAccentMat: MaterialConfig = {
+      ...defaultCeilingAccent,
+      ...((proc.ceilingAccentMaterial ?? {}) as Partial<MaterialConfig>),
+    };
     const layoutType = String(proc.layoutType ?? 'angled_loop');
     const ceilingStyle = String(proc.ceilingStyle ?? 'skylight_beams');
     const skirtingStyle = String(proc.skirtingStyle ?? 'flush');
@@ -821,10 +913,17 @@ function renderMasterForm(
     const columnStyle = String(proc.columnStyle ?? 'none');
     const portalFrameStyle = String(proc.portalFrameStyle ?? 'frameless');
     const windowStyle = String(proc.windowStyle ?? 'none');
+    const shadowQuality = String(proc.shadowQuality ?? 'high');
     const accentWallColor = typeof proc.accentWallColor === 'string' && proc.accentWallColor ? proc.accentWallColor : null;
     const partitionEdgeColor = typeof proc.partitionEdgeColor === 'string' && proc.partitionEdgeColor ? proc.partitionEdgeColor : null;
 
-    const renderMatSummaryCard = (slot: 'floor' | 'wall' | 'ceiling', labelKey: TranslationKey, mat: MaterialConfig) => {
+    type GalleryMatSlot = 'floor' | 'wall' | 'ceiling' | 'ceilingStructure' | 'ceilingAccent';
+    const renderMatSummaryCard = (
+      slot: GalleryMatSlot,
+      labelKey: TranslationKey,
+      mat: MaterialConfig,
+      optionalCheck?: { name: string; checked: boolean },
+    ) => {
       const bump = mat.bumpTextureAssetId ?? mat.normalTextureAssetId;
       const meta = `${mat.albedoColor} · R:${mat.roughness} M:${mat.metallic}${mat.albedoTextureAssetId ? ' · Tex' : ''}${bump ? ' · Bump' : ''}`;
       return `
@@ -832,7 +931,11 @@ function renderMasterForm(
           <div class="bo-material-card-head">
             <span class="bo-material-chip" data-mat-chip="${slot}" style="background:${escapeHtml(mat.albedoColor)}"></span>
             <div>
-              <strong>${escapeHtml(t(labelKey))}</strong>
+              ${
+                optionalCheck
+                  ? `<label><strong><input type="checkbox" name="${optionalCheck.name}" ${optionalCheck.checked ? 'checked' : ''} /> ${escapeHtml(t(labelKey))}</strong></label>`
+                  : `<strong>${escapeHtml(t(labelKey))}</strong>`
+              }
               <div class="bo-muted" data-mat-meta="${slot}">${escapeHtml(meta)}</div>
             </div>
           </div>
@@ -946,6 +1049,7 @@ function renderMasterForm(
                 <option value="flush" ${skirtingStyle === 'flush' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.skirtingStyleFlush'))}</option>
                 <option value="shadow_gap" ${skirtingStyle === 'shadow_gap' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.skirtingStyleShadowGap'))}</option>
                 <option value="vent_grille" ${skirtingStyle === 'vent_grille' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.skirtingStyleVentGrille'))}</option>
+                <option value="recessed_plinth" ${skirtingStyle === 'recessed_plinth' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.skirtingStyleRecessedPlinth'))}</option>
               </select>
             </div>
             <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.skirtingHeightCm'))}</label><input name="skirtingHeightCm" type="number" min="0" max="25" value="${String(proc.skirtingHeightCm ?? 10)}" /></div>
@@ -980,6 +1084,8 @@ function renderMasterForm(
             ${renderMatSummaryCard('floor', 'backoffice.galleries.floorMaterial', floorMat)}
             ${renderMatSummaryCard('wall', 'backoffice.galleries.wallMaterial', wallMat)}
             ${renderMatSummaryCard('ceiling', 'backoffice.galleries.ceilingMaterial', ceilingMat)}
+            ${renderMatSummaryCard('ceilingStructure', 'backoffice.galleries.ceilingStructureMaterial', ceilingStructMat, { name: 'enableCeilingStructureMaterial', checked: hasCeilingStructMat })}
+            ${renderMatSummaryCard('ceilingAccent', 'backoffice.galleries.ceilingAccentMaterial', ceilingAccentMat, { name: 'enableCeilingAccentMaterial', checked: hasCeilingAccentMat })}
           </div>
         </fieldset>
 
@@ -999,7 +1105,28 @@ function renderMasterForm(
             <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.ambientIntensity'))}</label><input name="ambientIntensity" type="number" min="0.05" max="1.5" step="any" value="${String(proc.ambientIntensity ?? 0.65)}" /></div>
           </div>
           <div class="bo-row">
+            <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.environmentIntensity'))}</label><input name="environmentIntensity" type="number" min="0.1" max="2" step="any" value="${String(proc.environmentIntensity ?? 0.85)}" /></div>
+            <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.keyLightIntensity'))}</label><input name="keyLightIntensity" type="number" min="0" max="4" step="any" value="${String(proc.keyLightIntensity ?? 1.35)}" /></div>
+            <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.skylightSunElevationDeg'))}</label><input name="skylightSunElevationDeg" type="number" min="15" max="85" step="1" value="${String(proc.skylightSunElevationDeg ?? 58)}" /></div>
+            <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.skylightSunAzimuthDeg'))}</label><input name="skylightSunAzimuthDeg" type="number" min="0" max="360" step="5" value="${String(proc.skylightSunAzimuthDeg ?? 34)}" /></div>
+          </div>
+          <div class="bo-row">
+            <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.shadowQuality'))}</label>
+              <select name="shadowQuality">
+                <option value="low" ${shadowQuality === 'low' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.shadowQualityLow'))}</option>
+                <option value="medium" ${shadowQuality === 'medium' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.shadowQualityMedium'))}</option>
+                <option value="high" ${shadowQuality === 'high' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.shadowQualityHigh'))}</option>
+                <option value="ultra" ${shadowQuality === 'ultra' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.shadowQualityUltra'))}</option>
+              </select>
+            </div>
+            <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.shadowDarkness'))}</label><input name="shadowDarkness" type="number" min="0" max="0.95" step="0.05" value="${String(proc.shadowDarkness ?? 0.35)}" /></div>
+            <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.exposure'))}</label><input name="exposure" type="number" min="0.4" max="2" step="0.05" value="${String(proc.exposure ?? 1.0)}" /></div>
+            <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.contrast'))}</label><input name="contrast" type="number" min="0.5" max="2" step="0.05" value="${String(proc.contrast ?? 1.08)}" /></div>
+          </div>
+          <div class="bo-row">
             <div class="bo-field"><label><input name="shadowsEnabled" type="checkbox" ${proc.shadowsEnabled !== false ? 'checked' : ''} /> ${escapeHtml(t('backoffice.galleries.shadowsEnabled'))}</label></div>
+            <div class="bo-field"><label><input name="ssaoEnabled" type="checkbox" ${proc.ssaoEnabled ? 'checked' : ''} /> ${escapeHtml(t('backoffice.galleries.ssaoEnabled'))}</label></div>
+            <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.ssaoStrength'))}</label><input name="ssaoStrength" type="number" min="0.2" max="2.5" step="0.1" value="${String(proc.ssaoStrength ?? 1.0)}" /></div>
             <div class="bo-field"><label><input name="bloomEnabled" type="checkbox" ${proc.bloomEnabled !== false ? 'checked' : ''} /> ${escapeHtml(t('backoffice.galleries.bloomEnabled'))}</label></div>
           </div>
         </fieldset>
@@ -1115,6 +1242,9 @@ function renderMasterForm(
   if (section === 'decorations') {
     const decType = String(selected?.type ?? 'gltf');
     const procKind = String(selected?.proceduralKind ?? 'museum_bench');
+    const collidable = selected?.collidable === undefined ? decType !== 'decal' : Boolean(selected.collidable);
+    const selectedTexId = String(selected?.textureAssetId ?? '');
+    const decalTint = String(selected?.decalTintColor ?? '#ffffff');
     return `
       <form class="bo-card" data-master-form>
         <h2>${escapeHtml(t(isEdit ? 'backoffice.decorations.formEdit' : 'backoffice.decorations.formCreate'))}</h2>
@@ -1125,6 +1255,7 @@ function renderMasterForm(
             <select name="type">
               <option value="gltf" ${decType === 'gltf' ? 'selected' : ''}>${escapeHtml(t('backoffice.decorations.typeGltf'))}</option>
               <option value="procedural" ${decType === 'procedural' ? 'selected' : ''}>${escapeHtml(t('backoffice.decorations.typeProcedural'))}</option>
+              <option value="decal" ${decType === 'decal' ? 'selected' : ''}>${escapeHtml(t('backoffice.decorations.typeDecal'))}</option>
             </select>
           </div>
           <div class="bo-field"><label>${escapeHtml(t('backoffice.decorations.proceduralKind'))}</label>
@@ -1132,6 +1263,7 @@ function renderMasterForm(
               <option value="museum_bench" ${procKind === 'museum_bench' ? 'selected' : ''}>${escapeHtml(t('backoffice.decorations.kindBench'))}</option>
               <option value="round_bench" ${procKind === 'round_bench' ? 'selected' : ''}>${escapeHtml(t('backoffice.decorations.kindRoundBench'))}</option>
               <option value="wooden_bench" ${procKind === 'wooden_bench' ? 'selected' : ''}>${escapeHtml(t('backoffice.decorations.kindWoodenBench'))}</option>
+              <option value="l_bench" ${procKind === 'l_bench' ? 'selected' : ''}>${escapeHtml(t('backoffice.decorations.kindLBench'))}</option>
               <option value="plant_pot" ${procKind === 'plant_pot' ? 'selected' : ''}>${escapeHtml(t('backoffice.decorations.kindPlantPot'))}</option>
               <option value="planter_box" ${procKind === 'planter_box' ? 'selected' : ''}>${escapeHtml(t('backoffice.decorations.kindPlanterBox'))}</option>
               <option value="info_kiosk" ${procKind === 'info_kiosk' ? 'selected' : ''}>${escapeHtml(t('backoffice.decorations.kindInfoKiosk'))}</option>
@@ -1147,6 +1279,28 @@ function renderMasterForm(
           <div class="bo-field"><label>${escapeHtml(t('backoffice.decorations.modelFile'))}</label><input name="modelFile" type="file" accept=".glb,.gltf" /></div>
           <div class="bo-field"><label>${escapeHtml(t('backoffice.decorations.scale'))}</label><input name="scale" type="number" step="any" min="0.01" max="50" value="${String(selected?.scale ?? 1)}" required /></div>
           <div class="bo-field"><label>${escapeHtml(t('backoffice.decorations.rotationYDeg'))}</label><input name="rotationYDeg" type="number" step="any" min="0" max="360" value="${String(selected?.rotationYDeg ?? 0)}" /></div>
+          <div class="bo-field"><label><input name="collidable" type="checkbox" ${collidable ? 'checked' : ''} /> ${escapeHtml(t('backoffice.decorations.collidable'))}</label></div>
+        </div>
+        <div class="bo-row">
+          <div class="bo-field">
+            <label>${escapeHtml(t('backoffice.decorations.decalTexture'))}</label>
+            <select name="textureAssetId">
+              <option value="">${escapeHtml(t('backoffice.material.noTexture'))}</option>
+              ${refs.texturesList
+                .map(
+                  (tex) =>
+                    `<option value="${escapeHtml(tex.id)}" ${selectedTexId === tex.id ? 'selected' : ''}>${escapeHtml(getTextureDisplayName(tex))}</option>`,
+                )
+                .join('')}
+            </select>
+          </div>
+          <div class="bo-field"><label>${escapeHtml(t('backoffice.decorations.decalTextureFile'))}</label><input name="decalTextureFile" type="file" accept="image/*" /></div>
+          <div class="bo-field"><label>${escapeHtml(t('backoffice.decorations.decalWidthMeters'))}</label><input name="decalWidthMeters" type="number" step="any" min="0.05" max="30" value="${String(selected?.decalWidthMeters ?? 1.2)}" /></div>
+          <div class="bo-field"><label>${escapeHtml(t('backoffice.decorations.decalHeightMeters'))}</label><input name="decalHeightMeters" type="number" step="any" min="0.05" max="30" value="${String(selected?.decalHeightMeters ?? 1.2)}" /></div>
+        </div>
+        <div class="bo-row">
+          <div class="bo-field"><label>${escapeHtml(t('backoffice.decorations.decalOpacity'))}</label><input name="decalOpacity" type="number" step="0.05" min="0.05" max="1" value="${String(selected?.decalOpacity ?? 1)}" /></div>
+          <div class="bo-field"><label>${escapeHtml(t('backoffice.decorations.decalTintColor'))}</label>${renderColorInput('decalTintColor', decalTint, '#ffffff')}</div>
         </div>
         <div class="bo-row">
           <div class="bo-field">
@@ -1505,6 +1659,18 @@ function bindMasterFormEvents(
 ): void {
   bindColorControls(main);
 
+  if (section === 'textures') {
+    const genCb = main.querySelector<HTMLInputElement>('input[name="generateMaps"]');
+    const mapOpts = main.querySelector<HTMLElement>('[data-map-options]');
+    if (genCb && mapOpts) {
+      const syncMapOpts = () => {
+        mapOpts.hidden = !genCb.checked;
+      };
+      syncMapOpts();
+      genCb.addEventListener('change', syncMapOpts);
+    }
+  }
+
   main.querySelector('[data-cancel-edit]')?.addEventListener('click', () => {
     controller.selectRow(null);
     syncUrl(buildCurrentListRoute(null), 'push');
@@ -1524,14 +1690,17 @@ function bindMasterFormEvents(
   const form = main.querySelector<HTMLFormElement>('[data-master-form]');
 
   if (section === 'galleries' && form) {
-    const labelMap: Record<'floor' | 'wall' | 'ceiling', TranslationKey> = {
+    type GalleryMatSlot = 'floor' | 'wall' | 'ceiling' | 'ceilingStructure' | 'ceilingAccent';
+    const labelMap: Record<GalleryMatSlot, TranslationKey> = {
       floor: 'backoffice.galleries.floorMaterial',
       wall: 'backoffice.galleries.wallMaterial',
       ceiling: 'backoffice.galleries.ceilingMaterial',
+      ceilingStructure: 'backoffice.galleries.ceilingStructureMaterial',
+      ceilingAccent: 'backoffice.galleries.ceilingAccentMaterial',
     };
     form.querySelectorAll<HTMLButtonElement>('[data-edit-material]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const slot = btn.dataset.editMaterial as 'floor' | 'wall' | 'ceiling' | undefined;
+        const slot = btn.dataset.editMaterial as GalleryMatSlot | undefined;
         if (!slot) return;
         const hiddenInput = form.querySelector<HTMLInputElement>(`input[name="${slot}MaterialJson"]`);
         if (!hiddenInput) return;
@@ -1550,6 +1719,13 @@ function bindMasterFormEvents(
           t,
           onSave: (next) => {
             hiddenInput.value = JSON.stringify(next);
+            if (slot === 'ceilingStructure') {
+              const cb = form.querySelector<HTMLInputElement>('input[name="enableCeilingStructureMaterial"]');
+              if (cb) cb.checked = true;
+            } else if (slot === 'ceilingAccent') {
+              const cb = form.querySelector<HTMLInputElement>('input[name="enableCeilingAccentMaterial"]');
+              if (cb) cb.checked = true;
+            }
             const chip = form.querySelector<HTMLElement>(`[data-mat-chip="${slot}"]`);
             if (chip) chip.style.background = next.albedoColor;
             const metaEl = form.querySelector<HTMLElement>(`[data-mat-meta="${slot}"]`);
@@ -1721,9 +1897,35 @@ function bindMasterFormEvents(
         t('backoffice.status.saving'),
         async () => {
           if (section === 'textures') {
+            const selected = controller.selectedItem;
+            const customName = String(fd.get('name') || '').trim();
+            if (selected) {
+              const updated = await api.update('textures', selected.id, { name: customName });
+              await controller.loadInitial();
+              controller.selectRow(updated.id, updated);
+              return;
+            }
             const texFile = fd.get('textureFile') as File | null;
             if (texFile && texFile.size > 0) {
-              await api.uploadAsset(texFile, 'texture');
+              await api.uploadAsset(texFile, 'texture', customName || undefined);
+              if (fd.get('generateMaps') === 'on') {
+                const mode = String(fd.get('mapMode') || 'normal') as DerivedTextureMapMode;
+                const strength = Number(fd.get('mapStrength') ?? 2.5);
+                const blurPasses = Number(fd.get('mapBlur') ?? 0);
+                const invert = fd.get('mapInvert') === 'on';
+                const derivedFiles = await generateDerivedTextureFiles(texFile, mode, {
+                  strength,
+                  blurPasses,
+                  invert,
+                });
+                for (const derived of derivedFiles) {
+                  const isBump = derived.name.endsWith('_bump.png');
+                  const derivedLabel = customName
+                    ? `${customName} (${isBump ? 'Bump' : 'Normal'})`
+                    : undefined;
+                  await api.uploadAsset(derived, 'texture', derivedLabel);
+                }
+              }
             }
             await controller.loadInitial();
             return;
@@ -1850,13 +2052,45 @@ async function buildFormPayload(
         spotColorTempKelvin: Number(fd.get('spotColorTempKelvin') || 3600),
         spotIntensity: Number(fd.get('spotIntensity') ?? 1.3),
         ambientIntensity: Number(fd.get('ambientIntensity') ?? 0.65),
+        environmentIntensity: Number(fd.get('environmentIntensity') ?? 0.85),
+        keyLightIntensity: Number(fd.get('keyLightIntensity') ?? 1.35),
+        skylightSunElevationDeg: Number(fd.get('skylightSunElevationDeg') ?? 58),
+        skylightSunAzimuthDeg: Number(fd.get('skylightSunAzimuthDeg') ?? 34),
         shadowsEnabled: fd.get('shadowsEnabled') === 'on',
+        shadowQuality: String(fd.get('shadowQuality') || 'high'),
+        shadowDarkness: Number(fd.get('shadowDarkness') ?? 0.35),
+        ssaoEnabled: fd.get('ssaoEnabled') === 'on',
+        ssaoStrength: Number(fd.get('ssaoStrength') ?? 1.0),
+        exposure: Number(fd.get('exposure') ?? 1.0),
+        contrast: Number(fd.get('contrast') ?? 1.08),
         bloomEnabled: fd.get('bloomEnabled') === 'on',
         toneMapping: 'aces',
         decorations: decorationRules,
         wallMaterial,
         floorMaterial,
         ceilingMaterial,
+        ceilingStructureMaterial:
+          fd.get('enableCeilingStructureMaterial') === 'on'
+            ? parseMatJson('ceilingStructureMaterialJson', {
+                albedoColor: '#27272a',
+                roughness: 0.45,
+                metallic: 0.35,
+                uvScale: 1,
+                uScale: 1,
+                vScale: 1,
+              })
+            : null,
+        ceilingAccentMaterial:
+          fd.get('enableCeilingAccentMaterial') === 'on'
+            ? parseMatJson('ceilingAccentMaterialJson', {
+                albedoColor: '#b08659',
+                roughness: 0.52,
+                metallic: 0.04,
+                uvScale: 1,
+                uScale: 1,
+                vScale: 1,
+              })
+            : null,
       },
     };
   }
@@ -1911,11 +2145,23 @@ async function buildFormPayload(
       modelAssetId = uploaded.id;
     }
     const type = String(fd.get('type') || 'gltf');
+    let textureAssetId = String(fd.get('textureAssetId') || '') || null;
+    const decalFile = fd.get('decalTextureFile') as File | null;
+    if (decalFile && decalFile.size > 0) {
+      const uploadedTex = await api.uploadAsset(decalFile, 'texture');
+      textureAssetId = uploadedTex.id;
+    }
     return {
       name: String(fd.get('name')),
       type,
       proceduralKind: type === 'procedural' ? String(fd.get('proceduralKind') || 'museum_bench') : null,
       modelAssetId: type === 'gltf' ? modelAssetId : null,
+      textureAssetId: type === 'decal' ? textureAssetId : null,
+      decalWidthMeters: Math.max(0.05, Number(fd.get('decalWidthMeters') || 1.2)),
+      decalHeightMeters: Math.max(0.05, Number(fd.get('decalHeightMeters') || 1.2)),
+      decalOpacity: Math.min(Math.max(Number(fd.get('decalOpacity') ?? 1), 0.05), 1),
+      decalTintColor: String(fd.get('decalTintColor') || '#ffffff'),
+      collidable: fd.get('collidable') === 'on',
       scale: Number(fd.get('scale') || 1),
       alignX: Math.min(Math.max(Number(fd.get('alignX') ?? 0.5), 0), 1),
       alignZ: Math.min(Math.max(Number(fd.get('alignZ') ?? 0.5), 0), 1),

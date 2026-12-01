@@ -107,10 +107,13 @@ export const api = {
   deleteDecorationPlacement: (placementId: string) =>
     request<{ deleted: boolean }>(`/api/admin/decoration-placements/${placementId}`, { method: 'DELETE' }),
 
-  uploadAsset: async (file: File, kind?: string): Promise<{ id: string; url: string }> => {
+  uploadAsset: async (file: File, kind?: string, name?: string): Promise<{ id: string; url: string }> => {
     const fd = new FormData();
     fd.append('file', file);
-    const qs = kind ? `?kind=${encodeURIComponent(kind)}` : '';
+    const params = new URLSearchParams();
+    if (kind) params.set('kind', kind);
+    if (name && name.trim()) params.set('name', name.trim());
+    const qs = params.toString() ? `?${params.toString()}` : '';
     return request<{ id: string; url: string }>(`/api/admin/assets${qs}`, {
       method: 'POST',
       body: fd,
