@@ -21,8 +21,9 @@
     "@babylonjs/core": "^8.9.0",
     "@babylonjs/loaders": "^8.9.0",
     "@babylonjs/materials": "^8.9.0",
-    "lucide": "^0.511.0",
-    "marked": "^15.0.12"
+    "lucide": "^1.85.0",
+    "marked": "^15.0.12",
+    "tippy.js": "^6.3.7"
   },
   "devDependencies": {
     "vite": "^6.3.5"

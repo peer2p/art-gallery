@@ -1,9 +1,11 @@
+import 'tippy.js/dist/tippy.css';
 import './styles.css';
-import { createTranslator, detectBrowserLocale } from '@art-gallery/shared';
+import { createTranslator, detectBrowserLocale, initGlobalTooltips } from '@art-gallery/shared';
 import { registerArtGalleryElement } from './web-component.js';
 import { renderExhibitionDirectory } from './ui/ExhibitionDirectory.js';
 
 registerArtGalleryElement();
+initGlobalTooltips(document.body);
 
 const locale = detectBrowserLocale();
 const t = createTranslator(locale);

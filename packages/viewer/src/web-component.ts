@@ -1,4 +1,10 @@
-import { createTranslator, detectBrowserLocale, resolveLocale } from '@art-gallery/shared';
+import {
+  createTranslator,
+  detectBrowserLocale,
+  renderIcon,
+  resolveLocale,
+  setTooltip,
+} from '@art-gallery/shared';
 import { AmbientAudioPlayer, type AmbientAudioTrackSource } from './audio/AmbientAudioPlayer.js';
 import { sortPlacementsForTour, type GuidedTourState } from './scene/CameraTourController.js';
 import { GalleryEngine } from './scene/GalleryEngine.js';
@@ -34,7 +40,7 @@ export class ArtGalleryElement extends HTMLElement {
               <span class="ag-kicker">${t('viewer.kicker')}</span>
               <h1>${t('viewer.exhibitionNotFound')}</h1>
             </div>
-            <a class="ag-btn ag-btn--secondary" href="/" data-back-dir>${t('viewer.backToDirectory')}</a>
+            <a class="ag-btn ag-btn--secondary ag-btn--icon" href="/" data-back-dir aria-label="${t('viewer.backToDirectory')}" title="${t('viewer.backToDirectory')}">${renderIcon('arrow-left', { size: 16 })}</a>
           </div>
         </div>
       `;
@@ -65,17 +71,19 @@ export class ArtGalleryElement extends HTMLElement {
         <canvas class="ag-canvas"></canvas>
         <div class="ag-hud">
           <div class="ag-hud-top">
-            <a class="ag-back-link" href="/" data-back-dir>${t('viewer.backToDirectory')}</a>
-            <h1>${this.payload.exhibition.title}</h1>
-            <p>${this.payload.exhibition.subtitle || t('viewer.controlsHint')}</p>
+            <a class="ag-back-link ag-btn--icon" href="/" data-back-dir aria-label="${t('viewer.backToDirectory')}" title="${t('viewer.backToDirectory')}">${renderIcon('arrow-left', { size: 16 })}</a>
+            <div class="ag-hud-text">
+              <h1>${this.payload.exhibition.title}</h1>
+              <p>${this.payload.exhibition.subtitle || t('viewer.controlsHint')}</p>
+            </div>
           </div>
         </div>
         <div class="ag-toolbar">
-          <button type="button" class="ag-btn ag-btn--secondary" data-tour-prev>${t('viewer.tourPrev')}</button>
-          <button type="button" class="ag-btn ag-btn--secondary" data-tour-next>${t('viewer.tourNext')}</button>
+          <button type="button" class="ag-btn ag-btn--secondary ag-btn--icon" data-tour-prev aria-label="${t('viewer.tourPrev')}" title="${t('viewer.tourPrev')}">${renderIcon('chevron-left', { size: 18 })}</button>
+          <button type="button" class="ag-btn ag-btn--secondary ag-btn--icon" data-tour-next aria-label="${t('viewer.tourNext')}" title="${t('viewer.tourNext')}">${renderIcon('chevron-right', { size: 18 })}</button>
           ${
             offerGuidedTour
-              ? `<button type="button" class="ag-btn ag-btn--accent" data-guided-tour aria-pressed="false">${t('viewer.guidedTourStart')}</button>`
+              ? `<button type="button" class="ag-btn ag-btn--accent ag-btn--icon" data-guided-tour aria-pressed="false" aria-label="${t('viewer.guidedTourStart')}" title="${t('viewer.guidedTourStart')}">${renderIcon('play', { size: 16 })}</button>`
               : ''
           }
           ${
@@ -87,7 +95,7 @@ export class ArtGalleryElement extends HTMLElement {
                     data-audio-toggle
                     aria-label="${initialAudioPercent > 0 ? t('viewer.audioMute') : t('viewer.audioUnmute')}"
                     title="${initialAudioPercent > 0 ? t('viewer.audioMute') : t('viewer.audioUnmute')}"
-                  >${initialAudioPercent > 0 ? '🔊' : '🔇'}</button>
+                  >${renderIcon(initialAudioPercent > 0 ? 'volume-2' : 'volume-x', { size: 16 })}</button>
                   <input
                     type="range"
                     class="ag-audio-slider"
@@ -97,6 +105,7 @@ export class ArtGalleryElement extends HTMLElement {
                     step="1"
                     value="${initialAudioPercent}"
                     aria-label="${t('viewer.audioVolume')}"
+                    title="${t('viewer.audioVolume')}"
                   />
                 </div>`
               : ''
@@ -112,14 +121,23 @@ export class ArtGalleryElement extends HTMLElement {
       this.tourIndex = currentIndex;
       if (!guidedTourBtn) return;
       if (state === 'playing') {
-        guidedTourBtn.textContent = t('viewer.guidedTourPause');
+        const label = t('viewer.guidedTourPause');
+        guidedTourBtn.innerHTML = renderIcon('pause', { size: 16 });
         guidedTourBtn.setAttribute('aria-pressed', 'true');
+        guidedTourBtn.setAttribute('aria-label', label);
+        setTooltip(guidedTourBtn, label);
       } else if (state === 'paused') {
-        guidedTourBtn.textContent = t('viewer.guidedTourResume');
+        const label = t('viewer.guidedTourResume');
+        guidedTourBtn.innerHTML = renderIcon('play', { size: 16 });
         guidedTourBtn.setAttribute('aria-pressed', 'false');
+        guidedTourBtn.setAttribute('aria-label', label);
+        setTooltip(guidedTourBtn, label);
       } else {
-        guidedTourBtn.textContent = t('viewer.guidedTourStart');
+        const label = t('viewer.guidedTourStart');
+        guidedTourBtn.innerHTML = renderIcon('play', { size: 16 });
         guidedTourBtn.setAttribute('aria-pressed', 'false');
+        guidedTourBtn.setAttribute('aria-label', label);
+        setTooltip(guidedTourBtn, label);
       }
     };
 
@@ -174,10 +192,12 @@ export class ArtGalleryElement extends HTMLElement {
         }
         if (audioToggleBtn) {
           const isMuted = percent === 0;
-          audioToggleBtn.textContent = isMuted ? '🔇' : percent < 50 ? '🔉' : '🔊';
+          audioToggleBtn.innerHTML = renderIcon(isMuted ? 'volume-x' : percent < 50 ? 'volume-1' : 'volume-2', {
+            size: 16,
+          });
           const label = isMuted ? t('viewer.audioUnmute') : t('viewer.audioMute');
           audioToggleBtn.setAttribute('aria-label', label);
-          audioToggleBtn.title = label;
+          setTooltip(audioToggleBtn, label);
         }
       };
 
@@ -208,13 +228,18 @@ export class ArtGalleryElement extends HTMLElement {
       if (!supported || !toolbar) return;
       const vrBtn = document.createElement('button');
       vrBtn.type = 'button';
-      vrBtn.className = 'ag-btn ag-btn--secondary';
+      vrBtn.className = 'ag-btn ag-btn--secondary ag-btn--icon';
       vrBtn.dataset.vr = '';
-      vrBtn.textContent = t('viewer.startVr');
+      const vrLabel = t('viewer.startVr');
+      vrBtn.innerHTML = renderIcon('glasses', { size: 18 });
+      vrBtn.setAttribute('aria-label', vrLabel);
+      setTooltip(vrBtn, vrLabel);
       vrBtn.addEventListener('click', async () => {
         const ok = await this.engine?.enableVR();
         if (!ok) {
-          vrBtn.textContent = t('viewer.vrUnavailable');
+          const unavail = t('viewer.vrUnavailable');
+          vrBtn.setAttribute('aria-label', unavail);
+          setTooltip(vrBtn, unavail);
           vrBtn.disabled = true;
         }
       });

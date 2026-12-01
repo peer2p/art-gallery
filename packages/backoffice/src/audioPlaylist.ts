@@ -1,4 +1,4 @@
-import type { AmbientAudioTrack, Translator } from '@art-gallery/shared';
+import { renderIcon, type AmbientAudioTrack, type Translator } from '@art-gallery/shared';
 import { stripFileExtension } from './filenameUtils.js';
 
 const SUPPORTED_AUDIO_MIMES = new Set([
@@ -50,27 +50,27 @@ function renderAudioTrackRow(track: AmbientAudioTrack, index: number, total: num
       <div class="bo-audio-row-actions">
         <button
           type="button"
-          class="bo-btn bo-btn--secondary bo-btn--sm"
+          class="bo-btn bo-btn--secondary bo-btn--sm bo-btn--icon"
           data-audio-move-up
           aria-label="${escapeHtml(t('backoffice.exhibitions.backgroundMusicMoveUp'))}"
           title="${escapeHtml(t('backoffice.exhibitions.backgroundMusicMoveUp'))}"
           ${index === 0 ? 'disabled' : ''}
-        >↑</button>
+        >${renderIcon('arrow-up', { size: 14 })}</button>
         <button
           type="button"
-          class="bo-btn bo-btn--secondary bo-btn--sm"
+          class="bo-btn bo-btn--secondary bo-btn--sm bo-btn--icon"
           data-audio-move-down
           aria-label="${escapeHtml(t('backoffice.exhibitions.backgroundMusicMoveDown'))}"
           title="${escapeHtml(t('backoffice.exhibitions.backgroundMusicMoveDown'))}"
           ${index === total - 1 ? 'disabled' : ''}
-        >↓</button>
+        >${renderIcon('arrow-down', { size: 14 })}</button>
         <button
           type="button"
-          class="bo-btn bo-btn--danger bo-btn--sm"
+          class="bo-btn bo-btn--danger bo-btn--sm bo-btn--icon"
           data-audio-remove
           aria-label="${escapeHtml(t('backoffice.exhibitions.backgroundMusicRemove'))}"
           title="${escapeHtml(t('backoffice.exhibitions.backgroundMusicRemove'))}"
-        >✕</button>
+        >${renderIcon('trash', { size: 14 })}</button>
       </div>
     </div>
   `;
@@ -86,7 +86,7 @@ export function renderAudioPlaylistFieldset(
 
   return `
     <fieldset class="bo-fieldset bo-audio-fieldset" data-audio-playlist-section>
-      <legend>${escapeHtml(t('backoffice.exhibitions.backgroundMusic'))}</legend>
+      <legend class="bo-legend-icon">${renderIcon('music', { size: 15 })} ${escapeHtml(t('backoffice.exhibitions.backgroundMusic'))}</legend>
       <div class="bo-audio-controls-row">
         <div class="bo-field bo-audio-volume-field">
           <label for="bo-audio-volume-slider">${escapeHtml(t('backoffice.exhibitions.backgroundMusicVolume'))}</label>
@@ -115,7 +115,7 @@ export function renderAudioPlaylistFieldset(
               tabindex="-1"
               data-audio-upload-input
             />
-            <span class="bo-dropzone-icon" aria-hidden="true">♪</span>
+            <span class="bo-dropzone-icon" aria-hidden="true">${renderIcon('music', { size: 20 })}</span>
             <span class="bo-dropzone-cta">${escapeHtml(t('backoffice.dropzone.cta'))}</span>
             <span class="bo-dropzone-hint">${escapeHtml(t('backoffice.dropzone.accepted', { formats: '.mp3, .ogg' }))}</span>
           </div>

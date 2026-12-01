@@ -1,4 +1,4 @@
-import type { TranslationKey, Translator } from '@art-gallery/shared';
+import { renderIcon, type TranslationKey, type Translator } from '@art-gallery/shared';
 import type { SectionId } from './router.js';
 
 export type HelpTopic = SectionId | 'editor3d';
@@ -43,9 +43,8 @@ export function attachLightDismissFallback(dialog: HTMLDialogElement): void {
 
 export function renderHelpButton(topic: HelpTopic, t: Translator): string {
   const label = t('backoffice.help.button');
-  return `<button type="button" class="bo-btn bo-btn--secondary bo-btn--sm bo-help-trigger" data-open-help="${escapeHtml(topic)}" aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}">
-    <span class="bo-help-icon" aria-hidden="true">?</span>
-    <span>${escapeHtml(label)}</span>
+  return `<button type="button" class="bo-btn bo-btn--secondary bo-btn--sm bo-btn--icon bo-help-trigger" data-open-help="${escapeHtml(topic)}" aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}">
+    ${renderIcon('help-circle', { size: 16 })}
   </button>`;
 }
 
@@ -72,7 +71,7 @@ export function openHelpDialog(topic: HelpTopic, t: Translator): HTMLDialogEleme
       <header class="bo-help-header">
         <h1 id="${escapeHtml(headingId)}">${escapeHtml(title)}</h1>
         <form method="dialog">
-          <button type="submit" class="bo-btn bo-btn--secondary bo-btn--sm" autofocus aria-label="${escapeHtml(t('common.close'))}">✕</button>
+          <button type="submit" class="bo-btn bo-btn--secondary bo-btn--sm bo-btn--icon" autofocus aria-label="${escapeHtml(t('common.close'))}" title="${escapeHtml(t('common.close'))}">${renderIcon('x', { size: 15 })}</button>
         </form>
       </header>
       <div class="bo-help-body">

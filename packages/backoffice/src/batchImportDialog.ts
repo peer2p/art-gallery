@@ -1,4 +1,4 @@
-import type { TranslationKey, Translator } from '@art-gallery/shared';
+import { renderIcon, renderPropertyIcon, type TranslationKey, type Translator } from '@art-gallery/shared';
 import { api, type ApiEntity, type ImageUploadOptions, type UploadedAssetResponse } from './api.js';
 import {
   bindImageOptimizationControls,
@@ -171,10 +171,10 @@ export function openBatchImportDialog(options: BatchImportDialogOptions): HTMLDi
     <div class="bo-batch-shell">
       <header class="bo-batch-header">
         <div>
-          <h2 id="${headingId}">${escapeHtml(t('backoffice.artworks.batchTitle'))}</h2>
+          <h2 id="${headingId}" class="bo-heading-icon">${renderIcon('folder-up', { size: 18 })} ${escapeHtml(t('backoffice.artworks.batchTitle'))}</h2>
           <p class="bo-muted bo-batch-subtitle">${escapeHtml(t('backoffice.artworks.batchSubtitle'))}</p>
         </div>
-        <button type="button" class="bo-btn bo-btn--secondary bo-btn--sm" data-batch-close aria-label="${escapeHtml(t('common.close'))}">✕</button>
+        <button type="button" class="bo-btn bo-btn--secondary bo-btn--sm bo-btn--icon" data-batch-close aria-label="${escapeHtml(t('common.close'))}" title="${escapeHtml(t('common.close'))}">${renderIcon('x', { size: 15 })}</button>
       </header>
 
       <div class="bo-batch-body">
@@ -281,7 +281,7 @@ export function openBatchImportDialog(options: BatchImportDialogOptions): HTMLDi
             tabindex="-1"
           />
           <div class="bo-dropzone-body">
-            <span class="bo-dropzone-icon" aria-hidden="true">⬆</span>
+            <span class="bo-dropzone-icon" aria-hidden="true">${renderIcon('folder-up', { size: 22 })}</span>
             <span class="bo-dropzone-cta">${escapeHtml(t('backoffice.artworks.batchDropCta'))}</span>
             <span class="bo-dropzone-hint">${escapeHtml(t('backoffice.artworks.batchDropHint'))}</span>
           </div>
@@ -289,7 +289,7 @@ export function openBatchImportDialog(options: BatchImportDialogOptions): HTMLDi
 
         <div class="bo-batch-queue-header">
           <span class="bo-muted" data-batch-queue-count>${escapeHtml(t('backoffice.artworks.batchEmptyQueue'))}</span>
-          <button type="button" class="bo-btn bo-btn--secondary bo-btn--sm" data-batch-clear hidden>${escapeHtml(t('backoffice.artworks.batchClearQueue'))}</button>
+          <button type="button" class="bo-btn bo-btn--secondary bo-btn--sm bo-btn--icon" data-batch-clear aria-label="${escapeHtml(t('backoffice.artworks.batchClearQueue'))}" title="${escapeHtml(t('backoffice.artworks.batchClearQueue'))}" hidden>${renderIcon('rotate-ccw', { size: 14 })}</button>
         </div>
 
         <div class="bo-batch-queue-wrap" data-batch-queue-wrap hidden>
@@ -325,6 +325,18 @@ export function openBatchImportDialog(options: BatchImportDialogOptions): HTMLDi
   `;
 
   bindImageOptimizationControls(dialog);
+  dialog.querySelectorAll<HTMLLabelElement>('label[for]').forEach((label) => {
+    const forId = label.getAttribute('for');
+    if (!forId) return;
+    const ctrl = dialog.querySelector<HTMLInputElement | HTMLSelectElement>(`#${forId}`);
+    const propName = ctrl?.getAttribute('name');
+    if (!propName) return;
+    const iconHtml = renderPropertyIcon(propName === 'defaultWidthCm' ? 'widthCm' : propName, { size: 14 });
+    if (iconHtml) {
+      label.classList.add('bo-label-with-icon');
+      label.insertAdjacentHTML('afterbegin', `${iconHtml} `);
+    }
+  });
   attachLightDismissFallback(dialog);
 
   const items: BatchQueueItem[] = [];
@@ -422,7 +434,7 @@ export function openBatchImportDialog(options: BatchImportDialogOptions): HTMLDi
             <td>
               ${
                 item.status === 'pending' && !isImporting
-                  ? `<button type="button" class="bo-btn bo-btn--danger bo-btn--sm" data-batch-remove="${escapeHtml(item.id)}" aria-label="${escapeHtml(t('backoffice.artworks.batchRemoveFile'))}">✕</button>`
+                  ? `<button type="button" class="bo-btn bo-btn--danger bo-btn--sm bo-btn--icon" data-batch-remove="${escapeHtml(item.id)}" aria-label="${escapeHtml(t('backoffice.artworks.batchRemoveFile'))}" title="${escapeHtml(t('backoffice.artworks.batchRemoveFile'))}">${renderIcon('trash', { size: 14 })}</button>`
                   : ''
               }
             </td>

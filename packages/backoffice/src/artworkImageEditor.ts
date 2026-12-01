@@ -1,4 +1,4 @@
-import type { Translator } from '@art-gallery/shared';
+import { renderIcon, type Translator } from '@art-gallery/shared';
 import { computeHeightFromAspectRatio } from './artworkSizing.js';
 
 export interface NormalizedCropRect {
@@ -232,9 +232,9 @@ export function mountArtworkImageEditor(options: MountArtworkImageEditorOptions)
         <span>${escapeHtml(t('backoffice.artworks.imageEditorUpdateHeight'))}</span>
       </label>
       <div class="bo-img-editor-actions">
-        <button type="button" class="bo-btn bo-btn--secondary bo-btn--sm" data-img-editor-reset>${escapeHtml(t('backoffice.artworks.imageEditorReset'))}</button>
-        <button type="button" class="bo-btn bo-btn--secondary bo-btn--sm" data-img-editor-cancel>${escapeHtml(t('common.cancel'))}</button>
-        <button type="button" class="bo-btn bo-btn--primary bo-btn--sm" data-img-editor-apply disabled>${escapeHtml(t('backoffice.artworks.imageEditorApply'))}</button>
+        <button type="button" class="bo-btn bo-btn--secondary bo-btn--sm bo-btn--icon" data-img-editor-reset aria-label="${escapeHtml(t('backoffice.artworks.imageEditorReset'))}" title="${escapeHtml(t('backoffice.artworks.imageEditorReset'))}">${renderIcon('rotate-ccw', { size: 14 })}</button>
+        <button type="button" class="bo-btn bo-btn--secondary bo-btn--sm bo-btn--icon" data-img-editor-cancel aria-label="${escapeHtml(t('common.cancel'))}" title="${escapeHtml(t('common.cancel'))}">${renderIcon('x', { size: 14 })}</button>
+        <button type="button" class="bo-btn bo-btn--primary bo-btn--sm" data-img-editor-apply title="${escapeHtml(t('backoffice.artworks.imageEditorApply'))}" disabled>${renderIcon('check', { size: 14 })} ${escapeHtml(t('backoffice.artworks.imageEditorApply'))}</button>
       </div>
     </div>
   `;

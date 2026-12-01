@@ -1,4 +1,4 @@
-import type { Translator } from '@art-gallery/shared';
+import { renderIcon, type Translator } from '@art-gallery/shared';
 import { attachLightDismissFallback } from './helpDialog.js';
 
 export type DropzonePreviewVariant = 'default' | 'avatar' | 'logo';
@@ -41,7 +41,7 @@ export function openImagePreviewDialog(imageUrl: string, caption: string, t: Tra
       <header class="bo-image-preview-header">
         <h1 id="${headingId}">${escapeHtml(caption || t('backoffice.dropzone.previewTitle'))}</h1>
         <form method="dialog">
-          <button type="submit" class="bo-btn bo-btn--secondary bo-btn--sm" autofocus aria-label="${escapeHtml(t('common.close'))}">✕</button>
+          <button type="submit" class="bo-btn bo-btn--secondary bo-btn--sm bo-btn--icon" autofocus aria-label="${escapeHtml(t('common.close'))}" title="${escapeHtml(t('common.close'))}">${renderIcon('x', { size: 15 })}</button>
         </form>
       </header>
       <div class="bo-image-preview-stage">
@@ -115,7 +115,7 @@ export function renderFileDropzone(opts: FileDropzoneOptions): string {
         </button>
       </div>
       <div class="bo-dropzone-body">
-        <span class="bo-dropzone-icon" aria-hidden="true">⬆</span>
+        <span class="bo-dropzone-icon" aria-hidden="true">${renderIcon('upload', { size: 20 })}</span>
         <span class="bo-dropzone-cta" data-dropzone-cta>${escapeHtml(ctaText)}</span>
         <span class="bo-dropzone-meta" data-dropzone-meta${hasCurrent ? '' : ' hidden'}>${
           hasCurrent ? escapeHtml(opts.currentLabel ?? opts.t('backoffice.dropzone.currentImage')) : ''
@@ -125,15 +125,19 @@ export function renderFileDropzone(opts: FileDropzoneOptions): string {
       <div class="bo-dropzone-actions" data-dropzone-actions${hasCurrent ? '' : ' hidden'}>
         <button
           type="button"
-          class="bo-btn bo-btn--secondary bo-btn--sm"
+          class="bo-btn bo-btn--secondary bo-btn--sm bo-btn--icon"
           data-dropzone-preview-open${hasCurrent ? '' : ' hidden'}
-        >${escapeHtml(opts.t('backoffice.dropzone.preview'))}</button>
+          aria-label="${escapeHtml(opts.t('backoffice.dropzone.preview'))}"
+          title="${escapeHtml(opts.t('backoffice.dropzone.preview'))}"
+        >${renderIcon('eye', { size: 14 })}</button>
         <button
           type="button"
-          class="bo-btn bo-btn--danger bo-btn--sm"
+          class="bo-btn bo-btn--danger bo-btn--sm bo-btn--icon"
           data-dropzone-clear
+          aria-label="${escapeHtml(opts.t('backoffice.dropzone.clear'))}"
+          title="${escapeHtml(opts.t('backoffice.dropzone.clear'))}"
           hidden
-        >${escapeHtml(opts.t('backoffice.dropzone.clear'))}</button>
+        >${renderIcon('trash', { size: 14 })}</button>
       </div>
     </div>
   `;

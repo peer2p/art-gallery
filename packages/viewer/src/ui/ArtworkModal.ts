@@ -1,5 +1,12 @@
 import { marked } from 'marked';
-import type { ExhibitionThemeConfig, SupportedLocale, TranslationKey, Translator } from '@art-gallery/shared';
+import {
+  renderIcon,
+  renderPropertyIcon,
+  type ExhibitionThemeConfig,
+  type SupportedLocale,
+  type TranslationKey,
+  type Translator,
+} from '@art-gallery/shared';
 import type { ResolvedPlacement } from '../types.js';
 import { IsolatedArtworkViewer } from '../scene/IsolatedArtworkViewer.js';
 import { applyExhibitionTheme, enableDialogLightDismissFallback, formatPrice } from './dialogUtils.js';
@@ -56,8 +63,8 @@ export class ArtworkModal {
         <div class="ag-iframe-header">
           <strong>${escapeHtml(label)}</strong>
           <div class="ag-iframe-header-actions">
-            <a class="ag-btn ag-btn--secondary" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(this.t('viewer.openExternalNewTab'))}</a>
-            <button type="button" class="ag-icon-btn" data-close-iframe aria-label="${escapeHtml(this.t('common.close'))}">✕</button>
+            <a class="ag-btn ag-btn--secondary ag-btn--icon" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(this.t('viewer.openExternalNewTab'))}" title="${escapeHtml(this.t('viewer.openExternalNewTab'))}">${renderIcon('external-link', { size: 15 })}</a>
+            <button type="button" class="ag-icon-btn" data-close-iframe aria-label="${escapeHtml(this.t('common.close'))}" title="${escapeHtml(this.t('common.close'))}">${renderIcon('x', { size: 16 })}</button>
           </div>
         </div>
         <iframe class="ag-iframe-frame" src="${escapeHtml(url)}" title="${escapeHtml(label)}" sandbox="allow-scripts allow-same-origin allow-forms allow-popups" referrerpolicy="no-referrer"></iframe>
@@ -102,17 +109,17 @@ export class ArtworkModal {
                   : ''
               }
             </div>
-            <button type="button" class="ag-icon-btn" data-close aria-label="${escapeHtml(this.t('common.close'))}">✕</button>
+            <button type="button" class="ag-icon-btn" data-close aria-label="${escapeHtml(this.t('common.close'))}" title="${escapeHtml(this.t('common.close'))}">${renderIcon('x', { size: 16 })}</button>
           </div>
 
           <dl class="ag-meta-list">
-            ${artwork.workNumber ? `<div><dt>${escapeHtml(this.t('viewer.metaWorkNumber'))}</dt><dd>${escapeHtml(artwork.workNumber)}</dd></div>` : ''}
-            ${artwork.year ? `<div><dt>${escapeHtml(this.t('viewer.metaYear'))}</dt><dd>${escapeHtml(artwork.year)}</dd></div>` : ''}
-            ${artwork.medium ? `<div><dt>${escapeHtml(this.t('viewer.metaMedium'))}</dt><dd>${escapeHtml(artwork.medium)}</dd></div>` : ''}
-            <div><dt>${escapeHtml(this.t('viewer.metaDimensions'))}</dt><dd>${artwork.widthCm} × ${artwork.heightCm}${artwork.kind === 'sculpture' ? ` × ${artwork.depthCm}` : ''} cm</dd></div>
-            <div><dt>${escapeHtml(this.t('viewer.metaEdition'))}</dt><dd>${escapeHtml(artwork.edition || String(artwork.editionSize ?? 1))}</dd></div>
-            ${placement.frame ? `<div><dt>${escapeHtml(this.t('viewer.metaFrame'))}</dt><dd>${escapeHtml(placement.frame.name)}</dd></div>` : ''}
-            <div><dt>${escapeHtml(this.t('viewer.metaPriceStatus'))}</dt><dd><strong>${escapeHtml(priceLabel)}</strong></dd></div>
+            ${artwork.workNumber ? `<div><dt class="ag-meta-dt-icon">${renderPropertyIcon('workNumber')} ${escapeHtml(this.t('viewer.metaWorkNumber'))}</dt><dd>${escapeHtml(artwork.workNumber)}</dd></div>` : ''}
+            ${artwork.year ? `<div><dt class="ag-meta-dt-icon">${renderPropertyIcon('year')} ${escapeHtml(this.t('viewer.metaYear'))}</dt><dd>${escapeHtml(artwork.year)}</dd></div>` : ''}
+            ${artwork.medium ? `<div><dt class="ag-meta-dt-icon">${renderPropertyIcon('medium')} ${escapeHtml(this.t('viewer.metaMedium'))}</dt><dd>${escapeHtml(artwork.medium)}</dd></div>` : ''}
+            <div><dt class="ag-meta-dt-icon">${renderPropertyIcon('dimensions')} ${escapeHtml(this.t('viewer.metaDimensions'))}</dt><dd>${artwork.widthCm} × ${artwork.heightCm}${artwork.kind === 'sculpture' ? ` × ${artwork.depthCm}` : ''} cm</dd></div>
+            <div><dt class="ag-meta-dt-icon">${renderPropertyIcon('edition')} ${escapeHtml(this.t('viewer.metaEdition'))}</dt><dd>${escapeHtml(artwork.edition || String(artwork.editionSize ?? 1))}</dd></div>
+            ${placement.frame ? `<div><dt class="ag-meta-dt-icon">${renderPropertyIcon('frame')} ${escapeHtml(this.t('viewer.metaFrame'))}</dt><dd>${escapeHtml(placement.frame.name)}</dd></div>` : ''}
+            <div><dt class="ag-meta-dt-icon">${renderPropertyIcon('price')} ${escapeHtml(this.t('viewer.metaPriceStatus'))}</dt><dd><strong>${escapeHtml(priceLabel)}</strong></dd></div>
           </dl>
 
           <div class="ag-prose">${descHtml}</div>
@@ -136,13 +143,13 @@ export class ArtworkModal {
                   <div class="ag-artist-links">
                     ${
                       artist.website
-                        ? `<button type="button" class="ag-btn ag-btn--secondary" data-iframe-url="${escapeHtml(artist.website)}" data-iframe-label="${escapeHtml(this.t('viewer.artistWebsite'))}">${escapeHtml(this.t('viewer.artistWebsite'))}</button>`
+                        ? `<button type="button" class="ag-btn ag-btn--secondary" data-iframe-url="${escapeHtml(artist.website)}" data-iframe-label="${escapeHtml(this.t('viewer.artistWebsite'))}" title="${escapeHtml(this.t('viewer.artistWebsite'))}">${renderIcon('globe', { size: 14 })} ${escapeHtml(this.t('viewer.artistWebsite'))}</button>`
                         : ''
                     }
                     ${(artist.externalLinks ?? [])
                       .map(
                         (link) =>
-                          `<button type="button" class="ag-btn ag-btn--secondary" data-iframe-url="${escapeHtml(link.url)}" data-iframe-label="${escapeHtml(link.label)}">${escapeHtml(link.label)} ↗</button>`,
+                          `<button type="button" class="ag-btn ag-btn--secondary" data-iframe-url="${escapeHtml(link.url)}" data-iframe-label="${escapeHtml(link.label)}" title="${escapeHtml(link.label)}">${renderIcon('external-link', { size: 14 })} ${escapeHtml(link.label)}</button>`,
                       )
                       .join('')}
                   </div>
@@ -151,17 +158,17 @@ export class ArtworkModal {
           }
 
           <div class="ag-actions">
-            <button type="button" class="ag-btn ag-btn--secondary" data-like>
-              ♥ <span data-like-count>${artwork.likesCount}</span>
+            <button type="button" class="ag-btn ag-btn--secondary" data-like aria-label="${escapeHtml(this.t('backoffice.artworks.likes'))}" title="${escapeHtml(this.t('backoffice.artworks.likes'))}">
+              ${renderIcon('heart', { size: 15 })} <span data-like-count>${artwork.likesCount}</span>
             </button>
             ${
               artwork.saleStatus === 'for_sale' && artwork.externalBuyUrl
-                ? `<a class="ag-btn ag-btn--primary" href="${escapeHtml(artwork.externalBuyUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(this.t('viewer.buyExternal'))}</a>`
+                ? `<a class="ag-btn ag-btn--primary ag-btn--icon" href="${escapeHtml(artwork.externalBuyUrl)}" target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(this.t('viewer.buyExternal'))}" title="${escapeHtml(this.t('viewer.buyExternal'))}">${renderIcon('shopping-bag', { size: 16 })}</a>`
                 : ''
             }
             ${
               artwork.inquiryEnabled
-                ? `<button type="button" class="ag-btn ag-btn--accent" data-toggle-inquiry>${escapeHtml(this.t('viewer.sendInquiry'))}</button>`
+                ? `<button type="button" class="ag-btn ag-btn--accent ag-btn--icon" data-toggle-inquiry aria-label="${escapeHtml(this.t('viewer.sendInquiry'))}" title="${escapeHtml(this.t('viewer.sendInquiry'))}">${renderIcon('mail', { size: 16 })}</button>`
                 : ''
             }
           </div>

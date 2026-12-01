@@ -1,9 +1,14 @@
+import 'tippy.js/dist/tippy.css';
 import './styles.css';
 import {
   createTranslator,
   detectBrowserLocale,
   GALLERY_ARCHITECTURAL_PRESETS,
   getGalleryArchitecturalPreset,
+  initGlobalTooltips,
+  renderEntityIcon,
+  renderIcon,
+  renderPropertyIcon,
   type AmbientAudioTrack,
   type ArtistLink,
   type MaterialConfig,
@@ -90,6 +95,7 @@ const BASE_PATH = normalizeBasePath(
 const root = document.querySelector<HTMLDivElement>('#backoffice-root')!;
 const activityTracker = new ActivityTracker();
 mountActivityBanner(activityTracker, document.body);
+initGlobalTooltips(document.body);
 let isAuthenticated = false;
 let activeRoute: BackofficeRoute = parseBackofficeRoute(
   window.location.pathname,
@@ -235,15 +241,16 @@ async function renderShell(): Promise<void> {
             const isActive = item.id === activeRoute.section;
             const href = buildBackofficeUrl({ section: item.id, entityId: null, view: 'list' }, BASE_PATH);
             return `
-            <a class="bo-nav-btn" href="${escapeHtml(href)}" data-section="${item.id}" data-active="${isActive}"${isActive ? ' aria-current="page"' : ''}>
-              ${escapeHtml(t(item.labelKey))}
+            <a class="bo-nav-btn" href="${escapeHtml(href)}" data-section="${item.id}" data-active="${isActive}"${isActive ? ' aria-current="page"' : ''} title="${escapeHtml(t(item.labelKey))}">
+              ${renderEntityIcon(item.id, { size: 16 })}
+              <span>${escapeHtml(t(item.labelKey))}</span>
             </a>
           `;
           }).join('')}
         </nav>
         <div class="bo-sidebar-footer">
-          <a class="bo-nav-btn" href="${escapeHtml(getGalleryUrl(window.location))}">${escapeHtml(t('backoffice.openGallery'))}</a>
-          <button type="button" class="bo-nav-btn" data-logout>${escapeHtml(t('backoffice.logout'))}</button>
+          <a class="bo-nav-btn" href="${escapeHtml(getGalleryUrl(window.location))}" title="${escapeHtml(t('backoffice.openGallery'))}">${renderIcon('external-link', { size: 16 })}<span>${escapeHtml(t('backoffice.openGallery'))}</span></a>
+          <button type="button" class="bo-nav-btn" data-logout title="${escapeHtml(t('backoffice.logout'))}">${renderIcon('log-out', { size: 16 })}<span>${escapeHtml(t('backoffice.logout'))}</span></button>
         </div>
       </aside>
       <main class="bo-main" id="bo-main-content">
@@ -314,6 +321,7 @@ async function mountSection(main: HTMLElement, route: BackofficeRoute, token: nu
         main.innerHTML = `<div class="bo-grid">${renderMasterForm('gallerists', gallerist, emptyRefs)}</div>`;
         const form = main.querySelector<HTMLFormElement>('[data-master-form]');
         bindColorControls(main);
+        decorateFormLabelsWithPropertyIcons(main);
         activeDropzoneCleanup = bindFileDropzones(main, t);
         bindHtmlEditors(main, t);
         bindHelpTriggers(main, t);
@@ -985,10 +993,10 @@ function renderArtworkPreviewCard(
   return `
     <aside class="bo-card bo-preview-card">
       <div class="bo-card-header">
-        <h2>${escapeHtml(t('backoffice.artworks.previewTitle'))}</h2>
+        <h2 class="bo-heading-icon">${renderEntityIcon('artworks', { size: 18 })} ${escapeHtml(t('backoffice.artworks.previewTitle'))}</h2>
         ${
           canEditImage
-            ? `<button type="button" class="bo-btn bo-btn--secondary bo-btn--sm" data-toggle-image-editor>${escapeHtml(t('backoffice.artworks.imageEditorToggle'))}</button>`
+            ? `<button type="button" class="bo-btn bo-btn--secondary bo-btn--sm bo-btn--icon" data-toggle-image-editor aria-label="${escapeHtml(t('backoffice.artworks.imageEditorToggle'))}" title="${escapeHtml(t('backoffice.artworks.imageEditorToggle'))}">${renderIcon('crop', { size: 15 })}</button>`
             : ''
         }
       </div>
@@ -1004,18 +1012,18 @@ function renderArtworkPreviewCard(
       ${canEditImage ? '<div data-image-editor-host hidden></div>' : ''}
       <h3>${escapeHtml(String(artwork.title ?? ''))}</h3>
       <dl class="bo-preview-meta">
-        <div><dt>${escapeHtml(t('backoffice.artworks.workNumber'))}</dt><dd>${escapeHtml(String(artwork.workNumber || t('common.none')))}</dd></div>
-        <div><dt>${escapeHtml(t('backoffice.artworks.year'))}</dt><dd>${escapeHtml(String(artwork.year || t('common.none')))}</dd></div>
-        <div><dt>${escapeHtml(t('backoffice.artworks.artist'))}</dt><dd>${escapeHtml(String(artist?.name ?? t('common.none')))}</dd></div>
-        <div><dt>${escapeHtml(t('backoffice.artworks.kind'))}</dt><dd>${escapeHtml(t(`artworkKind.${String(artwork.kind)}` as TranslationKey))}</dd></div>
-        <div><dt>${escapeHtml(t('backoffice.artworks.medium'))}</dt><dd>${escapeHtml(String(artwork.medium || t('common.none')))}</dd></div>
-        <div><dt>${escapeHtml(t('backoffice.artworks.editionSize'))}</dt><dd>${String(artwork.editionSize ?? 1)}</dd></div>
-        <div><dt>${escapeHtml(t('columns.placed'))}</dt><dd>${renderPlacementBadge(Number(artwork.placementCount ?? 0), t)}</dd></div>
-        <div><dt>${escapeHtml(t('viewer.metaDimensions'))}</dt><dd>${String(artwork.widthCm)} × ${String(artwork.heightCm)} × ${String(artwork.depthCm)} cm</dd></div>
-        <div><dt>${escapeHtml(t('backoffice.artworks.saleStatus'))}</dt><dd>${renderStatusBadge('sale', artwork.saleStatus, t)} · ${escapeHtml(priceText)}</dd></div>
-        <div><dt>${escapeHtml(t('backoffice.artworks.defaultFrame'))}</dt><dd>${escapeHtml(String(frame?.name ?? t('common.none')))}</dd></div>
-        <div><dt>${escapeHtml(t('backoffice.artworks.defaultPedestal'))}</dt><dd>${escapeHtml(String(pedestal?.name ?? t('common.none')))}</dd></div>
-        <div><dt>${escapeHtml(t('backoffice.artworks.likes'))}</dt><dd>${String(artwork.likesCount ?? 0)}</dd></div>
+        <div><dt class="bo-dt-icon">${renderPropertyIcon('workNumber')} ${escapeHtml(t('backoffice.artworks.workNumber'))}</dt><dd>${escapeHtml(String(artwork.workNumber || t('common.none')))}</dd></div>
+        <div><dt class="bo-dt-icon">${renderPropertyIcon('year')} ${escapeHtml(t('backoffice.artworks.year'))}</dt><dd>${escapeHtml(String(artwork.year || t('common.none')))}</dd></div>
+        <div><dt class="bo-dt-icon">${renderPropertyIcon('artist')} ${escapeHtml(t('backoffice.artworks.artist'))}</dt><dd>${escapeHtml(String(artist?.name ?? t('common.none')))}</dd></div>
+        <div><dt class="bo-dt-icon">${renderPropertyIcon('kind')} ${escapeHtml(t('backoffice.artworks.kind'))}</dt><dd>${escapeHtml(t(`artworkKind.${String(artwork.kind)}` as TranslationKey))}</dd></div>
+        <div><dt class="bo-dt-icon">${renderPropertyIcon('medium')} ${escapeHtml(t('backoffice.artworks.medium'))}</dt><dd>${escapeHtml(String(artwork.medium || t('common.none')))}</dd></div>
+        <div><dt class="bo-dt-icon">${renderPropertyIcon('editionSize')} ${escapeHtml(t('backoffice.artworks.editionSize'))}</dt><dd>${String(artwork.editionSize ?? 1)}</dd></div>
+        <div><dt class="bo-dt-icon">${renderPropertyIcon('placed')} ${escapeHtml(t('columns.placed'))}</dt><dd>${renderPlacementBadge(Number(artwork.placementCount ?? 0), t)}</dd></div>
+        <div><dt class="bo-dt-icon">${renderPropertyIcon('dimensions')} ${escapeHtml(t('viewer.metaDimensions'))}</dt><dd>${String(artwork.widthCm)} × ${String(artwork.heightCm)} × ${String(artwork.depthCm)} cm</dd></div>
+        <div><dt class="bo-dt-icon">${renderPropertyIcon('saleStatus')} ${escapeHtml(t('backoffice.artworks.saleStatus'))}</dt><dd>${renderStatusBadge('sale', artwork.saleStatus, t)} · ${escapeHtml(priceText)}</dd></div>
+        <div><dt class="bo-dt-icon">${renderPropertyIcon('defaultFrame')} ${escapeHtml(t('backoffice.artworks.defaultFrame'))}</dt><dd>${escapeHtml(String(frame?.name ?? t('common.none')))}</dd></div>
+        <div><dt class="bo-dt-icon">${renderPropertyIcon('defaultPedestal')} ${escapeHtml(t('backoffice.artworks.defaultPedestal'))}</dt><dd>${escapeHtml(String(pedestal?.name ?? t('common.none')))}</dd></div>
+        <div><dt class="bo-dt-icon">${renderPropertyIcon('likes')} ${escapeHtml(t('backoffice.artworks.likes'))}</dt><dd>${String(artwork.likesCount ?? 0)}</dd></div>
       </dl>
       ${artwork.description ? `<p class="bo-muted">${escapeHtml(String(artwork.description))}</p>` : ''}
     </aside>
@@ -1025,16 +1033,16 @@ function renderArtworkPreviewCard(
 function renderDecorationPreviewCard(decoration: ApiEntity): string {
   return `
     <aside class="bo-card bo-preview-card">
-      <h2>${escapeHtml(t('backoffice.decorations.previewTitle'))}</h2>
+      <h2 class="bo-heading-icon">${renderEntityIcon('decorations', { size: 18 })} ${escapeHtml(t('backoffice.decorations.previewTitle'))}</h2>
       <div class="bo-preview-media bo-preview-media--3d">
         <canvas class="bo-preview-canvas" data-decoration-preview-canvas></canvas>
       </div>
       <h3>${escapeHtml(String(decoration.name ?? ''))}</h3>
       <dl class="bo-preview-meta">
-        <div><dt>${escapeHtml(t('backoffice.decorations.type'))}</dt><dd>${escapeHtml(String(decoration.type ?? ''))}</dd></div>
-        <div><dt>${escapeHtml(t('backoffice.decorations.scale'))}</dt><dd>${String(decoration.scale ?? 1)}</dd></div>
-        <div><dt>${escapeHtml(t('columns.alignX'))}</dt><dd>${String(decoration.alignX ?? 0.5)}</dd></div>
-        <div><dt>${escapeHtml(t('columns.alignZ'))}</dt><dd>${String(decoration.alignZ ?? 0.5)}</dd></div>
+        <div><dt class="bo-dt-icon">${renderPropertyIcon('type')} ${escapeHtml(t('backoffice.decorations.type'))}</dt><dd>${escapeHtml(String(decoration.type ?? ''))}</dd></div>
+        <div><dt class="bo-dt-icon">${renderPropertyIcon('scale')} ${escapeHtml(t('backoffice.decorations.scale'))}</dt><dd>${String(decoration.scale ?? 1)}</dd></div>
+        <div><dt class="bo-dt-icon">${renderPropertyIcon('alignX')} ${escapeHtml(t('columns.alignX'))}</dt><dd>${String(decoration.alignX ?? 0.5)}</dd></div>
+        <div><dt class="bo-dt-icon">${renderPropertyIcon('alignZ')} ${escapeHtml(t('columns.alignZ'))}</dt><dd>${String(decoration.alignZ ?? 0.5)}</dd></div>
       </dl>
     </aside>
   `;
@@ -1055,11 +1063,11 @@ function renderMasterForm(
   const isEdit = Boolean(selected);
   const submitLabel = isEdit ? t('common.update') : t('common.create');
   const renderFormHeader = (title: string) =>
-    `<div class="bo-card-header"><h2>${escapeHtml(title)}</h2>${renderHelpButton(section, t)}</div>`;
+    `<div class="bo-card-header"><h2 class="bo-heading-icon">${renderEntityIcon(section, { size: 18 })} ${escapeHtml(title)}</h2>${renderHelpButton(section, t)}</div>`;
   const editHeader = isEdit
     ? `<div class="bo-edit-bar">
         <span>${escapeHtml(t('backoffice.editingBanner', { label: String(selected?.title ?? selected?.name ?? selected?.visitorName ?? selected?.id) }))}</span>
-        <button type="button" class="bo-btn bo-btn--secondary" data-cancel-edit>${escapeHtml(t('backoffice.cancelEdit'))}</button>
+        <button type="button" class="bo-btn bo-btn--secondary bo-btn--sm bo-btn--icon" data-cancel-edit aria-label="${escapeHtml(t('backoffice.cancelEdit'))}" title="${escapeHtml(t('backoffice.cancelEdit'))}">${renderIcon('x', { size: 15 })}</button>
       </div>`
     : '';
 
@@ -2002,7 +2010,7 @@ function renderPaginatedTable(
 
   const batchImportBtnHtml =
     section === 'artworks'
-      ? `<button type="button" class="bo-btn bo-btn--primary bo-btn--sm" data-open-batch-import>${escapeHtml(t('backoffice.artworks.batchImportButton'))}</button>`
+      ? `<button type="button" class="bo-btn bo-btn--primary bo-btn--sm" data-open-batch-import title="${escapeHtml(t('backoffice.artworks.batchImportButton'))}">${renderIcon('folder-up', { size: 15 })} ${escapeHtml(t('backoffice.artworks.batchImportButton'))}</button>`
       : '';
 
   const filterBarHtml = `
@@ -2011,7 +2019,7 @@ function renderPaginatedTable(
       ${artistFilterHtml}
       ${
         hasAnyFilters
-          ? `<button type="button" class="bo-btn bo-btn--secondary bo-btn--sm" data-reset-filters>${escapeHtml(t('backoffice.filters.reset'))}</button>`
+          ? `<button type="button" class="bo-btn bo-btn--secondary bo-btn--sm bo-btn--icon" data-reset-filters aria-label="${escapeHtml(t('backoffice.filters.reset'))}" title="${escapeHtml(t('backoffice.filters.reset'))}">${renderIcon('rotate-ccw', { size: 14 })}</button>`
           : ''
       }
       ${showListHelp ? renderHelpButton(section, t) : ''}
@@ -2063,7 +2071,7 @@ function renderPaginatedTable(
   return `
     <div class="bo-card">
       <div class="bo-list-header">
-        <h2 class="bo-list-title">${escapeHtml(t(titleKey))} ${renderCountBadge(controller.total)}</h2>
+        <h2 class="bo-list-title bo-heading-icon">${renderEntityIcon(section, { size: 18 })} ${escapeHtml(t(titleKey))} ${renderCountBadge(controller.total)}</h2>
         ${filterBarHtml}
       </div>
       <div class="bo-table-wrap">
@@ -2072,10 +2080,12 @@ function renderPaginatedTable(
           <tr>
             ${columns
               .map((col) => {
-                if (!col.sortable) return `<th>${escapeHtml(t(col.labelKey))}</th>`;
+                const colIcon = renderPropertyIcon(col.key, { size: 13 });
+                const colLabel = `${colIcon}${colIcon ? ' ' : ''}${escapeHtml(t(col.labelKey))}`;
+                if (!col.sortable) return `<th><span class="bo-th-inner">${colLabel}</span></th>`;
                 const isSorted = controller.sortBy === col.key;
                 const arrow = isSorted ? (controller.sortDir === 'asc' ? ' ▲' : ' ▼') : '';
-                return `<th><button type="button" class="bo-sort-btn" data-sort-col="${col.key}">${escapeHtml(t(col.labelKey))}${arrow}</button></th>`;
+                return `<th><button type="button" class="bo-sort-btn" data-sort-col="${col.key}" title="${escapeHtml(t(col.labelKey))}">${colLabel}${arrow}</button></th>`;
               })
               .join('')}
             ${showActionsCol ? `<th>${escapeHtml(t('common.actions'))}</th>` : ''}
@@ -2098,14 +2108,14 @@ function renderPaginatedTable(
                     ? `<td class="bo-table-actions">
                         ${
                           section === 'exhibitions'
-                            ? `<a class="bo-btn bo-btn--primary" href="${escapeHtml(buildBackofficeUrl({ section: 'exhibitions', entityId: row.id, view: 'editor3d' }, BASE_PATH))}" data-open-editor="${row.id}">${escapeHtml(t('backoffice.exhibitions.placeIn3d'))}</a>`
+                            ? `<a class="bo-btn bo-btn--primary bo-btn--sm bo-btn--icon" href="${escapeHtml(buildBackofficeUrl({ section: 'exhibitions', entityId: row.id, view: 'editor3d' }, BASE_PATH))}" data-open-editor="${row.id}" aria-label="${escapeHtml(t('backoffice.exhibitions.placeIn3d'))}" title="${escapeHtml(t('backoffice.exhibitions.placeIn3d'))}">${renderIcon('compass', { size: 15 })}</a>`
                             : section === 'galleries'
-                              ? `<a class="bo-btn bo-btn--primary" href="${escapeHtml(buildBackofficeUrl({ section: 'galleries', entityId: row.id, view: 'editor3d' }, BASE_PATH))}" data-open-gallery-editor="${row.id}">${escapeHtml(t('backoffice.galleries.decorateIn3d'))}</a>`
+                              ? `<a class="bo-btn bo-btn--primary bo-btn--sm bo-btn--icon" href="${escapeHtml(buildBackofficeUrl({ section: 'galleries', entityId: row.id, view: 'editor3d' }, BASE_PATH))}" data-open-gallery-editor="${row.id}" aria-label="${escapeHtml(t('backoffice.galleries.decorateIn3d'))}" title="${escapeHtml(t('backoffice.galleries.decorateIn3d'))}">${renderIcon('armchair', { size: 15 })}</a>`
                               : ''
                         }
                         ${
                           canDelete
-                            ? `<button type="button" class="bo-btn bo-btn--danger" data-delete-id="${row.id}">${escapeHtml(t('common.delete'))}</button>`
+                            ? `<button type="button" class="bo-btn bo-btn--danger bo-btn--sm bo-btn--icon" data-delete-id="${row.id}" aria-label="${escapeHtml(t('common.delete'))}" title="${escapeHtml(t('common.delete'))}">${renderIcon('trash', { size: 15 })}</button>`
                             : ''
                         }
                       </td>`
@@ -2129,8 +2139,8 @@ function renderPaginatedTable(
                 : ''
           }
         </div>
-        <button type="button" class="bo-btn bo-btn--secondary bo-btn--sm bo-back-to-top" data-back-to-top>
-          ↑ ${escapeHtml(t('common.backToTop'))}
+        <button type="button" class="bo-btn bo-btn--secondary bo-btn--sm bo-btn--icon bo-back-to-top" data-back-to-top aria-label="${escapeHtml(t('common.backToTop'))}" title="${escapeHtml(t('common.backToTop'))}">
+          ${renderIcon('arrow-up', { size: 15 })}
         </button>
       </div>
     </div>
@@ -2146,6 +2156,7 @@ function bindMasterFormEvents(
   rerender: () => void,
 ): void {
   bindColorControls(main);
+  decorateFormLabelsWithPropertyIcons(main);
   activeDropzoneCleanup = bindFileDropzones(main, t);
   bindHtmlEditors(main, t);
   bindHelpTriggers(main, t);
@@ -3050,6 +3061,23 @@ function bindTableEvents(
     );
     activeObserver.observe(sentinel);
   }
+}
+
+function decorateFormLabelsWithPropertyIcons(container: ParentNode): void {
+  container.querySelectorAll<HTMLElement>('.bo-field').forEach((field) => {
+    const label = field.querySelector<HTMLLabelElement>(':scope > label');
+    if (!label || label.querySelector('.ag-icon') || label.querySelector('input[type="checkbox"]')) return;
+    const ctrl = field.querySelector<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(
+      'input[name], select[name], textarea[name]',
+    );
+    const propName = ctrl?.getAttribute('name');
+    if (!propName) return;
+    const iconHtml = renderPropertyIcon(propName, { size: 14 });
+    if (iconHtml) {
+      label.classList.add('bo-label-with-icon');
+      label.insertAdjacentHTML('afterbegin', `${iconHtml} `);
+    }
+  });
 }
 
 function scrollToTopFast(durationMs = 260): void {

@@ -1,4 +1,4 @@
-import { sanitizeHtml, type Translator } from '@art-gallery/shared';
+import { renderIcon, renderPropertyIcon, sanitizeHtml, type Translator } from '@art-gallery/shared';
 import type { ExhibitionListItem, PublicGallerist } from '../types.js';
 import { applyExhibitionTheme } from './dialogUtils.js';
 
@@ -76,7 +76,8 @@ export async function renderExhibitionDirectory(
                     ${ex.subtitle ? `<p class="ag-ex-sub">${escapeHtml(ex.subtitle)}</p>` : ''}
                     <p class="ag-ex-desc">${escapeHtml(ex.description)}</p>
                     <button type="button" class="ag-btn ag-btn--primary" data-open-slug="${escapeHtml(ex.slug)}">
-                      ${escapeHtml(t('viewer.enterExhibition'))}
+                      ${renderIcon('door-open', { size: 17 })}
+                      <span>${escapeHtml(t('viewer.enterExhibition'))}</span>
                     </button>
                   </div>
                 </article>
@@ -97,7 +98,7 @@ export async function renderExhibitionDirectory(
             <input id="nl-email" name="email" type="email" required autocomplete="email" placeholder="${escapeHtml(t('viewer.newsletterEmailPlaceholder'))}" aria-invalid="false" />
             <div class="error-msg"><span role="img" aria-label="${escapeHtml(t('common.errorPrefix'))}">❌</span> ${escapeHtml(t('viewer.newsletterEmailError'))}</div>
           </div>
-          <button type="submit" class="ag-btn ag-btn--accent">${escapeHtml(t('viewer.newsletterSubmit'))}</button>
+          <button type="submit" class="ag-btn ag-btn--accent ag-btn--icon" aria-label="${escapeHtml(t('viewer.newsletterSubmit'))}" title="${escapeHtml(t('viewer.newsletterSubmit'))}">${renderIcon('send', { size: 16 })}</button>
           <p class="ag-form-status" aria-live="polite"></p>
         </form>
       </section>
@@ -107,12 +108,12 @@ export async function renderExhibitionDirectory(
           ? `<section class="ag-gallerist-contact">
               <h2>${escapeHtml(t('viewer.contactTitle'))}</h2>
               <div class="ag-contact-grid">
-                ${gallerist.ownerName ? `<div><strong>${escapeHtml(gallerist.ownerName)}</strong></div>` : ''}
-                ${gallerist.contactEmail ? `<div><a href="mailto:${escapeHtml(gallerist.contactEmail)}">${escapeHtml(gallerist.contactEmail)}</a></div>` : ''}
-                ${gallerist.contactPhone ? `<div><a href="tel:${escapeHtml(gallerist.contactPhone)}">${escapeHtml(gallerist.contactPhone)}</a></div>` : ''}
-                ${gallerist.website ? `<div><a href="${escapeHtml(gallerist.website)}" target="_blank" rel="noopener noreferrer">${escapeHtml(gallerist.website)} ↗</a></div>` : ''}
-                ${gallerist.address ? `<div><span class="ag-contact-label">${escapeHtml(t('viewer.addressLabel'))}:</span> ${escapeHtml(gallerist.address).replaceAll('\n', '<br />')}</div>` : ''}
-                ${gallerist.openingHours ? `<div><span class="ag-contact-label">${escapeHtml(t('viewer.openingHoursLabel'))}:</span> ${escapeHtml(gallerist.openingHours).replaceAll('\n', '<br />')}</div>` : ''}
+                ${gallerist.ownerName ? `<div class="ag-contact-item">${renderPropertyIcon('ownerName')} <strong>${escapeHtml(gallerist.ownerName)}</strong></div>` : ''}
+                ${gallerist.contactEmail ? `<div class="ag-contact-item">${renderPropertyIcon('contactEmail')} <a href="mailto:${escapeHtml(gallerist.contactEmail)}">${escapeHtml(gallerist.contactEmail)}</a></div>` : ''}
+                ${gallerist.contactPhone ? `<div class="ag-contact-item">${renderPropertyIcon('contactPhone')} <a href="tel:${escapeHtml(gallerist.contactPhone)}">${escapeHtml(gallerist.contactPhone)}</a></div>` : ''}
+                ${gallerist.website ? `<div class="ag-contact-item">${renderPropertyIcon('website')} <a href="${escapeHtml(gallerist.website)}" target="_blank" rel="noopener noreferrer">${escapeHtml(gallerist.website)}</a></div>` : ''}
+                ${gallerist.address ? `<div class="ag-contact-item">${renderPropertyIcon('address')} <span><span class="ag-contact-label">${escapeHtml(t('viewer.addressLabel'))}:</span> ${escapeHtml(gallerist.address).replaceAll('\n', '<br />')}</span></div>` : ''}
+                ${gallerist.openingHours ? `<div class="ag-contact-item">${renderPropertyIcon('openingHours')} <span><span class="ag-contact-label">${escapeHtml(t('viewer.openingHoursLabel'))}:</span> ${escapeHtml(gallerist.openingHours).replaceAll('\n', '<br />')}</span></div>` : ''}
               </div>
             </section>`
           : ''
@@ -121,7 +122,7 @@ export async function renderExhibitionDirectory(
       ${
         imprintHtml
           ? `<footer class="ag-dir-footer">
-              <h3>${escapeHtml(t('viewer.imprintTitle'))}</h3>
+              <h3 class="ag-heading-icon">${renderIcon('file-text', { size: 16 })} ${escapeHtml(t('viewer.imprintTitle'))}</h3>
               <div class="ag-prose">${imprintHtml}</div>
             </footer>`
           : ''

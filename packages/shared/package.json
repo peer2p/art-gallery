@@ -16,6 +16,8 @@
     "type-check": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
+    "lucide": "^1.85.0",
+    "tippy.js": "^6.3.7",
     "zod": "^3.24.4"
   }
 }

@@ -52,7 +52,9 @@ body {
 }
 
 .bo-nav-btn {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 9px;
   background: transparent;
   border: 0;
   border-inline-start: 3px solid transparent;
@@ -1775,4 +1777,47 @@ progress.bo-spinner[hidden] {
   justify-content: flex-end;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+/* Lucide Icons & Icon-First Action Buttons */
+.ag-icon {
+  display: inline-block;
+  vertical-align: middle;
+  flex-shrink: 0;
+}
+
+.bo-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.bo-btn--icon {
+  padding: 6px 8px;
+  min-width: 32px;
+  min-height: 30px;
+}
+
+.bo-heading-icon,
+.bo-label-with-icon,
+.bo-dt-icon,
+.bo-th-inner,
+.bo-legend-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.bo-sort-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.bo-label-with-icon .ag-icon,
+.bo-dt-icon .ag-icon,
+.bo-th-inner .ag-icon,
+.bo-sort-btn .ag-icon {
+  color: #71717a;
 }
