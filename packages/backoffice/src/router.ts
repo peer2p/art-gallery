@@ -62,7 +62,7 @@ export function buildBackofficeUrl(route: BackofficeRoute, basePath = '/backoffi
 
   if (route.entityId) {
     path += `/${encodeURIComponent(route.entityId)}`;
-    if (route.section === 'exhibitions' && route.view === 'editor3d') {
+    if ((route.section === 'exhibitions' || route.section === 'galleries') && route.view === 'editor3d') {
       path += '/editor';
     }
   }
@@ -127,7 +127,11 @@ export function parseBackofficeRoute(
         entityId = decodedId;
         recognized = true;
       }
-    } else if (rawSegments.length === 3 && section === 'exhibitions' && rawSegments[2] === 'editor') {
+    } else if (
+      rawSegments.length === 3 &&
+      (section === 'exhibitions' || section === 'galleries') &&
+      rawSegments[2] === 'editor'
+    ) {
       const decodedId = safeDecodeSegment(rawSegments[1]);
       if (decodedId) {
         entityId = decodedId;

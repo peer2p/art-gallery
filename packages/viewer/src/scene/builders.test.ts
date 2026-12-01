@@ -289,4 +289,64 @@ describe('@art-gallery/viewer 3D builders & UI utils', () => {
     scene.dispose();
     engine.dispose();
   });
+
+  it('positions the sold indicator dot outside the outer frame border for wide frames', async () => {
+    const engine = new NullEngine();
+    const scene = new Scene(engine);
+
+    const unframedSold: ResolvedPlacement = {
+      ...TEST_PAINTING_PLACEMENT,
+      id: 'placement-sold-unframed',
+      frame: null,
+      artwork: {
+        ...TEST_PAINTING_PLACEMENT.artwork,
+        id: 'art-sold-unframed',
+        saleStatus: 'sold',
+      },
+    };
+
+    const unframedRoot = await renderPlacementInScene(unframedSold, scene);
+    const unframedDot = unframedRoot.getChildMeshes().find((m) => m.name === 'sold_dot_art-sold-unframed');
+    expect(unframedDot).toBeDefined();
+    expect(unframedDot!.position.x).toBeCloseTo(1.4 / 2 + 0.08, 4);
+    expect(unframedDot!.position.y).toBeCloseTo(-1.0 / 2 + 0.04, 4);
+
+    const wideFrameSold: ResolvedPlacement = {
+      ...TEST_PAINTING_PLACEMENT,
+      id: 'placement-sold-framed',
+      frame: {
+        ...TEST_FRAME,
+        profileWidthCm: 12,
+        matboardWidthCm: 8,
+        paddingCm: 2,
+      },
+      artwork: {
+        ...TEST_PAINTING_PLACEMENT.artwork,
+        id: 'art-sold-framed',
+        saleStatus: 'sold',
+      },
+    };
+
+    const framedRoot = await renderPlacementInScene(wideFrameSold, scene);
+    const framedDot = framedRoot.getChildMeshes().find((m) => m.name === 'sold_dot_art-sold-framed');
+    expect(framedDot).toBeDefined();
+
+    // Outer frame border = (12 + 8 + 2) cm = 0.22 m
+    const frameBorderM = 0.22;
+    expect(framedDot!.position.x).toBeCloseTo(1.4 / 2 + frameBorderM + 0.08, 4);
+    expect(framedDot!.position.y).toBeCloseTo(-(1.0 / 2 + frameBorderM) + 0.04, 4);
+
+    // Ensure the dot sits strictly to the right of the right frame bar's outer edge
+    const rightBar = framedRoot.getChildMeshes().find((m) => m.name === 'frame_placement-sold-framed_right');
+    expect(rightBar).toBeDefined();
+    const rightPositions = rightBar!.getVerticesData(VertexBuffer.PositionKind)!;
+    let maxFrameX = -Infinity;
+    for (let i = 0; i < rightPositions.length; i += 3) {
+      if (rightPositions[i] > maxFrameX) maxFrameX = rightPositions[i];
+    }
+    expect(framedDot!.position.x - 0.018).toBeGreaterThan(maxFrameX);
+
+    scene.dispose();
+    engine.dispose();
+  });
 });

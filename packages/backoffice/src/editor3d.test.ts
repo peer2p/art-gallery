@@ -3,6 +3,7 @@ import {
   buildArtworkPreviewSpec,
   filterArtworksByArtist,
   formatAngleDeg,
+  isInheritedDecorationPlacement,
   pickInitialArtistId,
   sortArtistsByName,
 } from './editor3d.js';
@@ -90,5 +91,13 @@ describe('@art-gallery/backoffice PlacementEditor3D helpers', () => {
     expect(sculptureSpec.kind).toBe('sculpture');
     expect(sculptureSpec.frame).toBeNull();
     expect(sculptureSpec.pedestal).toEqual({ widthCm: 45, depthCm: 45, heightCm: 110 });
+  });
+
+  it('identifies gallery-inherited decorations only when editing an exhibition', () => {
+    expect(isInheritedDecorationPlacement(false, { source: 'gallery' })).toBe(true);
+    expect(isInheritedDecorationPlacement(false, { source: 'exhibition' })).toBe(false);
+    expect(isInheritedDecorationPlacement(false, {})).toBe(false);
+    expect(isInheritedDecorationPlacement(true, { source: 'gallery' })).toBe(false);
+    expect(isInheritedDecorationPlacement(false, null)).toBe(false);
   });
 });

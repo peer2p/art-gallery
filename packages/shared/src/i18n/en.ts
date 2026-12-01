@@ -126,6 +126,7 @@ export const en: TranslationDictionary = {
   'backoffice.galleries.formCreate': 'New Gallery (3D Room)',
   'backoffice.galleries.formEdit': 'Edit Gallery',
   'backoffice.galleries.listTitle': 'Galleries',
+  'backoffice.galleries.decorateIn3d': 'Decorate Gallery',
   'backoffice.galleries.widthMeters': 'Width (m)',
   'backoffice.galleries.depthMeters': 'Depth (m)',
   'backoffice.galleries.heightMeters': 'Height (m)',
@@ -486,7 +487,11 @@ export const en: TranslationDictionary = {
   'backoffice.subscribers.listTitle': 'Newsletter Subscribers',
 
   'backoffice.editor.back': '← Back to Exhibitions',
+  'backoffice.editor.backToGalleries': '← Back to Galleries',
   'backoffice.editor.heading': 'Hang Exhibition: {{title}}',
+  'backoffice.editor.headingGallery': 'Decorate Gallery: {{name}}',
+  'backoffice.editor.inheritedDecorationStatus':
+    '“{{name}}” is inherited from the gallery and can only be edited in “Decorate Gallery”.',
   'backoffice.editor.selectArtist': 'Artist:',
   'backoffice.editor.selectArtwork': 'Artwork:',
   'backoffice.editor.noArtworksForArtist': 'No artworks for this artist',

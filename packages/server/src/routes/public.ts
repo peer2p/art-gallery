@@ -15,6 +15,7 @@ import {
   exhibitions,
   frames,
   galleries,
+  galleryDecorationPlacements,
   gallerists,
   inquiries,
   newsletterSubscribers,
@@ -167,14 +168,24 @@ export function registerPublicRoutes(app: FastifyInstance, db: Database, config:
       })
       .filter((item): item is NonNullable<typeof item> => item !== null);
 
-    const decorationPlacementRows = await db
-      .select()
-      .from(exhibitionDecorationPlacements)
-      .where(eq(exhibitionDecorationPlacements.exhibitionId, exhibition.id));
+    const [galleryDecorationPlacementRows, decorationPlacementRows] = await Promise.all([
+      db
+        .select()
+        .from(galleryDecorationPlacements)
+        .where(eq(galleryDecorationPlacements.galleryId, gallery.id)),
+      db
+        .select()
+        .from(exhibitionDecorationPlacements)
+        .where(eq(exhibitionDecorationPlacements.exhibitionId, exhibition.id)),
+    ]);
 
     const ruleDecorationIds = (gallery.proceduralConfig?.decorations ?? []).map((r) => r.decorationId);
     const allDecorationIds = [
-      ...new Set([...ruleDecorationIds, ...decorationPlacementRows.map((p) => p.decorationId)]),
+      ...new Set([
+        ...ruleDecorationIds,
+        ...galleryDecorationPlacementRows.map((p) => p.decorationId),
+        ...decorationPlacementRows.map((p) => p.decorationId),
+      ]),
     ];
     const decorationRows = allDecorationIds.length
       ? await db.select().from(decorations).where(inArray(decorations.id, allDecorationIds))
@@ -191,13 +202,35 @@ export function registerPublicRoutes(app: FastifyInstance, db: Database, config:
       ]),
     );
 
-    const resolvedDecorationPlacements = decorationPlacementRows
+    const resolvedGalleryDecorationPlacements = galleryDecorationPlacementRows
       .map((dp) => {
         const decoration = decorationById.get(dp.decorationId);
         if (!decoration) return null;
-        return { ...dp, decoration };
+        return {
+          ...dp,
+          exhibitionId: exhibition.id,
+          source: 'gallery' as const,
+          decoration,
+        };
       })
       .filter((item): item is NonNullable<typeof item> => item !== null);
+
+    const resolvedExhibitionDecorationPlacements = decorationPlacementRows
+      .map((dp) => {
+        const decoration = decorationById.get(dp.decorationId);
+        if (!decoration) return null;
+        return {
+          ...dp,
+          source: 'exhibition' as const,
+          decoration,
+        };
+      })
+      .filter((item): item is NonNullable<typeof item> => item !== null);
+
+    const resolvedDecorationPlacements = [
+      ...resolvedGalleryDecorationPlacements,
+      ...resolvedExhibitionDecorationPlacements,
+    ];
 
     return {
       exhibition: {

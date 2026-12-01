@@ -260,6 +260,22 @@ export const exhibitionDecorationPlacements = pgTable('exhibition_decoration_pla
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
 });
 
+export const galleryDecorationPlacements = pgTable('gallery_decoration_placements', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  galleryId: uuid('gallery_id')
+    .notNull()
+    .references(() => galleries.id, { onDelete: 'cascade' }),
+  decorationId: uuid('decoration_id')
+    .notNull()
+    .references(() => decorations.id, { onDelete: 'cascade' }),
+  position: jsonb('position').$type<Vector3>().notNull(),
+  rotation: jsonb('rotation').$type<Vector3>().notNull(),
+  surfaceNormal: jsonb('surface_normal').$type<Vector3 | null>(),
+  scaleOverride: doublePrecision('scale_override').notNull().default(1),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
 export const artworkLikes = pgTable(
   'artwork_likes',
   {

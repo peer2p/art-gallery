@@ -7,6 +7,8 @@ import {
   createArtworkSchema,
   createDecorationPlacementSchema,
   updateDecorationPlacementSchema,
+  createGalleryDecorationPlacementSchema,
+  updateGalleryDecorationPlacementSchema,
   createDecorationSchema,
   createExhibitionSchema,
   createFrameSchema,
@@ -32,6 +34,7 @@ import {
   exhibitions,
   frames,
   galleries,
+  galleryDecorationPlacements,
   gallerists,
   inquiries,
   instanceSettings,
@@ -771,6 +774,62 @@ export function registerAdminRoutes(app: FastifyInstance, db: Database, config: 
         .where(eq(exhibitionDecorationPlacements.id, request.params.id))
         .returning();
       if (!deleted) return reply.status(404).send({ error: 'Decoration placement not found' });
+      return { deleted: true, id: deleted.id };
+    },
+  );
+
+  // --- Gallery Decoration Placements ---
+  app.get<{ Params: { galleryId: string } }>(
+    '/api/admin/galleries/:galleryId/decoration-placements',
+    { preHandler },
+    async (request) => {
+      return db
+        .select()
+        .from(galleryDecorationPlacements)
+        .where(eq(galleryDecorationPlacements.galleryId, request.params.galleryId));
+    },
+  );
+
+  app.post<{ Params: { galleryId: string } }>(
+    '/api/admin/galleries/:galleryId/decoration-placements',
+    { preHandler },
+    async (request, reply) => {
+      const body = typeof request.body === 'object' && request.body !== null ? request.body : {};
+      const parsed = createGalleryDecorationPlacementSchema.safeParse({
+        ...body,
+        galleryId: request.params.galleryId,
+      });
+      if (!parsed.success) return reply.status(400).send({ error: 'Validation failed', details: parsed.error.flatten() });
+      const [created] = await db.insert(galleryDecorationPlacements).values(parsed.data).returning();
+      return reply.status(201).send(created);
+    },
+  );
+
+  app.patch<{ Params: { id: string } }>(
+    '/api/admin/gallery-decoration-placements/:id',
+    { preHandler },
+    async (request, reply) => {
+      const parsed = updateGalleryDecorationPlacementSchema.safeParse(request.body);
+      if (!parsed.success) return reply.status(400).send({ error: 'Validation failed', details: parsed.error.flatten() });
+      const [updated] = await db
+        .update(galleryDecorationPlacements)
+        .set({ ...parsed.data, updatedAt: new Date() })
+        .where(eq(galleryDecorationPlacements.id, request.params.id))
+        .returning();
+      if (!updated) return reply.status(404).send({ error: 'Gallery decoration placement not found' });
+      return updated;
+    },
+  );
+
+  app.delete<{ Params: { id: string } }>(
+    '/api/admin/gallery-decoration-placements/:id',
+    { preHandler },
+    async (request, reply) => {
+      const [deleted] = await db
+        .delete(galleryDecorationPlacements)
+        .where(eq(galleryDecorationPlacements.id, request.params.id))
+        .returning();
+      if (!deleted) return reply.status(404).send({ error: 'Gallery decoration placement not found' });
       return { deleted: true, id: deleted.id };
     },
   );

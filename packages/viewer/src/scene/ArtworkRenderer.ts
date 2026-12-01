@@ -315,13 +315,16 @@ export async function renderPlacementInScene(
     const d = Math.max(artwork.depthCm / 100, 0.015);
     const cornerRadiusM = Math.max(0, (artwork.cornerRadiusMm ?? 3) / 1000);
     const zOffset = placement.frame?.matboardWidthCm ? 0.008 : 0.004;
+    const frameBorderM =
+      placement.frame && placement.frame.type === 'procedural'
+        ? Math.max(0.002, placement.frame.profileWidthCm / 100) +
+          Math.max(0, placement.frame.matboardWidthCm / 100) +
+          Math.max(0, (placement.frame.paddingCm ?? 0) / 100)
+        : 0;
 
     // Soft contact shadow on the wall behind the canvas/frame so depth/relief reads clearly
     if (options.renderWallShadow !== false) {
-      const frameExtra =
-        placement.frame && placement.frame.type === 'procedural'
-          ? (placement.frame.profileWidthCm + placement.frame.matboardWidthCm + (placement.frame.paddingCm ?? 0)) * 2 / 100
-          : 0;
+      const frameExtra = frameBorderM * 2;
       const outerD =
         placement.frame && placement.frame.type === 'procedural'
           ? Math.max(d, placement.frame.profileDepthCm / 100)
@@ -399,7 +402,7 @@ export async function renderPlacementInScene(
     // Subtle red dot indicator next to sold artworks (museum convention)
     if (artwork.saleStatus === 'sold') {
       const dot = MeshBuilder.CreateDisc(`sold_dot_${artwork.id}`, { radius: 0.018 }, scene);
-      dot.position = new Vector3(w / 2 + 0.08, -h / 2 + 0.04, 0.005);
+      dot.position = new Vector3(w / 2 + frameBorderM + 0.08, -(h / 2 + frameBorderM) + 0.04, 0.005);
       dot.rotation.y = Math.PI;
       const dotMat = new PBRMaterial(`sold_dot_mat_${artwork.id}`, scene);
       dotMat.albedoColor = Color3.FromHexString('#dc2626');

@@ -77,6 +77,13 @@ export function buildArtworkPreviewSpec(
   };
 }
 
+export function isInheritedDecorationPlacement(
+  isGalleryMode: boolean,
+  placement: Pick<ResolvedDecorationPlacement, 'source'> | null | undefined,
+): boolean {
+  return !isGalleryMode && placement?.source === 'gallery';
+}
+
 export class PlacementEditor3D {
   private engine: GalleryEngine | null = null;
   private dialog: HTMLDialogElement | null = null;
@@ -100,7 +107,7 @@ export class PlacementEditor3D {
 
   constructor(
     private readonly container: HTMLElement,
-    private readonly exhibition: ApiEntity,
+    private readonly exhibition: ApiEntity | null,
     private readonly gallery: ApiEntity,
     private readonly artworks: ApiEntity[],
     private readonly artists: ApiEntity[],
@@ -111,12 +118,27 @@ export class PlacementEditor3D {
     private readonly onBack: () => void,
   ) {}
 
+  private get isGalleryMode(): boolean {
+    return this.exhibition === null;
+  }
+
   public async mount(): Promise<void> {
+    this.mode = this.isGalleryMode ? 'decorations' : 'artworks';
     this.selectedArtistId = pickInitialArtistId(this.artists, this.artworks);
     const initialArtworks = filterArtworksByArtist(this.artworks, this.selectedArtistId);
     this.selectedArtworkId = initialArtworks[0]?.id ?? '';
     this.selectedDecorationId = this.decorations[0]?.id ?? '';
     this.decorationRotationDeg = stepRotationDeg(Number(this.decorations[0]?.rotationYDeg ?? 0), 0);
+
+    const backLabel = this.isGalleryMode
+      ? this.t('backoffice.editor.backToGalleries')
+      : this.t('backoffice.editor.back');
+    const headingText = this.isGalleryMode
+      ? this.t('backoffice.editor.headingGallery', { name: String(this.gallery.name ?? '') })
+      : this.t('backoffice.editor.heading', { title: String(this.exhibition?.title ?? '') });
+    const initialHint = this.isGalleryMode
+      ? this.t('backoffice.editor.hintDecorations')
+      : this.t('backoffice.editor.hintArtworks');
 
     const dialog = document.createElement('dialog');
     dialog.className = 'bo-editor-dialog';
@@ -125,18 +147,22 @@ export class PlacementEditor3D {
       <div class="bo-editor-shell">
         <header class="bo-editor-header">
           <div class="bo-editor-header-left">
-            <button type="button" class="bo-btn bo-btn--secondary bo-btn--sm" data-back>${escapeHtml(this.t('backoffice.editor.back'))}</button>
-            <h1 id="bo-editor-title" class="bo-editor-title">${escapeHtml(this.t('backoffice.editor.heading', { title: String(this.exhibition.title ?? '') }))}</h1>
+            <button type="button" class="bo-btn bo-btn--secondary bo-btn--sm" data-back>${escapeHtml(backLabel)}</button>
+            <h1 id="bo-editor-title" class="bo-editor-title">${escapeHtml(headingText)}</h1>
           </div>
-          <div class="bo-segmented" role="group">
+          ${
+            this.isGalleryMode
+              ? ''
+              : `<div class="bo-segmented" role="group">
             <button type="button" class="bo-segmented-btn" data-mode="artworks" aria-pressed="true">${escapeHtml(this.t('backoffice.editor.modeArtworks'))}</button>
             <button type="button" class="bo-segmented-btn" data-mode="decorations" aria-pressed="false">${escapeHtml(this.t('backoffice.editor.modeDecorations'))}</button>
-          </div>
-          <span class="bo-editor-hint" data-editor-hint>${escapeHtml(this.t('backoffice.editor.hintArtworks'))}</span>
+          </div>`
+          }
+          <span class="bo-editor-hint" data-editor-hint>${escapeHtml(initialHint)}</span>
         </header>
 
         <div class="bo-editor-toolbar">
-          <div class="bo-editor-panel" data-panel="artworks">
+          <div class="bo-editor-panel" data-panel="artworks"${this.isGalleryMode ? ' hidden' : ''}>
             <div class="bo-toolbar-group">
               <label class="bo-inline-label">
                 ${escapeHtml(this.t('backoffice.editor.selectArtist'))}
@@ -173,7 +199,7 @@ export class PlacementEditor3D {
             </div>
           </div>
 
-          <div class="bo-editor-panel" data-panel="decorations" hidden>
+          <div class="bo-editor-panel" data-panel="decorations"${this.isGalleryMode ? '' : ' hidden'}>
             <div class="bo-toolbar-group">
               <label class="bo-inline-label">
                 ${escapeHtml(this.t('backoffice.editor.selectDecoration'))}
@@ -397,10 +423,18 @@ export class PlacementEditor3D {
     if (!canvas) return;
 
     try {
-      const [existingPlacements, existingDecorationPlacements] = await Promise.all([
-        api.listPlacements(this.exhibition.id),
-        api.listDecorationPlacements(this.exhibition.id),
-      ]);
+      const [existingPlacements, existingGalleryDecorationPlacements, existingExhibitionDecorationPlacements] =
+        this.isGalleryMode || !this.exhibition
+          ? [
+              [] as ApiEntity[],
+              await api.listGalleryDecorationPlacements(this.gallery.id),
+              [] as ApiEntity[],
+            ]
+          : await Promise.all([
+              api.listPlacements(this.exhibition.id),
+              api.listGalleryDecorationPlacements(this.gallery.id),
+              api.listDecorationPlacements(this.exhibition.id),
+            ]);
 
       this.placementsByArtwork.clear();
       for (const p of existingPlacements) {
@@ -409,8 +443,10 @@ export class PlacementEditor3D {
         list.push(p.id);
         this.placementsByArtwork.set(artId, list);
       }
-      this.refreshArtistOptions();
-      this.refreshArtworkOptions();
+      if (!this.isGalleryMode) {
+        this.refreshArtistOptions();
+        this.refreshArtworkOptions();
+      }
       this.refreshDecorationOptions();
 
       this.engine = new GalleryEngine(canvas, {
@@ -431,9 +467,17 @@ export class PlacementEditor3D {
       this.engine.setEditCategory(this.mode);
       this.engine.setGuideGrid(this.guideGrid);
 
-      const payload = this.buildPayload(existingPlacements, existingDecorationPlacements);
+      const payload = this.buildPayload(
+        existingPlacements,
+        existingGalleryDecorationPlacements,
+        existingExhibitionDecorationPlacements,
+      );
       await this.engine.loadExhibition(payload);
-      this.syncArtworkPreview();
+      if (this.isGalleryMode) {
+        this.syncDecorationPreview();
+      } else {
+        this.syncArtworkPreview();
+      }
       requestAnimationFrame(() => this.engine?.resize());
     } catch (err) {
       this.showStatus(this.t('backoffice.editor.loadError', { details: String(err) }), 8000);
@@ -511,6 +555,17 @@ export class PlacementEditor3D {
   }
 
   private selectDecorationPlacement(placement: ResolvedDecorationPlacement | null): void {
+    if (placement && isInheritedDecorationPlacement(this.isGalleryMode, placement)) {
+      this.selectedDecorationPlacement = null;
+      this.engine?.setSelectedDecorationPlacement(null);
+      const group = this.dialog?.querySelector<HTMLElement>('[data-selected-dec-group]');
+      if (group) group.hidden = true;
+      this.showStatus(
+        this.t('backoffice.editor.inheritedDecorationStatus', { name: placement.decoration.name }),
+      );
+      return;
+    }
+
     this.selectedDecorationPlacement = placement;
     this.engine?.setSelectedDecorationPlacement(placement?.id ?? null);
 
@@ -536,7 +591,7 @@ export class PlacementEditor3D {
 
   private async handleRotateSelectedDecoration(deltaDeg: number): Promise<void> {
     const sel = this.selectedDecorationPlacement;
-    if (!sel) return;
+    if (!sel || isInheritedDecorationPlacement(this.isGalleryMode, sel)) return;
 
     const currentDeg = Math.round(((sel.rotation?.y ?? 0) * 180) / Math.PI);
     const nextDeg = stepRotationDeg(currentDeg, deltaDeg);
@@ -559,10 +614,15 @@ export class PlacementEditor3D {
     const nextRot = { x: 0, y: nextRotRad, z: 0 };
 
     try {
-      await api.updateDecorationPlacement(sel.id, {
+      const updatePayload = {
         position: nextPos,
         rotation: nextRot,
-      });
+      };
+      if (this.isGalleryMode) {
+        await api.updateGalleryDecorationPlacement(sel.id, updatePayload);
+      } else {
+        await api.updateDecorationPlacement(sel.id, updatePayload);
+      }
       const updated: ResolvedDecorationPlacement = {
         ...sel,
         position: nextPos,
@@ -695,8 +755,19 @@ export class PlacementEditor3D {
   }
 
   private async handleRemoveDecorationPlacement(placement: ResolvedDecorationPlacement): Promise<void> {
+    if (isInheritedDecorationPlacement(this.isGalleryMode, placement)) {
+      this.showStatus(
+        this.t('backoffice.editor.inheritedDecorationStatus', { name: placement.decoration.name }),
+      );
+      return;
+    }
+
     try {
-      await api.deleteDecorationPlacement(placement.id);
+      if (this.isGalleryMode) {
+        await api.deleteGalleryDecorationPlacement(placement.id);
+      } else {
+        await api.deleteDecorationPlacement(placement.id);
+      }
       this.engine?.removeDecorationPlacement(placement.id);
       if (this.selectedDecorationPlacement?.id === placement.id) {
         this.selectDecorationPlacement(null);
@@ -726,28 +797,36 @@ export class PlacementEditor3D {
       // Decals can be projected onto both walls (signs, ornaments) and floors (rugs, markings)
       if (decSpec.type === 'decal') {
         if (pick.placementType !== 'wall' && pick.placementType !== 'floor') return;
+        const decalData = {
+          decorationId: dec.id,
+          position: {
+            x: Number(pick.position.x.toFixed(4)),
+            y: Number(pick.position.y.toFixed(4)),
+            z: Number(pick.position.z.toFixed(4)),
+          },
+          rotation: { x: 0, y: rotRad, z: 0 },
+          surfaceNormal: pick.normal
+            ? {
+                x: Number(pick.normal.x.toFixed(4)),
+                y: Number(pick.normal.y.toFixed(4)),
+                z: Number(pick.normal.z.toFixed(4)),
+              }
+            : pick.placementType === 'floor'
+              ? { x: 0, y: 1, z: 0 }
+              : { x: 0, y: 0, z: 1 },
+          scaleOverride: 1,
+        };
         try {
-          const created = await api.createDecorationPlacement(this.exhibition.id, {
-            exhibitionId: this.exhibition.id,
-            decorationId: dec.id,
-            position: {
-              x: Number(pick.position.x.toFixed(4)),
-              y: Number(pick.position.y.toFixed(4)),
-              z: Number(pick.position.z.toFixed(4)),
-            },
-            rotation: { x: 0, y: rotRad, z: 0 },
-            surfaceNormal: pick.normal
-              ? {
-                  x: Number(pick.normal.x.toFixed(4)),
-                  y: Number(pick.normal.y.toFixed(4)),
-                  z: Number(pick.normal.z.toFixed(4)),
-                }
-              : pick.placementType === 'floor'
-                ? { x: 0, y: 1, z: 0 }
-                : { x: 0, y: 0, z: 1 },
-            scaleOverride: 1,
-          });
-          const resolved = this.resolveDecorationPlacement(created);
+          const created = this.isGalleryMode || !this.exhibition
+            ? await api.createGalleryDecorationPlacement(this.gallery.id, {
+                galleryId: this.gallery.id,
+                ...decalData,
+              })
+            : await api.createDecorationPlacement(this.exhibition.id, {
+                exhibitionId: this.exhibition.id,
+                ...decalData,
+              });
+          const resolved = this.resolveDecorationPlacement(created, this.isGalleryMode ? 'gallery' : 'exhibition');
           if (resolved) {
             await this.engine?.addOrUpdateDecorationPlacement(resolved);
             this.selectDecorationPlacement(resolved);
@@ -782,15 +861,24 @@ export class PlacementEditor3D {
       const finalX = clamped ? clamped.x : pick.position.x;
       const finalZ = clamped ? clamped.z : pick.position.z;
 
+      const floorDecData = {
+        decorationId: dec.id,
+        position: { x: finalX, y: 0, z: finalZ },
+        rotation: { x: 0, y: rotRad, z: 0 },
+        scaleOverride: 1,
+      };
+
       try {
-        const created = await api.createDecorationPlacement(this.exhibition.id, {
-          exhibitionId: this.exhibition.id,
-          decorationId: dec.id,
-          position: { x: finalX, y: 0, z: finalZ },
-          rotation: { x: 0, y: rotRad, z: 0 },
-          scaleOverride: 1,
-        });
-        const resolved = this.resolveDecorationPlacement(created);
+        const created = this.isGalleryMode || !this.exhibition
+          ? await api.createGalleryDecorationPlacement(this.gallery.id, {
+              galleryId: this.gallery.id,
+              ...floorDecData,
+            })
+          : await api.createDecorationPlacement(this.exhibition.id, {
+              exhibitionId: this.exhibition.id,
+              ...floorDecData,
+            });
+        const resolved = this.resolveDecorationPlacement(created, this.isGalleryMode ? 'gallery' : 'exhibition');
         if (resolved) {
           await this.engine?.addOrUpdateDecorationPlacement(resolved);
           this.selectDecorationPlacement(resolved);
@@ -857,6 +945,8 @@ export class PlacementEditor3D {
       );
     }
 
+    if (!this.exhibition) return;
+
     try {
       const created = await api.createPlacement(this.exhibition.id, {
         exhibitionId: this.exhibition.id,
@@ -891,7 +981,11 @@ export class PlacementEditor3D {
     }
   }
 
-  private buildPayload(placements: ApiEntity[], decPlacements: ApiEntity[]): ExhibitionPayload {
+  private buildPayload(
+    placements: ApiEntity[],
+    galleryDecPlacements: ApiEntity[],
+    exhibitionDecPlacements: ApiEntity[],
+  ): ExhibitionPayload {
     const defaultMeta = {
       spawnPosition: { x: 0, y: 1.65, z: 5 },
       spawnRotationY: Math.PI,
@@ -901,19 +995,25 @@ export class PlacementEditor3D {
     };
 
     const galleryDecorations: DecorationSpec[] = this.decorations.map((d) => this.toDecorationSpec(d));
+    const resolvedGalleryDecs = galleryDecPlacements
+      .map((dp) => this.resolveDecorationPlacement(dp, 'gallery'))
+      .filter((dp): dp is ResolvedDecorationPlacement => dp !== null);
+    const resolvedExhibitionDecs = exhibitionDecPlacements
+      .map((dp) => this.resolveDecorationPlacement(dp, 'exhibition'))
+      .filter((dp): dp is ResolvedDecorationPlacement => dp !== null);
 
     return {
       exhibition: {
-        id: this.exhibition.id,
-        slug: String(this.exhibition.slug ?? ''),
-        title: String(this.exhibition.title ?? ''),
-        subtitle: String(this.exhibition.subtitle ?? ''),
-        description: String(this.exhibition.description ?? ''),
-        startsAt: (this.exhibition.startsAt as string | null) ?? null,
-        endsAt: (this.exhibition.endsAt as string | null) ?? null,
+        id: this.exhibition?.id ?? this.gallery.id,
+        slug: String(this.exhibition?.slug ?? this.gallery.slug ?? ''),
+        title: String(this.exhibition?.title ?? this.gallery.name ?? ''),
+        subtitle: String(this.exhibition?.subtitle ?? ''),
+        description: String(this.exhibition?.description ?? ''),
+        startsAt: (this.exhibition?.startsAt as string | null) ?? null,
+        endsAt: (this.exhibition?.endsAt as string | null) ?? null,
         posterUrl: null,
-        themeConfig: (this.exhibition.themeConfig ?? {}) as ExhibitionPayload['exhibition']['themeConfig'],
-        sceneConfig: (this.exhibition.sceneConfig ?? {
+        themeConfig: (this.exhibition?.themeConfig ?? {}) as ExhibitionPayload['exhibition']['themeConfig'],
+        sceneConfig: (this.exhibition?.sceneConfig ?? {
           guidedTourEnabled: true,
           guidedTourSpeed: 1.2,
           guidedTourDwellSeconds: 5,
@@ -932,9 +1032,7 @@ export class PlacementEditor3D {
         .map((p) => this.resolvePlacement(p))
         .filter((p): p is ExhibitionPayload['placements'][number] => p !== null),
       galleryDecorations,
-      decorationPlacements: decPlacements
-        .map((dp) => this.resolveDecorationPlacement(dp))
-        .filter((dp): dp is ResolvedDecorationPlacement => dp !== null),
+      decorationPlacements: [...resolvedGalleryDecs, ...resolvedExhibitionDecs],
     };
   }
 
@@ -958,12 +1056,17 @@ export class PlacementEditor3D {
     };
   }
 
-  private resolveDecorationPlacement(dp: ApiEntity): ResolvedDecorationPlacement | null {
+  private resolveDecorationPlacement(
+    dp: ApiEntity,
+    source: 'gallery' | 'exhibition' = 'exhibition',
+  ): ResolvedDecorationPlacement | null {
     const dec = this.decorations.find((d) => d.id === dp.decorationId);
     if (!dec) return null;
     return {
       id: dp.id,
-      exhibitionId: String(dp.exhibitionId),
+      exhibitionId: dp.exhibitionId ? String(dp.exhibitionId) : this.exhibition?.id,
+      galleryId: dp.galleryId ? String(dp.galleryId) : this.gallery.id,
+      source,
       decorationId: String(dp.decorationId),
       position: dp.position as { x: number; y: number; z: number },
       rotation: dp.rotation as { x: number; y: number; z: number },

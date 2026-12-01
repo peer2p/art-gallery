@@ -3,9 +3,11 @@ import {
   createArtworkSchema,
   createExhibitionSchema,
   createFrameSchema,
+  createGalleryDecorationPlacementSchema,
   createGalleristSchema,
   createGallerySchema,
   proceduralGalleryConfigSchema,
+  updateGalleryDecorationPlacementSchema,
 } from './schemas.js';
 import { GALLERY_ARCHITECTURAL_PRESETS, getGalleryArchitecturalPreset } from './galleryPresets.js';
 
@@ -18,6 +20,31 @@ describe('@art-gallery/shared schemas', () => {
 
     expect(parsed.modelType).toBe('procedural');
     expect(parsed.modelMetadata.wallMeshPrefix).toBe('wall_');
+  });
+
+  it('validates gallery decoration placement creation and partial updates', () => {
+    const parsed = createGalleryDecorationPlacementSchema.parse({
+      galleryId: '11111111-1111-4111-8111-111111111111',
+      decorationId: '22222222-2222-4222-8222-222222222222',
+      position: { x: 1.5, y: 0, z: -2.25 },
+    });
+
+    expect(parsed.rotation).toEqual({ x: 0, y: 0, z: 0 });
+    expect(parsed.scaleOverride).toBe(1);
+
+    const patch = updateGalleryDecorationPlacementSchema.parse({
+      rotation: { x: 0, y: 1.5708, z: 0 },
+    });
+    expect(patch.rotation).toEqual({ x: 0, y: 1.5708, z: 0 });
+    expect(patch.galleryId).toBeUndefined();
+
+    expect(() =>
+      createGalleryDecorationPlacementSchema.parse({
+        galleryId: 'not-a-uuid',
+        decorationId: '22222222-2222-4222-8222-222222222222',
+        position: { x: 0, y: 0, z: 0 },
+      }),
+    ).toThrow();
   });
 
   it('rejects invalid slugs', () => {

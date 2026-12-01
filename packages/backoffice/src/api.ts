@@ -107,6 +107,21 @@ export const api = {
   deleteDecorationPlacement: (placementId: string) =>
     request<{ deleted: boolean }>(`/api/admin/decoration-placements/${placementId}`, { method: 'DELETE' }),
 
+  listGalleryDecorationPlacements: (galleryId: string) =>
+    request<ApiEntity[]>(`/api/admin/galleries/${galleryId}/decoration-placements`),
+  createGalleryDecorationPlacement: (galleryId: string, payload: unknown) =>
+    request<ApiEntity>(`/api/admin/galleries/${galleryId}/decoration-placements`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  updateGalleryDecorationPlacement: (placementId: string, payload: unknown) =>
+    request<ApiEntity>(`/api/admin/gallery-decoration-placements/${placementId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+  deleteGalleryDecorationPlacement: (placementId: string) =>
+    request<{ deleted: boolean }>(`/api/admin/gallery-decoration-placements/${placementId}`, { method: 'DELETE' }),
+
   uploadAsset: async (file: File, kind?: string, name?: string): Promise<{ id: string; url: string }> => {
     const fd = new FormData();
     fd.append('file', file);

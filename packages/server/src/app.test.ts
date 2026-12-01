@@ -2,6 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { buildApp } from './app.js';
 import { loadConfig } from './config.js';
 import type { Database } from './db/index.js';
+import {
+  decorations,
+  exhibitionDecorationPlacements,
+  exhibitionPlacements,
+  exhibitions,
+  galleries,
+  galleryDecorationPlacements,
+} from './db/schema.js';
 
 const testConfig = loadConfig({
   NODE_ENV: 'test',
@@ -75,6 +83,237 @@ describe('@art-gallery/server auth & health', () => {
       headers: { 'x-api-key': 'cms-test-key-123' },
     });
     expect(res.statusCode).toBe(404);
+    await app.close();
+  });
+
+  it('validates and serves gallery decoration placement CRUD endpoints', async () => {
+    const galleryId = '11111111-1111-4111-8111-111111111111';
+    const decorationId = '22222222-2222-4222-8222-222222222222';
+    const placementId = '33333333-3333-4333-8333-333333333333';
+
+    const storedRows = [
+      {
+        id: placementId,
+        galleryId,
+        decorationId,
+        position: { x: 1, y: 0, z: -2 },
+        rotation: { x: 0, y: 0, z: 0 },
+        surfaceNormal: null,
+        scaleOverride: 1,
+      },
+    ];
+
+    const mockDb = {
+      select: () => ({
+        from: (table: unknown) => ({
+          where: async () => (table === galleryDecorationPlacements ? storedRows : []),
+        }),
+      }),
+      insert: () => ({
+        values: (data: Record<string, unknown>) => ({
+          returning: async () => [{ id: placementId, ...data }],
+        }),
+      }),
+      update: () => ({
+        set: (data: Record<string, unknown>) => ({
+          where: () => ({
+            returning: async () => [{ ...storedRows[0], ...data }],
+          }),
+        }),
+      }),
+      delete: () => ({
+        where: () => ({
+          returning: async () => [storedRows[0]],
+        }),
+      }),
+    } as unknown as Database;
+
+    const app = await buildApp(testConfig, { db: mockDb });
+    const headers = { 'x-api-key': 'cms-test-key-123' };
+
+    const invalidRes = await app.inject({
+      method: 'POST',
+      url: `/api/admin/galleries/${galleryId}/decoration-placements`,
+      headers,
+      payload: { decorationId: 'not-a-uuid', position: { x: 0, y: 0, z: 0 } },
+    });
+    expect(invalidRes.statusCode).toBe(400);
+
+    const createRes = await app.inject({
+      method: 'POST',
+      url: `/api/admin/galleries/${galleryId}/decoration-placements`,
+      headers,
+      payload: { decorationId, position: { x: 1, y: 0, z: -2 } },
+    });
+    expect(createRes.statusCode).toBe(201);
+    expect(createRes.json().galleryId).toBe(galleryId);
+
+    const listRes = await app.inject({
+      method: 'GET',
+      url: `/api/admin/galleries/${galleryId}/decoration-placements`,
+      headers,
+    });
+    expect(listRes.statusCode).toBe(200);
+    expect(listRes.json()).toHaveLength(1);
+
+    const patchRes = await app.inject({
+      method: 'PATCH',
+      url: `/api/admin/gallery-decoration-placements/${placementId}`,
+      headers,
+      payload: { rotation: { x: 0, y: 1.5708, z: 0 } },
+    });
+    expect(patchRes.statusCode).toBe(200);
+    expect(patchRes.json().rotation).toEqual({ x: 0, y: 1.5708, z: 0 });
+
+    const delRes = await app.inject({
+      method: 'DELETE',
+      url: `/api/admin/gallery-decoration-placements/${placementId}`,
+      headers,
+    });
+    expect(delRes.statusCode).toBe(200);
+    expect(delRes.json()).toEqual({ deleted: true, id: placementId });
+
+    await app.close();
+  });
+
+  it('inherits gallery decoration placements live when loading a public exhibition', async () => {
+    const galleryId = '11111111-1111-4111-8111-111111111111';
+    const exhibitionId = '44444444-4444-4444-8444-444444444444';
+    const galleryDecId = '55555555-5555-4555-8555-555555555555';
+    const exhibitionDecId = '66666666-6666-4666-8666-666666666666';
+
+    const mockExhibition = {
+      id: exhibitionId,
+      galleryId,
+      slug: 'autumn-show',
+      title: 'Autumn Show',
+      subtitle: '',
+      description: '',
+      status: 'published',
+      visibility: 'public',
+      startsAt: null,
+      endsAt: null,
+      posterAssetId: null,
+      accessCodeHash: null,
+      themeConfig: {},
+      sceneConfig: { guidedTourEnabled: true, guidedTourSpeed: 1.2, guidedTourDwellSeconds: 5 },
+    };
+
+    const mockGallery = {
+      id: galleryId,
+      name: 'Main Hall',
+      slug: 'main-hall',
+      modelType: 'procedural',
+      proceduralConfig: { decorations: [] },
+      modelAssetId: null,
+      modelMetadata: {},
+    };
+
+    const mockGalleryDecPlacement = {
+      id: 'gdp-1',
+      galleryId,
+      decorationId: galleryDecId,
+      position: { x: 2, y: 0, z: 1 },
+      rotation: { x: 0, y: 0, z: 0 },
+      surfaceNormal: null,
+      scaleOverride: 1,
+    };
+
+    const mockExhibitionDecPlacement = {
+      id: 'edp-1',
+      exhibitionId,
+      decorationId: exhibitionDecId,
+      position: { x: -2, y: 0, z: -1 },
+      rotation: { x: 0, y: 1.57, z: 0 },
+      surfaceNormal: null,
+      scaleOverride: 1,
+    };
+
+    const mockDecorations = [
+      {
+        id: galleryDecId,
+        name: 'Gallery Bench',
+        type: 'procedural',
+        proceduralKind: 'museum_bench',
+        modelAssetId: null,
+        textureAssetId: null,
+        decalWidthMeters: 1.2,
+        decalHeightMeters: 1.2,
+        decalOpacity: 1,
+        decalTintColor: '#ffffff',
+        collidable: true,
+        scale: 1,
+        alignX: 0.5,
+        alignZ: 0.5,
+        rotationYDeg: 0,
+      },
+      {
+        id: exhibitionDecId,
+        name: 'Exhibition Plant',
+        type: 'procedural',
+        proceduralKind: 'plant_pot',
+        modelAssetId: null,
+        textureAssetId: null,
+        decalWidthMeters: 1.2,
+        decalHeightMeters: 1.2,
+        decalOpacity: 1,
+        decalTintColor: '#ffffff',
+        collidable: true,
+        scale: 1,
+        alignX: 0.5,
+        alignZ: 0.5,
+        rotationYDeg: 0,
+      },
+    ];
+
+    const tableRows = new Map<unknown, unknown[]>([
+      [exhibitions, [mockExhibition]],
+      [galleries, [mockGallery]],
+      [exhibitionPlacements, []],
+      [galleryDecorationPlacements, [mockGalleryDecPlacement]],
+      [exhibitionDecorationPlacements, [mockExhibitionDecPlacement]],
+      [decorations, mockDecorations],
+    ]);
+
+    const mockDb = {
+      select: () => ({
+        from: (table: unknown) => {
+          const rows = tableRows.get(table) ?? [];
+          const query = Promise.resolve(rows) as Promise<unknown[]> & {
+            where: () => Promise<unknown[]> & { limit: () => Promise<unknown[]> };
+          };
+          query.where = () => {
+            const wherePromise = Promise.resolve(rows) as Promise<unknown[]> & {
+              limit: () => Promise<unknown[]>;
+            };
+            wherePromise.limit = () => Promise.resolve(rows);
+            return wherePromise;
+          };
+          return query;
+        },
+      }),
+    } as unknown as Database;
+
+    const app = await buildApp(testConfig, { db: mockDb });
+    const res = await app.inject({ method: 'GET', url: '/api/public/exhibitions/autumn-show' });
+    expect(res.statusCode).toBe(200);
+
+    const payload = res.json();
+    expect(payload.decorationPlacements).toHaveLength(2);
+    expect(payload.decorationPlacements[0]).toMatchObject({
+      id: 'gdp-1',
+      source: 'gallery',
+      exhibitionId,
+      galleryId,
+      decoration: { id: galleryDecId, name: 'Gallery Bench' },
+    });
+    expect(payload.decorationPlacements[1]).toMatchObject({
+      id: 'edp-1',
+      source: 'exhibition',
+      exhibitionId,
+      decoration: { id: exhibitionDecId, name: 'Exhibition Plant' },
+    });
+
     await app.close();
   });
 });

@@ -59,4 +59,29 @@ describe('@art-gallery/backoffice api client', () => {
     const [url] = fetchMock.mock.calls[0];
     expect(String(url)).toBe('/api/admin/artworks/art-1');
   });
+
+  it('calls gallery decoration placement endpoints with expected methods and URLs', async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(new Response(JSON.stringify([{ id: 'gdp-1' }]), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ id: 'gdp-2' }), { status: 201 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ id: 'gdp-2' }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ deleted: true }), { status: 200 }));
+
+    const list = await api.listGalleryDecorationPlacements('gal-1');
+    expect(list).toHaveLength(1);
+    expect(String(fetchMock.mock.calls[0][0])).toBe('/api/admin/galleries/gal-1/decoration-placements');
+
+    await api.createGalleryDecorationPlacement('gal-1', { galleryId: 'gal-1', decorationId: 'dec-1' });
+    expect(String(fetchMock.mock.calls[1][0])).toBe('/api/admin/galleries/gal-1/decoration-placements');
+    expect(fetchMock.mock.calls[1][1]?.method).toBe('POST');
+
+    await api.updateGalleryDecorationPlacement('gdp-2', { rotation: { x: 0, y: 1.57, z: 0 } });
+    expect(String(fetchMock.mock.calls[2][0])).toBe('/api/admin/gallery-decoration-placements/gdp-2');
+    expect(fetchMock.mock.calls[2][1]?.method).toBe('PATCH');
+
+    await api.deleteGalleryDecorationPlacement('gdp-2');
+    expect(String(fetchMock.mock.calls[3][0])).toBe('/api/admin/gallery-decoration-placements/gdp-2');
+    expect(fetchMock.mock.calls[3][1]?.method).toBe('DELETE');
+  });
 });

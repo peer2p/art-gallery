@@ -145,7 +145,9 @@ export interface DecorationSpec {
 
 export interface ResolvedDecorationPlacement {
   id: string;
-  exhibitionId: string;
+  exhibitionId?: string;
+  galleryId?: string;
+  source?: 'gallery' | 'exhibition';
   decorationId: string;
   position: Vector3;
   rotation: Vector3;

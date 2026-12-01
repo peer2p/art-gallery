@@ -80,7 +80,21 @@ describe('@art-gallery/backoffice HTML5 router', () => {
     });
   });
 
-  it('rejects /editor subroute on non-exhibition sections and falls back cleanly', () => {
+  it('parses and builds gallery 3D decoration editor routes', () => {
+    const id = 'gal-99';
+    const url = buildBackofficeUrl({ section: 'galleries', entityId: id, view: 'editor3d' });
+    expect(url).toBe('/backoffice/galleries/gal-99/editor');
+
+    const parsed = parseBackofficeRoute(url);
+    expect(parsed.canonical).toBe(true);
+    expect(parsed.route).toEqual({
+      section: 'galleries',
+      entityId: id,
+      view: 'editor3d',
+    });
+  });
+
+  it('rejects /editor subroute on unsupported sections and falls back cleanly', () => {
     const parsed = parseBackofficeRoute('/backoffice/artworks/art-1/editor');
     expect(parsed.canonical).toBe(false);
     expect(parsed.route).toEqual({

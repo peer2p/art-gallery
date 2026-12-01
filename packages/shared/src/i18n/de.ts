@@ -126,6 +126,7 @@ export const de: TranslationDictionary = {
   'backoffice.galleries.formCreate': 'Neue Galerie (3D-Raum)',
   'backoffice.galleries.formEdit': 'Galerie bearbeiten',
   'backoffice.galleries.listTitle': 'Galerien',
+  'backoffice.galleries.decorateIn3d': 'Galerie dekorieren',
   'backoffice.galleries.widthMeters': 'Breite (m)',
   'backoffice.galleries.depthMeters': 'Tiefe (m)',
   'backoffice.galleries.heightMeters': 'Höhe (m)',
@@ -486,7 +487,11 @@ export const de: TranslationDictionary = {
   'backoffice.subscribers.listTitle': 'Newsletter-Abonnenten',
 
   'backoffice.editor.back': '← Zurück zu Exhibitions',
+  'backoffice.editor.backToGalleries': '← Zurück zu Galerien',
   'backoffice.editor.heading': 'Ausstellung hängen: {{title}}',
+  'backoffice.editor.headingGallery': 'Galerie dekorieren: {{name}}',
+  'backoffice.editor.inheritedDecorationStatus':
+    '„{{name}}“ stammt aus der Galerie und kann nur unter „Galerie dekorieren“ bearbeitet werden.',
   'backoffice.editor.selectArtist': 'Künstler:',
   'backoffice.editor.selectArtwork': 'Werk:',
   'backoffice.editor.noArtworksForArtist': 'Keine Werke für diesen Künstler',

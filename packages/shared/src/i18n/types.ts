@@ -136,6 +136,7 @@ export interface TranslationDictionary {
   'backoffice.galleries.formCreate': string;
   'backoffice.galleries.formEdit': string;
   'backoffice.galleries.listTitle': string;
+  'backoffice.galleries.decorateIn3d': string;
   'backoffice.galleries.widthMeters': string;
   'backoffice.galleries.depthMeters': string;
   'backoffice.galleries.heightMeters': string;
@@ -497,7 +498,10 @@ export interface TranslationDictionary {
 
   // Backoffice 3D Placement Editor
   'backoffice.editor.back': string;
+  'backoffice.editor.backToGalleries': string;
   'backoffice.editor.heading': string;
+  'backoffice.editor.headingGallery': string;
+  'backoffice.editor.inheritedDecorationStatus': string;
   'backoffice.editor.selectArtist': string;
   'backoffice.editor.selectArtwork': string;
   'backoffice.editor.noArtworksForArtist': string;

@@ -145,6 +145,17 @@ export const createDecorationPlacementSchema = z.object({
 
 export const updateDecorationPlacementSchema = createDecorationPlacementSchema.partial();
 
+export const createGalleryDecorationPlacementSchema = z.object({
+  galleryId: uuidSchema,
+  decorationId: uuidSchema,
+  position: vector3Schema,
+  rotation: vector3Schema.default({ x: 0, y: 0, z: 0 }),
+  surfaceNormal: vector3Schema.nullable().optional(),
+  scaleOverride: z.number().positive().max(50).default(1),
+});
+
+export const updateGalleryDecorationPlacementSchema = createGalleryDecorationPlacementSchema.partial();
+
 export const galleryLayoutTypeSchema = z.enum([
   'single_hall',
   'enfilade',
@@ -527,6 +538,7 @@ export type ProceduralDecorationKind = z.infer<typeof proceduralDecorationKindSc
 export type CreateDecorationInput = z.infer<typeof createDecorationSchema>;
 export type GalleryDecorationRule = z.infer<typeof galleryDecorationRuleSchema>;
 export type CreateDecorationPlacementInput = z.infer<typeof createDecorationPlacementSchema>;
+export type CreateGalleryDecorationPlacementInput = z.infer<typeof createGalleryDecorationPlacementSchema>;
 export type GalleryLayoutType = z.infer<typeof galleryLayoutTypeSchema>;
 export type CeilingStyle = z.infer<typeof ceilingStyleSchema>;
 export type ColumnStyle = z.infer<typeof columnStyleSchema>;

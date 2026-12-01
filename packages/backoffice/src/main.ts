@@ -349,6 +349,27 @@ async function mountSection(main: HTMLElement, route: BackofficeRoute, token: nu
       void activeEditor.mount();
     };
 
+    const openGalleryEditor = (gallery: ApiEntity) => {
+      activeObserver?.disconnect();
+      activeObserver = null;
+      activeDecorationPreview?.dispose();
+      activeDecorationPreview = null;
+      activeEditor?.dispose();
+      activeEditor = new PlacementEditor3D(
+        main,
+        null,
+        gallery,
+        [],
+        [],
+        [],
+        [],
+        refs.decorationsList,
+        t,
+        () => void navigate({ section: 'galleries', entityId: null, view: 'list' }, 'push'),
+      );
+      void activeEditor.mount();
+    };
+
     if (section === 'exhibitions' && route.view === 'editor3d' && route.entityId) {
       let ex = controller.items.find((item) => item.id === route.entityId) ?? null;
       if (!ex) {
@@ -377,6 +398,24 @@ async function mountSection(main: HTMLElement, route: BackofficeRoute, token: nu
 
       // Exhibition or gallery could not be found -> fall back cleanly to the exhibitions list
       syncUrl({ section: 'exhibitions', entityId: null, view: 'list' }, 'replace');
+    } else if (section === 'galleries' && route.view === 'editor3d' && route.entityId) {
+      let gallery = controller.items.find((item) => item.id === route.entityId) ?? null;
+      if (!gallery) {
+        try {
+          gallery = await api.getById('galleries', route.entityId);
+        } catch {
+          gallery = null;
+        }
+      }
+      if (token !== navigationToken) return;
+
+      if (gallery) {
+        openGalleryEditor(gallery);
+        return;
+      }
+
+      // Gallery could not be found -> fall back cleanly to the galleries list
+      syncUrl({ section: 'galleries', entityId: null, view: 'list' }, 'replace');
     } else if (route.entityId) {
       const inLoadedPage = controller.items.find((item) => item.id === route.entityId) ?? null;
       if (inLoadedPage) {
@@ -467,7 +506,16 @@ async function mountSection(main: HTMLElement, route: BackofficeRoute, token: nu
       }
 
       bindMasterFormEvents(main, section, controller, refs, buildCurrentListRoute, rerender);
-      bindTableEvents(main, section, controller, refs, buildCurrentListRoute, openExhibitionEditor, rerender);
+      bindTableEvents(
+        main,
+        section,
+        controller,
+        refs,
+        buildCurrentListRoute,
+        openExhibitionEditor,
+        openGalleryEditor,
+        rerender,
+      );
     };
 
     rerender();
@@ -1619,7 +1667,9 @@ function renderPaginatedTable(
                         ${
                           section === 'exhibitions'
                             ? `<a class="bo-btn bo-btn--primary" href="${escapeHtml(buildBackofficeUrl({ section: 'exhibitions', entityId: row.id, view: 'editor3d' }, BASE_PATH))}" data-open-editor="${row.id}">${escapeHtml(t('backoffice.exhibitions.placeIn3d'))}</a>`
-                            : ''
+                            : section === 'galleries'
+                              ? `<a class="bo-btn bo-btn--primary" href="${escapeHtml(buildBackofficeUrl({ section: 'galleries', entityId: row.id, view: 'editor3d' }, BASE_PATH))}" data-open-gallery-editor="${row.id}">${escapeHtml(t('backoffice.galleries.decorateIn3d'))}</a>`
+                              : ''
                         }
                         ${
                           canDelete
@@ -2318,6 +2368,7 @@ function bindTableEvents(
   },
   buildCurrentListRoute: (selectedId?: string | null) => BackofficeRoute,
   openExhibitionEditor: (ex: ApiEntity, gallery: ApiEntity) => void,
+  openGalleryEditor: (gallery: ApiEntity) => void,
   rerender: () => void,
 ): void {
   // Artist filter dropdown (Artworks list)
@@ -2394,6 +2445,22 @@ function bindTableEvents(
 
       syncUrl({ section: 'exhibitions', entityId: ex.id, view: 'editor3d' }, 'push');
       openExhibitionEditor(ex, gallery);
+    });
+  });
+
+  // "Decorate Gallery" link (uses data-open-gallery-editor -> dataset.openGalleryEditor)
+  main.querySelectorAll<HTMLAnchorElement>('[data-open-gallery-editor]').forEach((link) => {
+    link.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (isModifiedNavigationClick(e)) return;
+      e.preventDefault();
+      const galleryId = link.dataset.openGalleryEditor;
+      if (!galleryId) return;
+      const gallery = controller.items.find((i) => i.id === galleryId);
+      if (!gallery) return;
+
+      syncUrl({ section: 'galleries', entityId: gallery.id, view: 'editor3d' }, 'push');
+      openGalleryEditor(gallery);
     });
   });
 
