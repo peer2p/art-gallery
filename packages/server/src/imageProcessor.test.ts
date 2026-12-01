@@ -1,6 +1,7 @@
 import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
 import {
+  createImageThumbnail,
   DEFAULT_IMAGE_OPTIMIZATION,
   parseImageOptimizationQuery,
   processImageUpload,
@@ -90,5 +91,19 @@ describe('imageProcessor', () => {
     expect(result.buffer.equals(svg)).toBe(true);
     expect(result.mimeType).toBe('image/svg+xml');
     expect(result.storageFilename).toBe('logo.svg');
+  });
+
+  it('generates compact WebP thumbnails preserving aspect ratio without enlarging', async () => {
+    const largePng = await createTestPng(1600, 800);
+    const thumb = await createImageThumbnail(largePng, 'painting.png', 'image/png');
+    expect(thumb.mimeType).toBe('image/webp');
+    expect(thumb.storageFilename).toBe('painting-thumb.webp');
+    expect(thumb.widthPx).toBe(240);
+    expect(thumb.heightPx).toBe(120);
+
+    const tinyPng = await createTestPng(100, 80);
+    const tinyThumb = await createImageThumbnail(tinyPng, 'tiny.png', 'image/png');
+    expect(tinyThumb.widthPx).toBe(100);
+    expect(tinyThumb.heightPx).toBe(80);
   });
 });

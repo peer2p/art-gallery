@@ -71,6 +71,38 @@ export interface TranslationDictionary {
   'viewer.audioVolume': string;
   'viewer.audioMute': string;
   'viewer.audioUnmute': string;
+  'viewer.fullscreenEnter': string;
+  'viewer.fullscreenExit': string;
+  'viewer.backToStart': string;
+  'viewer.aboutExhibition': string;
+  'viewer.helpControls': string;
+  'viewer.listOfWorks': string;
+
+  // Viewer guest panels (About, Help, List of Works)
+  'viewer.aboutPanelTitle': string;
+  'viewer.aboutExhibitionDates': string;
+  'viewer.aboutWorksCount': string;
+  'viewer.aboutArtistsTitle': string;
+  'viewer.aboutNoDescription': string;
+  'viewer.helpPanelTitle': string;
+  'viewer.helpSubtitle': string;
+  'viewer.helpMoveTitle': string;
+  'viewer.helpMoveDesc': string;
+  'viewer.helpLookTitle': string;
+  'viewer.helpLookDesc': string;
+  'viewer.helpFloorTitle': string;
+  'viewer.helpFloorDesc': string;
+  'viewer.helpInspectTitle': string;
+  'viewer.helpInspectDesc': string;
+  'viewer.helpTourTitle': string;
+  'viewer.helpTourDesc': string;
+  'viewer.helpFullscreenTitle': string;
+  'viewer.helpFullscreenDesc': string;
+  'viewer.worksPanelTitle': string;
+  'viewer.worksCountBadge': string;
+  'viewer.worksEmpty': string;
+  'viewer.worksUnknownArtist': string;
+  'viewer.worksJumpTo': string;
 
   // Viewer artwork modal
   'viewer.modalOrbitHint': string;

@@ -7,6 +7,7 @@ import type { Database } from '../db/index.js';
 import { assets } from '../db/schema.js';
 import type { StorageService } from '../storage.js';
 import {
+  createImageThumbnail,
   parseImageOptimizationQuery,
   processImageUpload,
   type ImageOptimizationQuery,
@@ -140,6 +141,17 @@ export function registerAssetRoutes(
 
     const stored = await storage.put(storageFilename, uploadBuffer);
 
+    const variants: { thumb?: string } = {};
+    if (kind === 'image' && mimeType !== 'image/svg+xml') {
+      try {
+        const thumb = await createImageThumbnail(uploadBuffer, storageFilename, mimeType);
+        const storedThumb = await storage.put(thumb.storageFilename, thumb.buffer);
+        variants.thumb = storedThumb.storageKey;
+      } catch {
+        // Non-fatal: thumbnail can still be generated on demand later
+      }
+    }
+
     const [created] = await db
       .insert(assets)
       .values({
@@ -152,7 +164,7 @@ export function registerAssetRoutes(
         widthPx,
         heightPx,
         sha256: stored.sha256,
-        variants: {},
+        variants,
       })
       .returning();
 
@@ -160,6 +172,58 @@ export function registerAssetRoutes(
       ...created,
       url: `/api/assets/${created.id}/file`,
     });
+  });
+
+  app.get<{ Params: { id: string } }>('/api/assets/:id/thumbnail', async (request, reply) => {
+    const [asset] = await db.select().from(assets).where(eq(assets.id, request.params.id)).limit(1);
+    if (!asset) {
+      return reply.status(404).send({ error: 'Asset not found' });
+    }
+
+    if (asset.variants?.thumb) {
+      const cachedThumb = await storage.get(asset.variants.thumb);
+      if (cachedThumb) {
+        return reply
+          .header('Content-Type', 'image/webp')
+          .header('Content-Length', String(cachedThumb.byteLength))
+          .header('Cache-Control', 'public, max-age=31536000, immutable')
+          .send(cachedThumb);
+      }
+    }
+
+    const original = await storage.get(asset.storageKey);
+    if (!original) {
+      return reply.status(404).send({ error: 'Asset file missing in storage' });
+    }
+
+    if (asset.kind !== 'image' || asset.mimeType === 'image/svg+xml') {
+      return reply
+        .header('Content-Type', asset.mimeType)
+        .header('Content-Length', String(original.byteLength))
+        .header('Cache-Control', 'public, max-age=31536000, immutable')
+        .send(original);
+    }
+
+    try {
+      const thumb = await createImageThumbnail(original, asset.originalFilename, asset.mimeType);
+      const storedThumb = await storage.put(thumb.storageFilename, thumb.buffer);
+      await db
+        .update(assets)
+        .set({ variants: { ...asset.variants, thumb: storedThumb.storageKey } })
+        .where(eq(assets.id, asset.id));
+
+      return reply
+        .header('Content-Type', thumb.mimeType)
+        .header('Content-Length', String(thumb.buffer.byteLength))
+        .header('Cache-Control', 'public, max-age=31536000, immutable')
+        .send(thumb.buffer);
+    } catch {
+      return reply
+        .header('Content-Type', asset.mimeType)
+        .header('Content-Length', String(original.byteLength))
+        .header('Cache-Control', 'public, max-age=31536000, immutable')
+        .send(original);
+    }
   });
 
   app.get<{ Params: { id: string } }>('/api/assets/:id/file', async (request, reply) => {

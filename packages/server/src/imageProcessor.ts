@@ -17,6 +17,9 @@ export const DEFAULT_IMAGE_OPTIMIZATION: ImageOptimizationOptions = {
   quality: 90,
 };
 
+export const DEFAULT_THUMBNAIL_MAX_DIMENSION_PX = 240;
+export const DEFAULT_THUMBNAIL_QUALITY = 78;
+
 export interface ProcessedImageResult {
   buffer: Buffer;
   storageFilename: string;
@@ -150,6 +153,48 @@ export async function processImageUpload(
   return {
     buffer: data,
     storageFilename: replaceExtension(filename, '.webp'),
+    mimeType: 'image/webp',
+    widthPx: info.width ?? null,
+    heightPx: info.height ?? null,
+  };
+}
+
+/**
+ * Generates a compact WebP thumbnail for fast list views (such as the viewer List of Works panel).
+ * SVGs are preserved as-is without rasterizing.
+ */
+export async function createImageThumbnail(
+  buffer: Buffer,
+  filename: string,
+  mimeType: string,
+  maxDimensionPx = DEFAULT_THUMBNAIL_MAX_DIMENSION_PX,
+  quality = DEFAULT_THUMBNAIL_QUALITY,
+): Promise<ProcessedImageResult> {
+  if (isSvgImage(filename, mimeType)) {
+    return {
+      buffer,
+      storageFilename: filename,
+      mimeType: 'image/svg+xml',
+      widthPx: null,
+      heightPx: null,
+    };
+  }
+
+  const { data, info } = await sharp(buffer, { limitInputPixels: false })
+    .rotate()
+    .resize({
+      width: maxDimensionPx,
+      height: maxDimensionPx,
+      fit: 'inside',
+      withoutEnlargement: true,
+    })
+    .webp({ quality })
+    .toBuffer({ resolveWithObject: true });
+
+  const baseName = path.basename(filename, path.extname(filename)) || 'asset';
+  return {
+    buffer: data,
+    storageFilename: `${baseName}-thumb.webp`,
     mimeType: 'image/webp',
     widthPx: info.width ?? null,
     heightPx: info.height ?? null,

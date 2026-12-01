@@ -593,6 +593,15 @@ export class GalleryEngine {
     );
   }
 
+  public resetToStart(): void {
+    this.tourController.stopAll();
+    this.tourController.startFocusTransition(
+      this.getCameraPose(),
+      { ...this.spawnPosition },
+      { yaw: this.spawnRotationY, pitch: 0 },
+    );
+  }
+
   public isGuidedTourAvailable(): boolean {
     return this.tourController.isTourAvailable();
   }

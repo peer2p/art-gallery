@@ -12,15 +12,18 @@ import { isVrSupported } from './scene/vrSupport.js';
 import type { ExhibitionPayload } from './types.js';
 import { ArtworkModal } from './ui/ArtworkModal.js';
 import { applyExhibitionTheme } from './ui/dialogUtils.js';
+import { ViewerPanels } from './ui/ViewerPanels.js';
 
 export class ArtGalleryElement extends HTMLElement {
   static observedAttributes = ['exhibition', 'api-base', 'locale'];
 
   private engine: GalleryEngine | null = null;
   private modal: ArtworkModal | null = null;
+  private panels: ViewerPanels | null = null;
   private audioPlayer: AmbientAudioPlayer | null = null;
   private payload: ExhibitionPayload | null = null;
   private tourIndex = -1;
+  private cleanupFullscreenListener: (() => void) | null = null;
 
   async connectedCallback(): Promise<void> {
     if (this.engine) return;
@@ -65,6 +68,9 @@ export class ArtGalleryElement extends HTMLElement {
         ? Math.max(0, Math.min(1, rawInitialVolume))
         : 0.35;
     const initialAudioPercent = Math.round(initialAudioVolume * 100);
+    const canFullscreen =
+      typeof document.documentElement?.requestFullscreen === 'function' &&
+      document.fullscreenEnabled !== false;
 
     this.innerHTML = `
       <div class="ag-stage">
@@ -79,11 +85,21 @@ export class ArtGalleryElement extends HTMLElement {
           </div>
         </div>
         <div class="ag-toolbar">
+          <button type="button" class="ag-btn ag-btn--secondary ag-btn--icon" data-back-to-start aria-label="${t('viewer.backToStart')}" title="${t('viewer.backToStart')}">${renderIcon('home', { size: 17 })}</button>
           <button type="button" class="ag-btn ag-btn--secondary ag-btn--icon" data-tour-prev aria-label="${t('viewer.tourPrev')}" title="${t('viewer.tourPrev')}">${renderIcon('chevron-left', { size: 18 })}</button>
           <button type="button" class="ag-btn ag-btn--secondary ag-btn--icon" data-tour-next aria-label="${t('viewer.tourNext')}" title="${t('viewer.tourNext')}">${renderIcon('chevron-right', { size: 18 })}</button>
           ${
             offerGuidedTour
               ? `<button type="button" class="ag-btn ag-btn--accent ag-btn--icon" data-guided-tour aria-pressed="false" aria-label="${t('viewer.guidedTourStart')}" title="${t('viewer.guidedTourStart')}">${renderIcon('play', { size: 16 })}</button>`
+              : ''
+          }
+          <span class="ag-toolbar-divider" aria-hidden="true"></span>
+          <button type="button" class="ag-btn ag-btn--secondary ag-btn--icon" data-works-list aria-label="${t('viewer.listOfWorks')}" title="${t('viewer.listOfWorks')}">${renderIcon('list', { size: 17 })}</button>
+          <button type="button" class="ag-btn ag-btn--secondary ag-btn--icon" data-about-exhibition aria-label="${t('viewer.aboutExhibition')}" title="${t('viewer.aboutExhibition')}">${renderIcon('info', { size: 17 })}</button>
+          <button type="button" class="ag-btn ag-btn--secondary ag-btn--icon" data-help-controls aria-label="${t('viewer.helpControls')}" title="${t('viewer.helpControls')}">${renderIcon('help-circle', { size: 17 })}</button>
+          ${
+            hasAudio || canFullscreen
+              ? '<span class="ag-toolbar-divider" aria-hidden="true"></span>'
               : ''
           }
           ${
@@ -110,6 +126,11 @@ export class ArtGalleryElement extends HTMLElement {
                 </div>`
               : ''
           }
+          ${
+            canFullscreen
+              ? `<button type="button" class="ag-btn ag-btn--secondary ag-btn--icon" data-fullscreen-toggle aria-pressed="false" aria-label="${t('viewer.fullscreenEnter')}" title="${t('viewer.fullscreenEnter')}">${renderIcon('maximize', { size: 16 })}</button>`
+              : ''
+          }
         </div>
       </div>
     `;
@@ -119,6 +140,7 @@ export class ArtGalleryElement extends HTMLElement {
     const guidedTourBtn = this.querySelector<HTMLButtonElement>('[data-guided-tour]');
     const updateGuidedTourButton = (state: GuidedTourState, currentIndex: number) => {
       this.tourIndex = currentIndex;
+      this.panels?.updateActiveWork(currentIndex);
       if (!guidedTourBtn) return;
       if (state === 'playing') {
         const label = t('viewer.guidedTourPause');
@@ -165,15 +187,73 @@ export class ArtGalleryElement extends HTMLElement {
         mode: this.payload.exhibition.sceneConfig.tourOrderMode ?? 'room_clockwise',
       });
 
+    this.panels = new ViewerPanels({
+      payload: this.payload,
+      sortedPlacements,
+      apiBase,
+      locale,
+      t,
+      onSelectWork: (placementId, idx) => {
+        this.tourIndex = idx;
+        this.engine?.focusPlacement(placementId);
+      },
+    });
+
+    this.querySelector('[data-back-to-start]')?.addEventListener('click', () => {
+      this.tourIndex = -1;
+      this.panels?.updateActiveWork(-1);
+      this.engine?.resetToStart();
+    });
+
+    this.querySelector('[data-works-list]')?.addEventListener('click', () => {
+      this.panels?.openWorksList(this.tourIndex);
+    });
+
+    this.querySelector('[data-about-exhibition]')?.addEventListener('click', () => {
+      this.panels?.openAbout();
+    });
+
+    this.querySelector('[data-help-controls]')?.addEventListener('click', () => {
+      this.panels?.openHelp();
+    });
+
+    const fullscreenBtn = this.querySelector<HTMLButtonElement>('[data-fullscreen-toggle]');
+    if (fullscreenBtn) {
+      const syncFullscreenUi = () => {
+        const isFullscreen = Boolean(document.fullscreenElement);
+        const label = isFullscreen ? t('viewer.fullscreenExit') : t('viewer.fullscreenEnter');
+        fullscreenBtn.innerHTML = renderIcon(isFullscreen ? 'minimize' : 'maximize', { size: 16 });
+        fullscreenBtn.setAttribute('aria-pressed', String(isFullscreen));
+        fullscreenBtn.setAttribute('aria-label', label);
+        setTooltip(fullscreenBtn, label);
+      };
+
+      fullscreenBtn.addEventListener('click', () => {
+        if (document.fullscreenElement) {
+          void document.exitFullscreen?.();
+        } else {
+          void document.documentElement.requestFullscreen?.();
+        }
+      });
+
+      document.addEventListener('fullscreenchange', syncFullscreenUi);
+      this.cleanupFullscreenListener = () => {
+        document.removeEventListener('fullscreenchange', syncFullscreenUi);
+      };
+      syncFullscreenUi();
+    }
+
     this.querySelector('[data-tour-next]')?.addEventListener('click', () => {
       if (!sortedPlacements.length) return;
       this.tourIndex = (this.tourIndex + 1) % sortedPlacements.length;
+      this.panels?.updateActiveWork(this.tourIndex);
       this.engine?.focusPlacement(sortedPlacements[this.tourIndex].id);
     });
 
     this.querySelector('[data-tour-prev]')?.addEventListener('click', () => {
       if (!sortedPlacements.length) return;
       this.tourIndex = (this.tourIndex - 1 + sortedPlacements.length) % sortedPlacements.length;
+      this.panels?.updateActiveWork(this.tourIndex);
       this.engine?.focusPlacement(sortedPlacements[this.tourIndex].id);
     });
 
@@ -284,12 +364,16 @@ export class ArtGalleryElement extends HTMLElement {
   }
 
   disconnectedCallback(): void {
+    this.cleanupFullscreenListener?.();
+    this.cleanupFullscreenListener = null;
     this.audioPlayer?.dispose();
     this.audioPlayer = null;
     this.engine?.dispose();
     this.engine = null;
     this.modal?.dispose();
     this.modal = null;
+    this.panels?.dispose();
+    this.panels = null;
   }
 }
 

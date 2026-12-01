@@ -1,9 +1,69 @@
 import type { ExhibitionThemeConfig, SupportedLocale, Translator } from '@art-gallery/shared';
 
+let cachedSupportsDisplayTransition: boolean | undefined;
+
+function canTransitionDisplay(): boolean {
+  if (cachedSupportsDisplayTransition !== undefined) return cachedSupportsDisplayTransition;
+  if (
+    typeof window === 'undefined' ||
+    typeof document === 'undefined' ||
+    !window.CSS?.supports?.('transition-behavior', 'allow-discrete') ||
+    !document.body
+  ) {
+    return false;
+  }
+  const probe = document.createElement('div');
+  probe.style.cssText = 'transition: display 1s allow-discrete !important; display: block;';
+  document.body.appendChild(probe);
+  void getComputedStyle(probe).display;
+  probe.style.display = 'none';
+  cachedSupportsDisplayTransition = getComputedStyle(probe).display === 'block';
+  probe.remove();
+  return cachedSupportsDisplayTransition;
+}
+
+function supportsTopLayerExit(): boolean {
+  return typeof window !== 'undefined' && Boolean(window.CSS?.supports?.('overlay', 'auto')) && canTransitionDisplay();
+}
+
 /**
- * Safari fallback for <dialog closedby="any"> light-dismiss behavior.
+ * Closes a modal <dialog> cleanly, running a data-closing fallback animation
+ * on browsers that do not yet support top-layer `overlay` + discrete `display` exit transitions.
+ */
+export async function closeDialogWithAnimation(dialog: HTMLDialogElement): Promise<void> {
+  if (!dialog.open) return;
+  if (!supportsTopLayerExit() && typeof dialog.getAnimations === 'function') {
+    dialog.setAttribute('data-closing', '');
+    const animations = dialog.getAnimations({ subtree: true });
+    if (animations.length > 0) {
+      await Promise.race([
+        Promise.allSettled(animations.map((a) => a.finished)),
+        new Promise((resolve) => setTimeout(resolve, 400)),
+      ]);
+    }
+    if (!dialog.hasAttribute('data-closing')) return;
+    dialog.removeAttribute('data-closing');
+  }
+
+  if (typeof dialog.close === 'function') {
+    dialog.close();
+  } else {
+    dialog.removeAttribute('open');
+  }
+}
+
+/**
+ * Safari fallback for <dialog closedby="any"> light-dismiss behavior, plus
+ * routing native cancel events through animated exit on browsers without `overlay` transitions.
  */
 export function enableDialogLightDismissFallback(dialog: HTMLDialogElement): void {
+  dialog.addEventListener('cancel', (event) => {
+    if (!supportsTopLayerExit() && typeof dialog.getAnimations === 'function') {
+      event.preventDefault();
+      void closeDialogWithAnimation(dialog);
+    }
+  });
+
   if ('closedBy' in HTMLDialogElement.prototype) return;
 
   dialog.addEventListener('click', (event) => {
@@ -15,7 +75,7 @@ export function enableDialogLightDismissFallback(dialog: HTMLDialogElement): voi
       rect.left <= event.clientX &&
       event.clientX <= rect.left + rect.width;
     if (!inside) {
-      dialog.close();
+      void closeDialogWithAnimation(dialog);
     }
   });
 }

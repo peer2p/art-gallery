@@ -95,6 +95,7 @@ export interface ArtworkSpec {
   cornerRadiusMm?: number;
   canvasColor?: string;
   primaryAssetUrl: string | null;
+  thumbnailUrl?: string | null;
   galleryAssetUrls: string[];
   saleStatus: 'for_sale' | 'not_for_sale' | 'reserved' | 'sold';
   priceCents: number | null;

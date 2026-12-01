@@ -154,6 +154,7 @@ export function registerPublicRoutes(app: FastifyInstance, db: Database, config:
           artwork: {
             ...artwork,
             primaryAssetUrl: `/api/assets/${artwork.primaryAssetId}/file`,
+            thumbnailUrl: `/api/assets/${artwork.primaryAssetId}/thumbnail`,
             galleryAssetUrls: artwork.galleryAssetIds.map((id) => `/api/assets/${id}/file`),
           },
           artist: artist
