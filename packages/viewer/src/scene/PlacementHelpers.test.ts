@@ -43,6 +43,12 @@ describe('@art-gallery/viewer PlacementHelpers', () => {
     const expected45 = (0.9 + 0.375) * Math.SQRT1_2;
     expect(r45.halfX).toBeCloseTo(expected45, 4);
     expect(r45.halfZ).toBeCloseTo(expected45, 4);
+
+    expect(getProceduralDecorationFootprint('round_bench')).toEqual({ width: 2.16, depth: 2.16 });
+    expect(getProceduralDecorationFootprint('wooden_bench')).toEqual({ width: 1.8, depth: 0.52 });
+    expect(getProceduralDecorationFootprint('planter_box')).toEqual({ width: 1.5, depth: 0.55 });
+    expect(getProceduralDecorationFootprint('sculpture_pedestal')).toEqual({ width: 0.65, depth: 0.65 });
+    expect(getProceduralDecorationFootprint('floor_lamp')).toEqual({ width: 0.54, depth: 0.54 });
   });
 
   it('prevents placing a decoration inside a wall and snaps cleanly into corners without pushing through', () => {

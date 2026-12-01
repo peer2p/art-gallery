@@ -139,16 +139,26 @@ export function getProceduralDecorationFootprint(
   kind: ProceduralDecorationKind | null | undefined,
 ): { width: number; depth: number } {
   switch (kind) {
+    case 'round_bench':
+      return { width: 2.16, depth: 2.16 };
+    case 'wooden_bench':
+      return { width: 1.8, depth: 0.52 };
     case 'plant_pot':
       return { width: 0.78, depth: 0.78 };
+    case 'planter_box':
+      return { width: 1.5, depth: 0.55 };
     case 'info_kiosk':
       return { width: 0.52, depth: 0.38 };
     case 'sculpture_platform':
       return { width: 3.4, depth: 2.0 };
+    case 'sculpture_pedestal':
+      return { width: 0.65, depth: 0.65 };
     case 'display_vitrine':
       return { width: 0.9, depth: 0.9 };
     case 'reception_desk':
       return { width: 2.4, depth: 0.85 };
+    case 'floor_lamp':
+      return { width: 0.54, depth: 0.54 };
     case 'museum_bench':
     default:
       return { width: 1.8, depth: 0.75 };

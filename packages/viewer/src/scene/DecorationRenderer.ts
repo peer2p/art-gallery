@@ -1,11 +1,13 @@
 import {
   Color3,
+  Mesh,
   MeshBuilder,
   PBRMaterial,
   Scene,
   SceneLoader,
   TransformNode,
   Vector3,
+  VertexData,
 } from '@babylonjs/core';
 import '@babylonjs/loaders/glTF';
 import type { ProceduralDecorationKind } from '@art-gallery/shared';
@@ -95,6 +97,66 @@ export function computeDistributedDecorationPositions(
   }
 
   return results;
+}
+
+function createRingSectorMesh(
+  name: string,
+  innerRadius: number,
+  outerRadius: number,
+  height: number,
+  startAngleRad: number,
+  endAngleRad: number,
+  segments: number,
+  scene: Scene,
+): Mesh {
+  const positions: number[] = [];
+  const indices: number[] = [];
+  const halfH = height / 2;
+
+  for (let i = 0; i <= segments; i++) {
+    const t = i / segments;
+    const angle = startAngleRad + t * (endAngleRad - startAngleRad);
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+
+    // 0: inner bottom, 1: outer bottom, 2: outer top, 3: inner top
+    positions.push(
+      innerRadius * cos, -halfH, innerRadius * sin,
+      outerRadius * cos, -halfH, outerRadius * sin,
+      outerRadius * cos, halfH, outerRadius * sin,
+      innerRadius * cos, halfH, innerRadius * sin,
+    );
+  }
+
+  for (let i = 0; i < segments; i++) {
+    const a = i * 4;
+    const b = (i + 1) * 4;
+    // Top face (3, 2, b+2, b+3)
+    indices.push(a + 3, a + 2, b + 2, a + 3, b + 2, b + 3);
+    // Bottom face (0, 1, b+1, b+0)
+    indices.push(a, b + 1, a + 1, a, b, b + 1);
+    // Outer face (1, 2, b+2, b+1)
+    indices.push(a + 1, b + 2, a + 2, a + 1, b + 1, b + 2);
+    // Inner face (0, 3, b+3, b+0)
+    indices.push(a, a + 3, b + 3, a, b + 3, b);
+  }
+
+  // Start cap (0, 1, 2, 3)
+  indices.push(0, 1, 2, 0, 2, 3);
+  // End cap
+  const last = segments * 4;
+  indices.push(last, last + 2, last + 1, last, last + 3, last + 2);
+
+  const normals: number[] = [];
+  VertexData.ComputeNormals(positions, indices, normals);
+  const vd = new VertexData();
+  vd.positions = positions;
+  vd.indices = indices;
+  vd.normals = normals;
+
+  const mesh = new Mesh(name, scene);
+  vd.applyToMesh(mesh);
+  return mesh;
 }
 
 function buildProceduralDecorationMeshes(
@@ -249,6 +311,212 @@ function buildProceduralDecorationMeshes(
     upperCounter.position = new Vector3(-0.35, 1.09, -0.24);
     upperCounter.material = bodyMat;
     upperCounter.parent = root;
+    return;
+  }
+
+  if (kind === 'round_bench') {
+    const woodFrameMat = new PBRMaterial(`${name}_wood_frame_mat`, scene);
+    woodFrameMat.albedoColor = Color3.FromHexString('#c59b6d');
+    woodFrameMat.roughness = 0.56;
+    woodFrameMat.metallic = 0.02;
+
+    const woodInlayMat = new PBRMaterial(`${name}_wood_inlay_mat`, scene);
+    woodInlayMat.albedoColor = Color3.FromHexString('#d2ad80');
+    woodInlayMat.roughness = 0.52;
+    woodInlayMat.metallic = 0.02;
+
+    const cushionMat = new PBRMaterial(`${name}_cushion_mat`, scene);
+    cushionMat.albedoColor = Color3.FromHexString('#3d2b24');
+    cushionMat.roughness = 0.64;
+    cushionMat.metallic = 0.02;
+
+    // Outer wooden ring apron
+    const apron = createRingSectorMesh(`${name}_apron`, 0.56, 1.05, 0.09, 0, Math.PI * 2, 40, scene);
+    apron.position.y = 0.295;
+    apron.material = woodFrameMat;
+    apron.parent = root;
+
+    // Central circular wooden inlay table
+    const centerInlay = MeshBuilder.CreateCylinder(`${name}_center_inlay`, { diameter: 1.14, height: 0.06, tessellation: 32 }, scene);
+    centerInlay.position.y = 0.34;
+    centerInlay.material = woodInlayMat;
+    centerInlay.parent = root;
+
+    // 6 sturdy wooden legs around the outer ring
+    for (let i = 0; i < 6; i++) {
+      const angle = (i / 6) * Math.PI * 2;
+      const leg = MeshBuilder.CreateCylinder(`${name}_leg_${i}`, { diameterTop: 0.08, diameterBottom: 0.065, height: 0.26, tessellation: 14 }, scene);
+      leg.position = new Vector3(Math.cos(angle) * 0.94, 0.13, Math.sin(angle) * 0.94);
+      leg.material = woodFrameMat;
+      leg.parent = root;
+    }
+
+    // 4 curved upholstered cushion quadrants with clean radial gaps
+    const gapRad = 0.07;
+    for (let q = 0; q < 4; q++) {
+      const startA = q * (Math.PI / 2) + gapRad;
+      const endA = (q + 1) * (Math.PI / 2) - gapRad;
+      const cushion = createRingSectorMesh(`${name}_cushion_${q}`, 0.54, 1.07, 0.11, startA, endA, 12, scene);
+      cushion.position.y = 0.395;
+      cushion.material = cushionMat;
+      cushion.parent = root;
+    }
+    return;
+  }
+
+  if (kind === 'wooden_bench') {
+    const oakMat = new PBRMaterial(`${name}_oak_mat`, scene);
+    oakMat.albedoColor = Color3.FromHexString('#c89f70');
+    oakMat.roughness = 0.54;
+    oakMat.metallic = 0.02;
+
+    const top = MeshBuilder.CreateBox(`${name}_top`, { width: 1.8, height: 0.07, depth: 0.52 }, scene);
+    top.position.y = 0.415;
+    top.material = oakMat;
+    top.parent = root;
+
+    for (const sign of [-1, 1]) {
+      const leg = MeshBuilder.CreateBox(`${name}_leg_${sign > 0 ? 'r' : 'l'}`, { width: 0.12, height: 0.38, depth: 0.44 }, scene);
+      leg.position = new Vector3(sign * 0.66, 0.19, 0);
+      leg.material = oakMat;
+      leg.parent = root;
+    }
+    return;
+  }
+
+  if (kind === 'planter_box') {
+    const boxMat = new PBRMaterial(`${name}_box_mat`, scene);
+    boxMat.albedoColor = Color3.FromHexString('#b88e5e');
+    boxMat.roughness = 0.6;
+    boxMat.metallic = 0.02;
+
+    const kickMat = new PBRMaterial(`${name}_kick_mat`, scene);
+    kickMat.albedoColor = Color3.FromHexString('#2e2924');
+    kickMat.roughness = 0.8;
+    kickMat.metallic = 0.05;
+
+    const soilMat = new PBRMaterial(`${name}_soil_mat`, scene);
+    soilMat.albedoColor = Color3.FromHexString('#3b2f26');
+    soilMat.roughness = 0.95;
+    soilMat.metallic = 0;
+
+    const foliageDark = new PBRMaterial(`${name}_foliage_dark_mat`, scene);
+    foliageDark.albedoColor = Color3.FromHexString('#315235');
+    foliageDark.roughness = 0.78;
+    foliageDark.metallic = 0;
+
+    const foliageLight = new PBRMaterial(`${name}_foliage_light_mat`, scene);
+    foliageLight.albedoColor = Color3.FromHexString('#487049');
+    foliageLight.roughness = 0.75;
+    foliageLight.metallic = 0;
+
+    const kick = MeshBuilder.CreateBox(`${name}_kick`, { width: 1.44, height: 0.05, depth: 0.49 }, scene);
+    kick.position.y = 0.025;
+    kick.material = kickMat;
+    kick.parent = root;
+
+    const box = MeshBuilder.CreateBox(`${name}_box`, { width: 1.5, height: 0.38, depth: 0.55 }, scene);
+    box.position.y = 0.24;
+    box.material = boxMat;
+    box.parent = root;
+
+    const soil = MeshBuilder.CreateBox(`${name}_soil`, { width: 1.42, height: 0.03, depth: 0.47 }, scene);
+    soil.position.y = 0.42;
+    soil.material = soilMat;
+    soil.parent = root;
+
+    const shrubSpecs = [
+      { x: -0.48, z: -0.04, d: 0.38, sy: 0.95, light: false },
+      { x: -0.22, z: 0.06, d: 0.44, sy: 1.15, light: true },
+      { x: 0.04, z: -0.05, d: 0.42, sy: 1.25, light: false },
+      { x: 0.28, z: 0.04, d: 0.4, sy: 1.05, light: true },
+      { x: 0.5, z: -0.02, d: 0.34, sy: 0.9, light: false },
+    ];
+    shrubSpecs.forEach((s, idx) => {
+      const shrub = MeshBuilder.CreateSphere(`${name}_shrub_${idx}`, { diameter: s.d, segments: 10 }, scene);
+      shrub.position = new Vector3(s.x, 0.42 + (s.d * s.sy) * 0.38, s.z);
+      shrub.scaling = new Vector3(1, s.sy, 0.95);
+      shrub.material = s.light ? foliageLight : foliageDark;
+      shrub.parent = root;
+    });
+    return;
+  }
+
+  if (kind === 'sculpture_pedestal') {
+    const plinthMat = new PBRMaterial(`${name}_plinth_mat`, scene);
+    plinthMat.albedoColor = Color3.FromHexString('#f3f2ee');
+    plinthMat.roughness = 0.65;
+    plinthMat.metallic = 0.02;
+
+    const kickMat = new PBRMaterial(`${name}_kick_mat`, scene);
+    kickMat.albedoColor = Color3.FromHexString('#27272a');
+    kickMat.roughness = 0.8;
+    kickMat.metallic = 0.05;
+
+    const bronzeMat = new PBRMaterial(`${name}_bronze_mat`, scene);
+    bronzeMat.albedoColor = Color3.FromHexString('#9b7a4c');
+    bronzeMat.roughness = 0.28;
+    bronzeMat.metallic = 0.86;
+
+    const kick = MeshBuilder.CreateBox(`${name}_kick`, { width: 0.61, height: 0.04, depth: 0.61 }, scene);
+    kick.position.y = 0.02;
+    kick.material = kickMat;
+    kick.parent = root;
+
+    const plinth = MeshBuilder.CreateBox(`${name}_plinth`, { width: 0.65, height: 1.0, depth: 0.65 }, scene);
+    plinth.position.y = 0.54;
+    plinth.material = plinthMat;
+    plinth.parent = root;
+
+    const basePlate = MeshBuilder.CreateBox(`${name}_sculp_base`, { width: 0.36, height: 0.04, depth: 0.36 }, scene);
+    basePlate.position.y = 1.06;
+    basePlate.material = kickMat;
+    basePlate.parent = root;
+
+    const torus = MeshBuilder.CreateTorus(`${name}_sculp_ring`, { diameter: 0.42, thickness: 0.075, tessellation: 28 }, scene);
+    torus.position = new Vector3(0, 1.32, 0);
+    torus.rotation = new Vector3(Math.PI / 2.4, 0.35, 0.2);
+    torus.material = bronzeMat;
+    torus.parent = root;
+
+    const orb = MeshBuilder.CreateSphere(`${name}_sculp_orb`, { diameter: 0.18, segments: 16 }, scene);
+    orb.position = new Vector3(0.04, 1.32, -0.02);
+    orb.material = plinthMat;
+    orb.parent = root;
+    return;
+  }
+
+  if (kind === 'floor_lamp') {
+    const baseMat = new PBRMaterial(`${name}_base_mat`, scene);
+    baseMat.albedoColor = Color3.FromHexString('#d6d3cd');
+    baseMat.roughness = 0.35;
+    baseMat.metallic = 0.04;
+
+    const stemMat = new PBRMaterial(`${name}_stem_mat`, scene);
+    stemMat.albedoColor = Color3.FromHexString('#27272a');
+    stemMat.roughness = 0.3;
+    stemMat.metallic = 0.85;
+
+    const shadeMat = new PBRMaterial(`${name}_shade_mat`, scene);
+    shadeMat.albedoColor = Color3.FromHexString('#f5efe6');
+    shadeMat.emissiveColor = Color3.FromHexString('#ffe4bd').scale(0.45);
+    shadeMat.roughness = 0.8;
+    shadeMat.metallic = 0;
+
+    const base = MeshBuilder.CreateCylinder(`${name}_base`, { diameter: 0.38, height: 0.05, tessellation: 24 }, scene);
+    base.position.y = 0.025;
+    base.material = baseMat;
+    base.parent = root;
+
+    const stem = MeshBuilder.CreateCylinder(`${name}_stem`, { diameter: 0.028, height: 1.65, tessellation: 14 }, scene);
+    stem.position.y = 0.85;
+    stem.material = stemMat;
+    stem.parent = root;
+
+    const shade = MeshBuilder.CreateCylinder(`${name}_shade`, { diameterTop: 0.48, diameterBottom: 0.54, height: 0.28, tessellation: 28 }, scene);
+    shade.position.y = 1.72;
+    shade.material = shadeMat;
+    shade.parent = root;
     return;
   }
 

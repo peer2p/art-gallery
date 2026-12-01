@@ -662,28 +662,60 @@ export function generateFloorPlan(config: ProceduralGalleryConfig): FloorPlan {
     }
   }
 
-  // Optional freestanding partition walls inside large halls (Reference Images 1 & 2)
+  // Optional freestanding partition walls inside large halls
   if (config.partitionWalls) {
     for (const room of rooms) {
       if (room.kind !== 'hall' || room.width < 9 || room.depth < 10) continue;
-      const partLen = Math.min(room.width * 0.42, 4.8);
       const partH = Math.min(h * 0.72, 3.1);
-      walls.push({
-        id: `wall_partition_${room.id}`,
-        roomId: room.id,
-        side: 'partition',
-        centerX: room.centerX,
-        centerY: partH / 2,
-        centerZ: room.centerZ,
-        length: partLen,
-        height: partH,
-        thickness: Math.max(0.24, thickness * 0.8),
-        rotationY: 0,
-        normalX: 0,
-        normalZ: 1,
-        isDisplayWall: true,
-        hasSkirting: true,
-      });
+      const partThick = Math.max(0.24, thickness * 0.8);
+
+      if (room.width >= 15 && room.depth >= 18) {
+        // Multi-partition exhibition layout for large halls (4 staggered freestanding walls)
+        const lenX = Math.min(room.width * 0.28, 4.6);
+        const lenZ = Math.min(room.depth * 0.22, 4.4);
+        const specs: Array<{ dx: number; dz: number; len: number; rotY: number; nx: number; nz: number }> = [
+          { dx: -room.width * 0.22, dz: -room.depth * 0.18, len: lenX, rotY: 0, nx: 0, nz: 1 },
+          { dx: room.width * 0.2, dz: -room.depth * 0.08, len: lenX, rotY: 0, nx: 0, nz: 1 },
+          { dx: -room.width * 0.18, dz: room.depth * 0.14, len: lenZ, rotY: Math.PI / 2, nx: 1, nz: 0 },
+          { dx: room.width * 0.24, dz: room.depth * 0.18, len: lenZ, rotY: Math.PI / 2, nx: -1, nz: 0 },
+        ];
+        specs.forEach((spec, idx) => {
+          walls.push({
+            id: `wall_partition_${room.id}_${idx}`,
+            roomId: room.id,
+            side: 'partition',
+            centerX: room.centerX + spec.dx,
+            centerY: partH / 2,
+            centerZ: room.centerZ + spec.dz,
+            length: spec.len,
+            height: partH,
+            thickness: partThick,
+            rotationY: spec.rotY,
+            normalX: spec.nx,
+            normalZ: spec.nz,
+            isDisplayWall: true,
+            hasSkirting: true,
+          });
+        });
+      } else {
+        const partLen = Math.min(room.width * 0.42, 4.8);
+        walls.push({
+          id: `wall_partition_${room.id}`,
+          roomId: room.id,
+          side: 'partition',
+          centerX: room.centerX,
+          centerY: partH / 2,
+          centerZ: room.centerZ,
+          length: partLen,
+          height: partH,
+          thickness: partThick,
+          rotationY: 0,
+          normalX: 0,
+          normalZ: 1,
+          isDisplayWall: true,
+          hasSkirting: true,
+        });
+      }
     }
   }
 

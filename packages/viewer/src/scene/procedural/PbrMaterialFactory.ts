@@ -255,6 +255,28 @@ function createProceduralFloorTexture(
         ctx.fillRect(rx + 2, y, 12, 2);
       }
     }
+  } else if (preset === 'checkered_marble') {
+    // Alternating dark charcoal & ivory marble tiles with subtle veining
+    const tile = 128;
+    for (let row = 0; row < 4; row++) {
+      for (let col = 0; col < 4; col++) {
+        const isDark = (row + col) % 2 === 0;
+        ctx.fillStyle = isDark ? '#3a3d42' : '#e6e2d8';
+        ctx.fillRect(col * tile, row * tile, tile, tile);
+
+        ctx.strokeStyle = isDark ? 'rgba(255,255,255,0.08)' : 'rgba(60,55,48,0.08)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(col * tile + 12, row * tile + ((row * 31 + col * 19) % 70) + 10);
+        ctx.lineTo(col * tile + 54, row * tile + 56);
+        ctx.lineTo(col * tile + tile - 10, row * tile + tile - 18);
+        ctx.stroke();
+
+        ctx.strokeStyle = 'rgba(25, 25, 28, 0.28)';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(col * tile, row * tile, tile, tile);
+      }
+    }
   }
 
   tex.update();
@@ -321,6 +343,36 @@ function createProceduralWallTexture(
       ctx.beginPath();
       ctx.arc(x, y, r, 0, Math.PI * 2);
       ctx.fill();
+    }
+  } else if (preset === 'painted_brick') {
+    // Running-bond painted masonry brick courses with subtle mortar joints
+    ctx.fillStyle = baseHex || '#f4f3ef';
+    ctx.fillRect(0, 0, 512, 512);
+    const brickH = 32;
+    const brickW = 96;
+    const rows = 512 / brickH;
+    for (let r = 0; r < rows; r++) {
+      const offset = r % 2 === 0 ? 0 : brickW / 2;
+      const y = r * brickH;
+      for (let c = -1; c < 7; c++) {
+        const x = c * brickW + offset;
+        const delta = ((r * 13 + c * 7 + 15) % 5) - 2;
+        ctx.fillStyle = delta > 0 ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.035)';
+        ctx.fillRect(x + 2, y + 2, brickW - 4, brickH - 4);
+      }
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.14)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(512, y);
+      ctx.stroke();
+      for (let c = -1; c < 7; c++) {
+        const x = c * brickW + offset;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x, y + brickH);
+        ctx.stroke();
+      }
     }
   }
 

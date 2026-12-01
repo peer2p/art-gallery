@@ -390,6 +390,79 @@ art-gallery {
   font-family: var(--ag-font-heading);
 }
 
+.ag-dir-brand {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+
+.ag-dir-logo {
+  max-height: 72px;
+  max-width: 180px;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  border-radius: calc(var(--ag-radius) / 2);
+}
+
+.ag-gallerist-intro {
+  margin-bottom: 32px;
+  padding: 20px 24px;
+  background: var(--ag-surface);
+  border-radius: var(--ag-radius);
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.06);
+}
+
+.ag-gallerist-contact {
+  margin-top: 32px;
+  padding: 24px;
+  background: var(--ag-surface);
+  border-radius: var(--ag-radius);
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.06);
+}
+
+.ag-gallerist-contact h2 {
+  margin: 0 0 12px;
+  font-family: var(--ag-font-heading);
+  font-size: 20px;
+}
+
+.ag-contact-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px 24px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.ag-contact-grid a {
+  color: var(--ag-accent);
+  text-decoration: none;
+}
+
+.ag-contact-grid a:hover {
+  text-decoration: underline;
+}
+
+.ag-contact-label {
+  font-weight: 600;
+  opacity: 0.75;
+}
+
+.ag-dir-footer {
+  margin-top: 40px;
+  padding-top: 24px;
+  border-top: 1px solid color-mix(in srgb, var(--ag-text) 14%, transparent);
+  font-size: 13px;
+  opacity: 0.85;
+}
+
+.ag-dir-footer h3 {
+  margin: 0 0 8px;
+  font-size: 14px;
+  font-family: var(--ag-font-heading);
+}
+
 .ag-exhibition-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));

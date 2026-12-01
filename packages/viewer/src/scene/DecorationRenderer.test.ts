@@ -49,11 +49,16 @@ describe('@art-gallery/viewer DecorationRenderer & distribution', () => {
 
     for (const kind of [
       'museum_bench',
+      'round_bench',
+      'wooden_bench',
       'plant_pot',
+      'planter_box',
       'info_kiosk',
       'sculpture_platform',
+      'sculpture_pedestal',
       'display_vitrine',
       'reception_desk',
+      'floor_lamp',
     ] as const) {
       const node = await renderDecorationInScene(
         `test_${kind}`,

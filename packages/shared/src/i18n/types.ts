@@ -52,6 +52,10 @@ export interface TranslationDictionary {
   'viewer.newsletterSuccess': string;
   'viewer.newsletterFailed': string;
   'viewer.newsletterOffline': string;
+  'viewer.contactTitle': string;
+  'viewer.openingHoursLabel': string;
+  'viewer.addressLabel': string;
+  'viewer.imprintTitle': string;
 
   // Viewer 3D HUD & controls
   'viewer.backToDirectory': string;
@@ -116,6 +120,7 @@ export interface TranslationDictionary {
   'backoffice.status.actionError': string;
 
   // Backoffice nav sections
+  'backoffice.nav.gallerists': string;
   'backoffice.nav.exhibitions': string;
   'backoffice.nav.galleries': string;
   'backoffice.nav.artists': string;
@@ -162,9 +167,13 @@ export interface TranslationDictionary {
   'backoffice.galleries.ceilingCoffered': string;
   'backoffice.galleries.ceilingLuminousGrid': string;
   'backoffice.galleries.ceilingPitchedTrussSkylight': string;
+  'backoffice.galleries.ceilingPitchedPanelSkylights': string;
   'backoffice.galleries.ceilingWoodSlatPerimeterSkylight': string;
   'backoffice.galleries.ceilingExposedJoists': string;
   'backoffice.galleries.ceilingBaffleSkylight': string;
+  'backoffice.galleries.ceilingRibbedLedCanopy': string;
+  'backoffice.galleries.ceilingOculusSky': string;
+  'backoffice.galleries.ceilingCofferedSkyGrid': string;
   'backoffice.galleries.skirtingHeightCm': string;
   'backoffice.galleries.skirtingColor': string;
   'backoffice.galleries.skirtingStyle': string;
@@ -190,6 +199,10 @@ export interface TranslationDictionary {
   'backoffice.galleries.windowStyleIndustrialEnd': string;
   'backoffice.galleries.windowStyleCornerSlit': string;
   'backoffice.galleries.windowStyleLowRibbon': string;
+  'backoffice.galleries.windowStylePanoramicLandscape': string;
+  'backoffice.galleries.windowStyleArchedSalon': string;
+  'backoffice.galleries.windowStyleSkylineTerrace': string;
+  'backoffice.galleries.woodenSideDecks': string;
   'backoffice.galleries.accentWallColor': string;
   'backoffice.galleries.partitionEdgeColor': string;
   'backoffice.galleries.upperCoveHeightMeters': string;
@@ -204,6 +217,13 @@ export interface TranslationDictionary {
   'backoffice.galleries.presetPastelMuseum': string;
   'backoffice.galleries.presetContemporaryBaffles': string;
   'backoffice.galleries.presetIndustrialColumnLoft': string;
+  'backoffice.galleries.presetModernSkylightPavilion': string;
+  'backoffice.galleries.presetClassicalArchedSalon': string;
+  'backoffice.galleries.presetHorizonPenthouseConcrete': string;
+  'backoffice.galleries.presetFuturisticRibbedWhite': string;
+  'backoffice.galleries.presetOculusRotundaOak': string;
+  'backoffice.galleries.presetCheckeredMarbleAtrium': string;
+  'backoffice.galleries.presetBrickOakContemporary': string;
   'backoffice.galleries.lightingSection': string;
   'backoffice.galleries.spotColorTempKelvin': string;
   'backoffice.galleries.spotIntensity': string;
@@ -223,11 +243,13 @@ export interface TranslationDictionary {
   'backoffice.galleries.floorPresetSlateTiles': string;
   'backoffice.galleries.floorPresetStripedStone': string;
   'backoffice.galleries.floorPresetBleachedOakRunners': string;
+  'backoffice.galleries.floorPresetCheckeredMarble': string;
   'backoffice.galleries.floorPresetCustom': string;
   'backoffice.galleries.wallPreset': string;
   'backoffice.galleries.wallPresetCustom': string;
   'backoffice.galleries.wallPresetPlasterMatte': string;
   'backoffice.galleries.wallPresetRawConcrete': string;
+  'backoffice.galleries.wallPresetPaintedBrick': string;
   'backoffice.galleries.floorTextureFile': string;
   'backoffice.galleries.floorUScale': string;
   'backoffice.galleries.floorVScale': string;
@@ -291,11 +313,16 @@ export interface TranslationDictionary {
   'backoffice.decorations.typeProcedural': string;
   'backoffice.decorations.proceduralKind': string;
   'backoffice.decorations.kindBench': string;
+  'backoffice.decorations.kindRoundBench': string;
+  'backoffice.decorations.kindWoodenBench': string;
   'backoffice.decorations.kindPlantPot': string;
+  'backoffice.decorations.kindPlanterBox': string;
   'backoffice.decorations.kindInfoKiosk': string;
   'backoffice.decorations.kindSculpturePlatform': string;
+  'backoffice.decorations.kindSculpturePedestal': string;
   'backoffice.decorations.kindDisplayVitrine': string;
   'backoffice.decorations.kindReceptionDesk': string;
+  'backoffice.decorations.kindFloorLamp': string;
   'backoffice.decorations.modelFile': string;
   'backoffice.decorations.scale': string;
   'backoffice.decorations.alignX': string;
@@ -398,6 +425,33 @@ export interface TranslationDictionary {
   'backoffice.exhibitions.guidedTourDwellSeconds': string;
   'backoffice.exhibitions.description': string;
   'backoffice.exhibitions.placeIn3d': string;
+
+  'backoffice.gallerists.formCreate': string;
+  'backoffice.gallerists.formEdit': string;
+  'backoffice.gallerists.listTitle': string;
+  'backoffice.gallerists.title': string;
+  'backoffice.gallerists.subtitle': string;
+  'backoffice.gallerists.ownerName': string;
+  'backoffice.gallerists.logoFile': string;
+  'backoffice.gallerists.introHtml': string;
+  'backoffice.gallerists.contactEmail': string;
+  'backoffice.gallerists.contactPhone': string;
+  'backoffice.gallerists.address': string;
+  'backoffice.gallerists.openingHours': string;
+  'backoffice.gallerists.website': string;
+  'backoffice.gallerists.imprintHtml': string;
+  'backoffice.gallerists.isActive': string;
+  'backoffice.gallerists.homepageStyling': string;
+  'backoffice.gallerists.backgroundColor': string;
+  'backoffice.gallerists.surfaceColor': string;
+  'backoffice.gallerists.textColor': string;
+  'backoffice.gallerists.primaryColor': string;
+  'backoffice.gallerists.accentColor': string;
+  'backoffice.gallerists.buttonColor': string;
+  'backoffice.gallerists.buttonTextColor': string;
+  'backoffice.gallerists.headingFont': string;
+  'backoffice.gallerists.bodyFont': string;
+  'backoffice.gallerists.borderRadiusPx': string;
 
   'backoffice.inquiries.listTitle': string;
   'backoffice.inquiries.formEdit': string;

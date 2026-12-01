@@ -10,6 +10,7 @@ import {
   exhibitions,
   frames,
   galleries,
+  gallerists,
   pedestals,
 } from './schema.js';
 import { createStorageService } from '../storage.js';
@@ -404,6 +405,41 @@ async function main() {
     ]);
 
     console.log('Seeded exhibition "licht-und-form-2026" successfully.');
+
+    const existingGallerists = await db.select().from(gallerists).limit(1);
+    if (existingGallerists.length === 0) {
+      await db.insert(gallerists).values({
+        title: 'Galerie Licht & Form',
+        subtitle: 'Contemporary Fine Art · Vienna & Zurich',
+        ownerName: 'Dr. Clara Lindemann',
+        introHtml:
+          '<p>Welcome to our virtual exhibition spaces. Explore curated solo and group shows in 3D, inspect works up close, and contact us directly for acquisition inquiries.</p>',
+        contactEmail: 'gallery@example.com',
+        contactPhone: '+43 1 555 0199',
+        address: 'Museumsquartier 12, 1070 Vienna, Austria',
+        openingHours: 'Tue–Sat 11:00–18:00 (Virtual Gallery 24/7)',
+        website: 'https://example.com',
+        imprintHtml:
+          '<p><strong>Galerie Licht &amp; Form</strong> · Museumsquartier 12, 1070 Vienna · VAT ID ATU00000000</p>',
+        isActive: true,
+        themeConfig: {
+          primaryColor: '#111111',
+          accentColor: '#b45309',
+          backgroundColor: '#faf9f6',
+          surfaceColor: '#ffffff',
+          textColor: '#18181b',
+          buttonColor: '#e4e4e7',
+          buttonTextColor: '#18181b',
+          fontFamilyHeading: 'Georgia, serif',
+          fontFamilyBody: 'system-ui, -apple-system, sans-serif',
+          fontStylesheetUrl: null,
+          borderRadiusPx: 10,
+          logoAssetId: null,
+          customCss: '',
+        },
+      });
+      console.log('Seeded default gallerist profile.');
+    }
   } finally {
     await pool.end();
   }

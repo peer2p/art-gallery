@@ -33,11 +33,16 @@ export const pedestalShapeEnum = pgEnum('pedestal_shape', ['box', 'cylinder']);
 export const decorationTypeEnum = pgEnum('decoration_type', ['gltf', 'procedural']);
 export const proceduralDecorationKindEnum = pgEnum('procedural_decoration_kind', [
   'museum_bench',
+  'round_bench',
+  'wooden_bench',
   'plant_pot',
+  'planter_box',
   'info_kiosk',
   'sculpture_platform',
+  'sculpture_pedestal',
   'display_vitrine',
   'reception_desk',
+  'floor_lamp',
 ]);
 export const artworkKindEnum = pgEnum('artwork_kind', ['painting', 'sculpture']);
 export const saleStatusEnum = pgEnum('sale_status', ['for_sale', 'not_for_sale', 'reserved', 'sold']);
@@ -299,5 +304,24 @@ export const instanceSettings = pgTable('instance_settings', {
   privacyPolicyUrl: text('privacy_policy_url'),
   defaultThemeConfig: jsonb('default_theme_config').$type<ExhibitionThemeConfig>(),
   webhookUrls: jsonb('webhook_urls').$type<string[]>().notNull().default([]),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const gallerists = pgTable('gallerists', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  title: text('title').notNull(),
+  subtitle: text('subtitle').notNull().default(''),
+  ownerName: text('owner_name'),
+  introHtml: text('intro_html').notNull().default(''),
+  logoAssetId: uuid('logo_asset_id').references(() => assets.id, { onDelete: 'set null' }),
+  contactEmail: text('contact_email'),
+  contactPhone: text('contact_phone'),
+  address: text('address'),
+  openingHours: text('opening_hours'),
+  website: text('website'),
+  imprintHtml: text('imprint_html').notNull().default(''),
+  isActive: boolean('is_active').notNull().default(true),
+  themeConfig: jsonb('theme_config').$type<ExhibitionThemeConfig>().notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
 });

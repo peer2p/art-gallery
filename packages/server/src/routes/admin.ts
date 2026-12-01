@@ -10,6 +10,7 @@ import {
   createDecorationSchema,
   createExhibitionSchema,
   createFrameSchema,
+  createGalleristSchema,
   createGallerySchema,
   createPedestalSchema,
   createPlacementSchema,
@@ -30,6 +31,7 @@ import {
   exhibitions,
   frames,
   galleries,
+  gallerists,
   inquiries,
   instanceSettings,
   newsletterSubscribers,
@@ -141,6 +143,51 @@ export function registerAdminRoutes(app: FastifyInstance, db: Database, config: 
     const [deleted] = await db.delete(galleries).where(eq(galleries.id, request.params.id)).returning();
     if (!deleted) return reply.status(404).send({ error: 'Gallery not found' });
     return { deleted: true, id: deleted.id };
+  });
+
+  // --- Gallerist (Singleton Homepage Owner & Branding) ---
+  app.get('/api/admin/gallerist', { preHandler }, async () => {
+    let [row] = await db.select().from(gallerists).limit(1);
+    if (!row) {
+      const [created] = await db
+        .insert(gallerists)
+        .values({
+          title: 'Art Gallery',
+          subtitle: '',
+          introHtml: '',
+          imprintHtml: '',
+          isActive: true,
+          themeConfig: exhibitionThemeConfigSchema.parse({}),
+        })
+        .returning();
+      row = created;
+    }
+    return {
+      ...row,
+      logoUrl: row.logoAssetId ? `/api/assets/${row.logoAssetId}/file` : null,
+    };
+  });
+
+  app.put('/api/admin/gallerist', { preHandler }, async (request, reply) => {
+    const parsed = createGalleristSchema.safeParse(request.body);
+    if (!parsed.success) return reply.status(400).send({ error: 'Validation failed', details: parsed.error.flatten() });
+
+    const [existing] = await db.select().from(gallerists).limit(1);
+    const [saved] = existing
+      ? await db
+          .update(gallerists)
+          .set({ ...parsed.data, isActive: true, updatedAt: new Date() })
+          .where(eq(gallerists.id, existing.id))
+          .returning()
+      : await db
+          .insert(gallerists)
+          .values({ ...parsed.data, isActive: true })
+          .returning();
+
+    return {
+      ...saved,
+      logoUrl: saved.logoAssetId ? `/api/assets/${saved.logoAssetId}/file` : null,
+    };
   });
 
   // --- Artists ---

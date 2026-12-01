@@ -1,5 +1,6 @@
-import type { Translator } from '@art-gallery/shared';
-import type { ExhibitionListItem } from '../types.js';
+import { sanitizeHtml, type Translator } from '@art-gallery/shared';
+import type { ExhibitionListItem, PublicGallerist } from '../types.js';
+import { applyExhibitionTheme } from './dialogUtils.js';
 
 export async function renderExhibitionDirectory(
   container: HTMLElement,
@@ -8,26 +9,58 @@ export async function renderExhibitionDirectory(
   onSelectSlug: (slug: string) => void,
 ): Promise<void> {
   let exhibitions: ExhibitionListItem[] = [];
+  let gallerist: PublicGallerist | null = null;
 
   try {
-    const res = await fetch(`${apiBase}/api/public/exhibitions`);
-    if (res.ok) {
-      exhibitions = (await res.json()) as ExhibitionListItem[];
+    const [exRes, galRes] = await Promise.all([
+      fetch(`${apiBase}/api/public/exhibitions`),
+      fetch(`${apiBase}/api/public/gallerist`).catch(() => null),
+    ]);
+    if (exRes.ok) {
+      exhibitions = (await exRes.json()) as ExhibitionListItem[];
+    }
+    if (galRes && galRes.ok) {
+      gallerist = (await galRes.json()) as PublicGallerist | null;
     }
   } catch {
     exhibitions = [];
   }
 
+  if (gallerist?.themeConfig) {
+    if (typeof document !== 'undefined' && document.documentElement) {
+      applyExhibitionTheme(document.documentElement, gallerist.themeConfig);
+    }
+    applyExhibitionTheme(container, gallerist.themeConfig);
+  }
+
+  const pageTitle = gallerist?.title || t('viewer.directoryTitle');
+  const pageSubtitle = gallerist?.subtitle || t('viewer.directorySubtitle');
+  const introHtml = gallerist?.introHtml ? sanitizeHtml(gallerist.introHtml) : '';
+  const imprintHtml = gallerist?.imprintHtml ? sanitizeHtml(gallerist.imprintHtml) : '';
+  const hasContact = Boolean(
+    gallerist?.ownerName ||
+      gallerist?.contactEmail ||
+      gallerist?.contactPhone ||
+      gallerist?.address ||
+      gallerist?.openingHours ||
+      gallerist?.website,
+  );
+
   container.innerHTML = `
     <div class="ag-directory">
       <header class="ag-dir-header">
-        <div>
-          <span class="ag-kicker">${escapeHtml(t('viewer.kicker'))}</span>
-          <h1>${escapeHtml(t('viewer.directoryTitle'))}</h1>
-          <p>${escapeHtml(t('viewer.directorySubtitle'))}</p>
+        <div class="ag-dir-brand">
+          ${gallerist?.logoUrl ? `<img class="ag-dir-logo" src="${escapeHtml(gallerist.logoUrl)}" alt="${escapeHtml(pageTitle)}" />` : ''}
+          <div>
+            <span class="ag-kicker">${escapeHtml(t('viewer.kicker'))}</span>
+            <h1>${escapeHtml(pageTitle)}</h1>
+            ${pageSubtitle ? `<p>${escapeHtml(pageSubtitle)}</p>` : ''}
+          </div>
         </div>
         <a class="ag-btn ag-btn--secondary" href="/backoffice/">${escapeHtml(t('common.backoffice'))}</a>
       </header>
+
+      ${introHtml ? `<section class="ag-gallerist-intro ag-prose">${introHtml}</section>` : ''}
 
       <section class="ag-exhibition-grid">
         ${
@@ -70,6 +103,31 @@ export async function renderExhibitionDirectory(
           <p class="ag-form-status" aria-live="polite"></p>
         </form>
       </section>
+
+      ${
+        hasContact && gallerist
+          ? `<section class="ag-gallerist-contact">
+              <h2>${escapeHtml(t('viewer.contactTitle'))}</h2>
+              <div class="ag-contact-grid">
+                ${gallerist.ownerName ? `<div><strong>${escapeHtml(gallerist.ownerName)}</strong></div>` : ''}
+                ${gallerist.contactEmail ? `<div><a href="mailto:${escapeHtml(gallerist.contactEmail)}">${escapeHtml(gallerist.contactEmail)}</a></div>` : ''}
+                ${gallerist.contactPhone ? `<div><a href="tel:${escapeHtml(gallerist.contactPhone)}">${escapeHtml(gallerist.contactPhone)}</a></div>` : ''}
+                ${gallerist.website ? `<div><a href="${escapeHtml(gallerist.website)}" target="_blank" rel="noopener noreferrer">${escapeHtml(gallerist.website)} ↗</a></div>` : ''}
+                ${gallerist.address ? `<div><span class="ag-contact-label">${escapeHtml(t('viewer.addressLabel'))}:</span> ${escapeHtml(gallerist.address).replaceAll('\n', '<br />')}</div>` : ''}
+                ${gallerist.openingHours ? `<div><span class="ag-contact-label">${escapeHtml(t('viewer.openingHoursLabel'))}:</span> ${escapeHtml(gallerist.openingHours).replaceAll('\n', '<br />')}</div>` : ''}
+              </div>
+            </section>`
+          : ''
+      }
+
+      ${
+        imprintHtml
+          ? `<footer class="ag-dir-footer">
+              <h3>${escapeHtml(t('viewer.imprintTitle'))}</h3>
+              <div class="ag-prose">${imprintHtml}</div>
+            </footer>`
+          : ''
+      }
     </div>
   `;
 

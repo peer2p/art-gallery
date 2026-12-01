@@ -32,12 +32,14 @@ export const floorPresetSchema = z.enum([
   'slate_tiles',
   'striped_stone',
   'bleached_oak_runners',
+  'checkered_marble',
 ]);
 
 export const wallPresetSchema = z.enum([
   'custom',
   'plaster_matte',
   'raw_concrete',
+  'painted_brick',
 ]);
 
 export const materialConfigSchema = z.object({
@@ -92,11 +94,16 @@ export const galleryModelTypeSchema = z.enum(['procedural', 'gltf']);
 export const decorationTypeSchema = z.enum(['gltf', 'procedural']);
 export const proceduralDecorationKindSchema = z.enum([
   'museum_bench',
+  'round_bench',
+  'wooden_bench',
   'plant_pot',
+  'planter_box',
   'info_kiosk',
   'sculpture_platform',
+  'sculpture_pedestal',
   'display_vitrine',
   'reception_desk',
+  'floor_lamp',
 ]);
 
 export const createDecorationSchema = z.object({
@@ -141,14 +148,26 @@ export const ceilingStyleSchema = z.enum([
   'coffered',
   'luminous_grid',
   'pitched_truss_skylight',
+  'pitched_panel_skylights',
   'wood_slat_perimeter_skylight',
   'exposed_joists',
   'baffle_skylight',
+  'ribbed_led_canopy',
+  'oculus_sky',
+  'coffered_sky_grid',
 ]);
 export const columnStyleSchema = z.enum(['none', 'square_concrete', 'round_concrete', 'cast_iron']);
 export const skirtingStyleSchema = z.enum(['flush', 'shadow_gap', 'vent_grille']);
 export const portalFrameStyleSchema = z.enum(['frameless', 'wood_trim']);
-export const windowStyleSchema = z.enum(['none', 'industrial_end_window', 'corner_slit', 'low_ribbon']);
+export const windowStyleSchema = z.enum([
+  'none',
+  'industrial_end_window',
+  'corner_slit',
+  'low_ribbon',
+  'panoramic_landscape',
+  'arched_salon',
+  'skyline_terrace',
+]);
 export const trackStyleSchema = z.enum(['wall_wash', 'perimeter_loop', 'recessed_slot', 'suspended_cable']);
 export const shadowQualitySchema = z.enum(['low', 'medium', 'high']);
 
@@ -202,6 +221,7 @@ export const proceduralGalleryConfigSchema = z.object({
   accentWallColor: hexColorSchema.nullable().optional(),
   partitionEdgeColor: hexColorSchema.nullable().optional(),
   upperCoveHeightMeters: z.number().min(0).max(3).optional(),
+  woodenSideDecks: z.boolean().optional(),
 
   // V2 Lighting, Shadows & Post-Processing
   ambientIntensity: z.number().min(0.05).max(1.5).optional(),
@@ -456,6 +476,24 @@ export const commerceActionSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('checkout'), label: z.string(), provider: z.string() }),
 ]);
 
+// --- Gallerist (Homepage / Gallery Owner) ---
+
+export const createGalleristSchema = z.object({
+  title: z.string().min(1).max(200),
+  subtitle: z.string().max(300).default(''),
+  ownerName: z.string().max(200).nullable().optional(),
+  introHtml: z.string().max(50000).default(''),
+  logoAssetId: uuidSchema.nullable().optional(),
+  contactEmail: z.string().email().nullable().optional(),
+  contactPhone: z.string().max(80).nullable().optional(),
+  address: z.string().max(500).nullable().optional(),
+  openingHours: z.string().max(300).nullable().optional(),
+  website: z.string().url().nullable().optional(),
+  imprintHtml: z.string().max(50000).default(''),
+  isActive: z.boolean().default(true),
+  themeConfig: exhibitionThemeConfigSchema.default({}),
+});
+
 // --- Inferred Types ---
 
 export type Vector3 = z.infer<typeof vector3Schema>;
@@ -491,5 +529,6 @@ export type CreateExhibitionInput = z.infer<typeof createExhibitionSchema>;
 export type SpotlightConfig = z.infer<typeof spotlightConfigSchema>;
 export type CreatePlacementInput = z.infer<typeof createPlacementSchema>;
 export type CreateInquiryInput = z.infer<typeof createInquirySchema>;
+export type CreateGalleristInput = z.infer<typeof createGalleristSchema>;
 export type SubscribeNewsletterInput = z.infer<typeof subscribeNewsletterSchema>;
 export type CommerceAction = z.infer<typeof commerceActionSchema>;

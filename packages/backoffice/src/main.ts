@@ -42,6 +42,7 @@ document.documentElement.lang = locale;
 document.title = t('backoffice.title');
 
 const NAV_ITEMS: { id: SectionId; labelKey: TranslationKey }[] = [
+  { id: 'gallerists', labelKey: 'backoffice.nav.gallerists' },
   { id: 'exhibitions', labelKey: 'backoffice.nav.exhibitions' },
   { id: 'galleries', labelKey: 'backoffice.nav.galleries' },
   { id: 'artists', labelKey: 'backoffice.nav.artists' },
@@ -253,6 +254,43 @@ async function mountSection(main: HTMLElement, route: BackofficeRoute, token: nu
   main.innerHTML = `<div class="bo-card">${escapeHtml(t('common.loading'))}</div>`;
 
   try {
+    if (section === 'gallerists') {
+      let gallerist = await activityTracker.track(t('backoffice.status.loading'), () => api.getGallerist());
+      if (token !== navigationToken) return;
+
+      const emptyRefs = {
+        galleriesList: [],
+        artistsList: [],
+        framesList: [],
+        pedestalsList: [],
+        artworksList: [],
+        decorationsList: [],
+        texturesList: [],
+      };
+
+      const rerenderGallerist = () => {
+        main.innerHTML = `<div class="bo-grid">${renderMasterForm('gallerists', gallerist, emptyRefs)}</div>`;
+        const form = main.querySelector<HTMLFormElement>('[data-master-form]');
+        bindColorControls(main);
+        form?.addEventListener('submit', async (event) => {
+          event.preventDefault();
+          try {
+            const saved = await activityTracker.track(t('backoffice.status.saving'), async () => {
+              const data = await buildFormPayload('gallerists', new FormData(form), gallerist);
+              return api.saveGallerist(data);
+            });
+            gallerist = saved;
+            rerenderGallerist();
+          } catch (err) {
+            alert(t('backoffice.status.actionError', { details: String(err) }));
+          }
+        });
+      };
+
+      rerenderGallerist();
+      return;
+    }
+
     const controller = new ListController(
       (opts) => api.listPage(section, opts),
       route.sortBy ?? DEFAULT_SORT_BY,
@@ -492,6 +530,28 @@ function getColumnsForSection(section: SectionId): ColumnDef[] {
           labelKey: 'columns.sizeBytes',
           sortable: true,
           render: (row) => `${Math.max(1, Math.round(Number(row.sizeBytes ?? 0) / 1024))} KB`,
+        },
+      ];
+    case 'gallerists':
+      return [
+        {
+          key: 'preview',
+          labelKey: 'columns.preview',
+          sortable: false,
+          render: (row) => {
+            const url = typeof row.logoUrl === 'string' ? row.logoUrl : '';
+            return url
+              ? `<img class="bo-thumb" src="${escapeHtml(url)}" alt="${escapeHtml(String(row.title ?? ''))}" loading="lazy" />`
+              : `<span class="bo-muted">${escapeHtml(t('common.none'))}</span>`;
+          },
+        },
+        { key: 'title', labelKey: 'columns.title', sortable: true },
+        { key: 'ownerName', labelKey: 'backoffice.gallerists.ownerName', sortable: false },
+        {
+          key: 'isActive',
+          labelKey: 'backoffice.gallerists.isActive',
+          sortable: true,
+          render: (row) => (row.isActive ? `✓` : `—`),
         },
       ];
     case 'artists':
@@ -843,9 +903,13 @@ function renderMasterForm(
                 <option value="skylight_beams" ${ceilingStyle === 'skylight_beams' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.ceilingSkylightBeams'))}</option>
                 <option value="luminous_grid" ${ceilingStyle === 'luminous_grid' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.ceilingLuminousGrid'))}</option>
                 <option value="pitched_truss_skylight" ${ceilingStyle === 'pitched_truss_skylight' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.ceilingPitchedTrussSkylight'))}</option>
+                <option value="pitched_panel_skylights" ${ceilingStyle === 'pitched_panel_skylights' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.ceilingPitchedPanelSkylights'))}</option>
                 <option value="wood_slat_perimeter_skylight" ${ceilingStyle === 'wood_slat_perimeter_skylight' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.ceilingWoodSlatPerimeterSkylight'))}</option>
                 <option value="exposed_joists" ${ceilingStyle === 'exposed_joists' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.ceilingExposedJoists'))}</option>
                 <option value="baffle_skylight" ${ceilingStyle === 'baffle_skylight' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.ceilingBaffleSkylight'))}</option>
+                <option value="ribbed_led_canopy" ${ceilingStyle === 'ribbed_led_canopy' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.ceilingRibbedLedCanopy'))}</option>
+                <option value="oculus_sky" ${ceilingStyle === 'oculus_sky' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.ceilingOculusSky'))}</option>
+                <option value="coffered_sky_grid" ${ceilingStyle === 'coffered_sky_grid' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.ceilingCofferedSkyGrid'))}</option>
                 <option value="flat_recessed" ${ceilingStyle === 'flat_recessed' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.ceilingFlat'))}</option>
                 <option value="coffered" ${ceilingStyle === 'coffered' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.ceilingCoffered'))}</option>
               </select>
@@ -870,6 +934,9 @@ function renderMasterForm(
                 <option value="industrial_end_window" ${windowStyle === 'industrial_end_window' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.windowStyleIndustrialEnd'))}</option>
                 <option value="corner_slit" ${windowStyle === 'corner_slit' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.windowStyleCornerSlit'))}</option>
                 <option value="low_ribbon" ${windowStyle === 'low_ribbon' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.windowStyleLowRibbon'))}</option>
+                <option value="panoramic_landscape" ${windowStyle === 'panoramic_landscape' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.windowStylePanoramicLandscape'))}</option>
+                <option value="arched_salon" ${windowStyle === 'arched_salon' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.windowStyleArchedSalon'))}</option>
+                <option value="skyline_terrace" ${windowStyle === 'skyline_terrace' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.windowStyleSkylineTerrace'))}</option>
               </select>
             </div>
           </div>
@@ -887,6 +954,7 @@ function renderMasterForm(
           </div>
           <div class="bo-row">
             <div class="bo-field"><label><input name="trackRailsEnabled" type="checkbox" ${proc.trackRailsEnabled !== false ? 'checked' : ''} /> ${escapeHtml(t('backoffice.galleries.trackRailsEnabled'))}</label></div>
+            <div class="bo-field"><label><input name="woodenSideDecks" type="checkbox" ${proc.woodenSideDecks ? 'checked' : ''} /> ${escapeHtml(t('backoffice.galleries.woodenSideDecks'))}</label></div>
             <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.trackStyle'))}</label>
               <select name="trackStyle">
                 <option value="wall_wash" ${trackStyle === 'wall_wash' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.trackStyleWallWash'))}</option>
@@ -1062,11 +1130,16 @@ function renderMasterForm(
           <div class="bo-field"><label>${escapeHtml(t('backoffice.decorations.proceduralKind'))}</label>
             <select name="proceduralKind">
               <option value="museum_bench" ${procKind === 'museum_bench' ? 'selected' : ''}>${escapeHtml(t('backoffice.decorations.kindBench'))}</option>
+              <option value="round_bench" ${procKind === 'round_bench' ? 'selected' : ''}>${escapeHtml(t('backoffice.decorations.kindRoundBench'))}</option>
+              <option value="wooden_bench" ${procKind === 'wooden_bench' ? 'selected' : ''}>${escapeHtml(t('backoffice.decorations.kindWoodenBench'))}</option>
               <option value="plant_pot" ${procKind === 'plant_pot' ? 'selected' : ''}>${escapeHtml(t('backoffice.decorations.kindPlantPot'))}</option>
+              <option value="planter_box" ${procKind === 'planter_box' ? 'selected' : ''}>${escapeHtml(t('backoffice.decorations.kindPlanterBox'))}</option>
               <option value="info_kiosk" ${procKind === 'info_kiosk' ? 'selected' : ''}>${escapeHtml(t('backoffice.decorations.kindInfoKiosk'))}</option>
               <option value="sculpture_platform" ${procKind === 'sculpture_platform' ? 'selected' : ''}>${escapeHtml(t('backoffice.decorations.kindSculpturePlatform'))}</option>
+              <option value="sculpture_pedestal" ${procKind === 'sculpture_pedestal' ? 'selected' : ''}>${escapeHtml(t('backoffice.decorations.kindSculpturePedestal'))}</option>
               <option value="display_vitrine" ${procKind === 'display_vitrine' ? 'selected' : ''}>${escapeHtml(t('backoffice.decorations.kindDisplayVitrine'))}</option>
               <option value="reception_desk" ${procKind === 'reception_desk' ? 'selected' : ''}>${escapeHtml(t('backoffice.decorations.kindReceptionDesk'))}</option>
+              <option value="floor_lamp" ${procKind === 'floor_lamp' ? 'selected' : ''}>${escapeHtml(t('backoffice.decorations.kindFloorLamp'))}</option>
             </select>
           </div>
         </div>
@@ -1095,6 +1168,59 @@ function renderMasterForm(
             </div>
           </div>
         </div>
+        <button type="submit" class="bo-btn bo-btn--primary">${escapeHtml(submitLabel)}</button>
+      </form>
+    `;
+  }
+
+  if (section === 'gallerists') {
+    const theme = (selected?.themeConfig ?? {}) as Record<string, unknown>;
+    const logoUrl = typeof selected?.logoUrl === 'string' ? selected.logoUrl : '';
+    const rawRadius = Number(theme.borderRadiusPx);
+    const borderRadiusPx = Number.isFinite(rawRadius) ? rawRadius : 10;
+    return `
+      <form class="bo-card" data-master-form>
+        <h2>${escapeHtml(t('backoffice.gallerists.formEdit'))}</h2>
+        <div class="bo-row">
+          <div class="bo-field"><label>${escapeHtml(t('backoffice.gallerists.title'))}</label><input name="title" required value="${escapeHtml(String(selected?.title ?? ''))}" /></div>
+          <div class="bo-field"><label>${escapeHtml(t('backoffice.gallerists.subtitle'))}</label><input name="subtitle" value="${escapeHtml(String(selected?.subtitle ?? ''))}" /></div>
+          <div class="bo-field"><label>${escapeHtml(t('backoffice.gallerists.ownerName'))}</label><input name="ownerName" value="${escapeHtml(String(selected?.ownerName ?? ''))}" /></div>
+        </div>
+        <div class="bo-field">
+          <label>${escapeHtml(t('backoffice.gallerists.logoFile'))}</label>
+          ${logoUrl ? `<img class="bo-thumb" src="${escapeHtml(logoUrl)}" alt="" style="margin-bottom:6px;max-height:48px;width:auto" />` : ''}
+          <input name="logoFile" type="file" accept="image/*" />
+        </div>
+        <div class="bo-field"><label>${escapeHtml(t('backoffice.gallerists.introHtml'))}</label><textarea name="introHtml" rows="4">${escapeHtml(String(selected?.introHtml ?? ''))}</textarea></div>
+        <div class="bo-row">
+          <div class="bo-field"><label>${escapeHtml(t('backoffice.gallerists.contactEmail'))}</label><input name="contactEmail" type="email" value="${escapeHtml(String(selected?.contactEmail ?? ''))}" /></div>
+          <div class="bo-field"><label>${escapeHtml(t('backoffice.gallerists.contactPhone'))}</label><input name="contactPhone" value="${escapeHtml(String(selected?.contactPhone ?? ''))}" /></div>
+          <div class="bo-field"><label>${escapeHtml(t('backoffice.gallerists.website'))}</label><input name="website" type="url" placeholder="https://…" value="${escapeHtml(String(selected?.website ?? ''))}" /></div>
+        </div>
+        <div class="bo-row">
+          <div class="bo-field"><label>${escapeHtml(t('backoffice.gallerists.address'))}</label><textarea name="address" rows="2">${escapeHtml(String(selected?.address ?? ''))}</textarea></div>
+          <div class="bo-field"><label>${escapeHtml(t('backoffice.gallerists.openingHours'))}</label><textarea name="openingHours" rows="2">${escapeHtml(String(selected?.openingHours ?? ''))}</textarea></div>
+        </div>
+        <div class="bo-field"><label>${escapeHtml(t('backoffice.gallerists.imprintHtml'))}</label><textarea name="imprintHtml" rows="4">${escapeHtml(String(selected?.imprintHtml ?? ''))}</textarea></div>
+        <fieldset class="bo-fieldset">
+          <legend>${escapeHtml(t('backoffice.gallerists.homepageStyling'))}</legend>
+          <div class="bo-row">
+            <div class="bo-field"><label>${escapeHtml(t('backoffice.gallerists.backgroundColor'))}</label>${renderColorInput('backgroundColor', String(theme.backgroundColor ?? '#faf9f6'), '#faf9f6')}</div>
+            <div class="bo-field"><label>${escapeHtml(t('backoffice.gallerists.surfaceColor'))}</label>${renderColorInput('surfaceColor', String(theme.surfaceColor ?? '#ffffff'), '#ffffff')}</div>
+            <div class="bo-field"><label>${escapeHtml(t('backoffice.gallerists.textColor'))}</label>${renderColorInput('textColor', String(theme.textColor ?? '#18181b'), '#18181b')}</div>
+          </div>
+          <div class="bo-row">
+            <div class="bo-field"><label>${escapeHtml(t('backoffice.gallerists.primaryColor'))}</label>${renderColorInput('primaryColor', String(theme.primaryColor ?? '#111111'), '#111111')}</div>
+            <div class="bo-field"><label>${escapeHtml(t('backoffice.gallerists.accentColor'))}</label>${renderColorInput('accentColor', String(theme.accentColor ?? '#b45309'), '#b45309')}</div>
+            <div class="bo-field"><label>${escapeHtml(t('backoffice.gallerists.buttonColor'))}</label>${renderColorInput('buttonColor', String(theme.buttonColor ?? '#e4e4e7'), '#e4e4e7')}</div>
+            <div class="bo-field"><label>${escapeHtml(t('backoffice.gallerists.buttonTextColor'))}</label>${renderColorInput('buttonTextColor', String(theme.buttonTextColor ?? '#18181b'), '#18181b')}</div>
+          </div>
+          <div class="bo-row">
+            <div class="bo-field"><label>${escapeHtml(t('backoffice.gallerists.headingFont'))}</label><input name="fontFamilyHeading" value="${escapeHtml(String(theme.fontFamilyHeading ?? 'Georgia, serif'))}" /></div>
+            <div class="bo-field"><label>${escapeHtml(t('backoffice.gallerists.bodyFont'))}</label><input name="fontFamilyBody" value="${escapeHtml(String(theme.fontFamilyBody ?? 'system-ui, -apple-system, sans-serif'))}" /></div>
+            <div class="bo-field"><label>${escapeHtml(t('backoffice.gallerists.borderRadiusPx'))}</label><input name="borderRadiusPx" type="number" min="0" max="32" step="1" value="${escapeHtml(String(borderRadiusPx))}" /></div>
+          </div>
+        </fieldset>
         <button type="submit" class="bo-btn bo-btn--primary">${escapeHtml(submitLabel)}</button>
       </form>
     `;
@@ -1491,6 +1617,7 @@ function bindMasterFormEvents(
       setColor('skirtingColor', cfg.skirtingColor ?? '#3f3f46');
       setField('upperCoveHeightMeters', cfg.upperCoveHeightMeters ?? 0);
       setCheck('trackRailsEnabled', cfg.trackRailsEnabled !== false);
+      setCheck('woodenSideDecks', Boolean(cfg.woodenSideDecks));
       setField('trackStyle', cfg.trackStyle ?? 'wall_wash');
       setCheck('enableAccentWallColor', Boolean(cfg.accentWallColor));
       if (cfg.accentWallColor) setColor('accentWallColor', cfg.accentWallColor);
@@ -1713,6 +1840,7 @@ async function buildFormPayload(
         skirtingColor: String(fd.get('skirtingColor') || '#3f3f46'),
         upperCoveHeightMeters: Math.max(0, Math.min(3, Number(fd.get('upperCoveHeightMeters') ?? 0))),
         trackRailsEnabled: fd.get('trackRailsEnabled') === 'on',
+        woodenSideDecks: fd.get('woodenSideDecks') === 'on',
         trackStyle: String(fd.get('trackStyle') || 'wall_wash'),
         accentWallColor:
           fd.get('enableAccentWallColor') === 'on' ? String(fd.get('accentWallColor') || '#4f5d47') : null,
@@ -1792,6 +1920,45 @@ async function buildFormPayload(
       alignX: Math.min(Math.max(Number(fd.get('alignX') ?? 0.5), 0), 1),
       alignZ: Math.min(Math.max(Number(fd.get('alignZ') ?? 0.5), 0), 1),
       rotationYDeg: Number(fd.get('rotationYDeg') ?? 0),
+    };
+  }
+
+  if (section === 'gallerists') {
+    const logoFile = fd.get('logoFile') as File | null;
+    let logoAssetId = (selected?.logoAssetId as string | null) ?? null;
+    if (logoFile && logoFile.size > 0) {
+      const uploaded = await api.uploadAsset(logoFile, 'image');
+      logoAssetId = uploaded.id;
+    }
+    const prevTheme = (selected?.themeConfig ?? {}) as Record<string, unknown>;
+    const rawRadius = Number(fd.get('borderRadiusPx'));
+    const borderRadiusPx = Number.isFinite(rawRadius) ? Math.max(0, Math.min(32, Math.round(rawRadius))) : 10;
+    return {
+      title: String(fd.get('title')),
+      subtitle: String(fd.get('subtitle') || ''),
+      ownerName: fd.get('ownerName') ? String(fd.get('ownerName')).trim() : null,
+      introHtml: String(fd.get('introHtml') || ''),
+      logoAssetId,
+      contactEmail: fd.get('contactEmail') ? String(fd.get('contactEmail')).trim() : null,
+      contactPhone: fd.get('contactPhone') ? String(fd.get('contactPhone')).trim() : null,
+      address: fd.get('address') ? String(fd.get('address')).trim() : null,
+      openingHours: fd.get('openingHours') ? String(fd.get('openingHours')).trim() : null,
+      website: fd.get('website') ? String(fd.get('website')).trim() : null,
+      imprintHtml: String(fd.get('imprintHtml') || ''),
+      isActive: true,
+      themeConfig: {
+        ...prevTheme,
+        backgroundColor: String(fd.get('backgroundColor')),
+        surfaceColor: String(fd.get('surfaceColor')),
+        textColor: String(fd.get('textColor')),
+        primaryColor: String(fd.get('primaryColor')),
+        accentColor: String(fd.get('accentColor')),
+        buttonColor: String(fd.get('buttonColor')),
+        buttonTextColor: String(fd.get('buttonTextColor')),
+        fontFamilyHeading: String(fd.get('fontFamilyHeading') || 'Georgia, serif'),
+        fontFamilyBody: String(fd.get('fontFamilyBody') || 'system-ui, -apple-system, sans-serif'),
+        borderRadiusPx,
+      },
     };
   }
 

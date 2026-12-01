@@ -231,12 +231,22 @@ describe('@art-gallery/viewer procedural gallery V2', () => {
         expect(built.allMeshes.some((m) => m.name.startsWith('luminous_diffuser_'))).toBe(true);
       } else if (parsed.ceilingStyle === 'pitched_truss_skylight') {
         expect(built.allMeshes.some((m) => m.name.startsWith('truss_lower_'))).toBe(true);
+      } else if (parsed.ceilingStyle === 'pitched_panel_skylights') {
+        expect(built.allMeshes.some((m) => m.name.startsWith('pitched_skylight_'))).toBe(true);
+        expect(built.allMeshes.some((m) => m.name.startsWith('pitched_gable_'))).toBe(true);
       } else if (parsed.ceilingStyle === 'wood_slat_perimeter_skylight') {
         expect(built.allMeshes.some((m) => m.name.startsWith('wood_slat_'))).toBe(true);
       } else if (parsed.ceilingStyle === 'exposed_joists') {
         expect(built.allMeshes.some((m) => m.name.startsWith('joist_'))).toBe(true);
       } else if (parsed.ceilingStyle === 'baffle_skylight') {
         expect(built.allMeshes.some((m) => m.name.startsWith('baffle_'))).toBe(true);
+      } else if (parsed.ceilingStyle === 'ribbed_led_canopy') {
+        expect(built.allMeshes.some((m) => m.name.startsWith('ribbed_fin_'))).toBe(true);
+        expect(built.allMeshes.some((m) => m.name.startsWith('ribbed_led_'))).toBe(true);
+      } else if (parsed.ceilingStyle === 'oculus_sky') {
+        expect(built.allMeshes.some((m) => m.name.startsWith('oculus_sky_'))).toBe(true);
+      } else if (parsed.ceilingStyle === 'coffered_sky_grid') {
+        expect(built.allMeshes.some((m) => m.name.startsWith('coffered_sky_pane_'))).toBe(true);
       }
 
       if (parsed.columnStyle === 'cast_iron') {
@@ -259,6 +269,12 @@ describe('@art-gallery/viewer procedural gallery V2', () => {
       }
       if (parsed.windowStyle && parsed.windowStyle !== 'none') {
         expect(built.allMeshes.some((m) => m.name.startsWith('window_'))).toBe(true);
+      }
+      if (parsed.woodenSideDecks) {
+        expect(built.allMeshes.some((m) => m.name.startsWith('wooden_side_deck_'))).toBe(true);
+      }
+      if (preset.id === 'modern_skylight_pavilion') {
+        expect(plan.walls.filter((w) => w.side === 'partition').length).toBeGreaterThanOrEqual(4);
       }
 
       scene.dispose();

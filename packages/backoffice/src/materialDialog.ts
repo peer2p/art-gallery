@@ -225,6 +225,7 @@ export function openPbrMaterialDialog(opts: PbrMaterialDialogOptions): void {
                       <option value="slate_tiles" ${floorPreset === 'slate_tiles' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.floorPresetSlateTiles'))}</option>
                       <option value="striped_stone" ${floorPreset === 'striped_stone' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.floorPresetStripedStone'))}</option>
                       <option value="bleached_oak_runners" ${floorPreset === 'bleached_oak_runners' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.floorPresetBleachedOakRunners'))}</option>
+                      <option value="checkered_marble" ${floorPreset === 'checkered_marble' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.floorPresetCheckeredMarble'))}</option>
                       <option value="custom" ${floorPreset === 'custom' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.floorPresetCustom'))}</option>
                     </select>
                   </div>
@@ -240,6 +241,7 @@ export function openPbrMaterialDialog(opts: PbrMaterialDialogOptions): void {
                       <option value="custom" ${wallPreset === 'custom' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.wallPresetCustom'))}</option>
                       <option value="plaster_matte" ${wallPreset === 'plaster_matte' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.wallPresetPlasterMatte'))}</option>
                       <option value="raw_concrete" ${wallPreset === 'raw_concrete' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.wallPresetRawConcrete'))}</option>
+                      <option value="painted_brick" ${wallPreset === 'painted_brick' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.wallPresetPaintedBrick'))}</option>
                     </select>
                   </div>
                 </div>`

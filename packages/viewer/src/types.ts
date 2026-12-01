@@ -22,6 +22,22 @@ export interface ExhibitionListItem {
   themeConfig: ExhibitionThemeConfig;
 }
 
+export interface PublicGallerist {
+  id: string;
+  title: string;
+  subtitle: string;
+  ownerName: string | null;
+  introHtml: string;
+  logoUrl: string | null;
+  contactEmail: string | null;
+  contactPhone: string | null;
+  address: string | null;
+  openingHours: string | null;
+  website: string | null;
+  imprintHtml: string;
+  themeConfig: ExhibitionThemeConfig;
+}
+
 export interface FrameSpec {
   id: string;
   name: string;

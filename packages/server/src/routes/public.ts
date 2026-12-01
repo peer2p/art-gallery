@@ -15,12 +15,39 @@ import {
   exhibitions,
   frames,
   galleries,
+  gallerists,
   inquiries,
   newsletterSubscribers,
   pedestals,
 } from '../db/schema.js';
 
 export function registerPublicRoutes(app: FastifyInstance, db: Database, config: AppConfig): void {
+  // Singleton gallerist profile for homepage ("/")
+  app.get('/api/public/gallerist', async () => {
+    const [row] = await db
+      .select()
+      .from(gallerists)
+      .limit(1);
+
+    if (!row) return null;
+
+    return {
+      id: row.id,
+      title: row.title,
+      subtitle: row.subtitle,
+      ownerName: row.ownerName,
+      introHtml: row.introHtml,
+      logoUrl: row.logoAssetId ? `/api/assets/${row.logoAssetId}/file` : null,
+      contactEmail: row.contactEmail,
+      contactPhone: row.contactPhone,
+      address: row.address,
+      openingHours: row.openingHours,
+      website: row.website,
+      imprintHtml: row.imprintHtml,
+      themeConfig: row.themeConfig,
+    };
+  });
+
   // List published & public exhibitions (for "/")
   app.get('/api/public/exhibitions', async () => {
     const rows = await db

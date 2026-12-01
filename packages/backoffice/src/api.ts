@@ -78,6 +78,10 @@ export const api = {
   remove: (resource: string, id: string) =>
     request<{ deleted: boolean }>(`/api/admin/${resource}/${id}`, { method: 'DELETE' }),
 
+  getGallerist: () => request<ApiEntity>('/api/admin/gallerist'),
+  saveGallerist: (payload: unknown) =>
+    request<ApiEntity>('/api/admin/gallerist', { method: 'PUT', body: JSON.stringify(payload) }),
+
   listPlacements: (exhibitionId: string) =>
     request<ApiEntity[]>(`/api/admin/exhibitions/${exhibitionId}/placements`),
   createPlacement: (exhibitionId: string, payload: unknown) =>

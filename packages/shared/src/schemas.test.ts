@@ -3,6 +3,7 @@ import {
   createArtworkSchema,
   createExhibitionSchema,
   createFrameSchema,
+  createGalleristSchema,
   createGallerySchema,
   proceduralGalleryConfigSchema,
 } from './schemas.js';
@@ -142,5 +143,19 @@ describe('@art-gallery/shared schemas', () => {
       expect(getGalleryArchitecturalPreset(preset.id)?.id).toBe(preset.id);
     }
     expect(getGalleryArchitecturalPreset('nonexistent')).toBeUndefined();
+  });
+
+  it('validates a gallerist profile with HTML content and homepage theme defaults', () => {
+    const parsed = createGalleristSchema.parse({
+      title: 'Galerie Nord',
+      introHtml: '<p>Welcome</p>',
+      imprintHtml: '<p>Imprint</p>',
+      contactEmail: 'info@example.com',
+    });
+
+    expect(parsed.title).toBe('Galerie Nord');
+    expect(parsed.isActive).toBe(true);
+    expect(parsed.themeConfig.backgroundColor).toBe('#faf9f6');
+    expect(parsed.themeConfig.surfaceColor).toBe('#ffffff');
   });
 });
