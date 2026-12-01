@@ -185,4 +185,53 @@ describe('@art-gallery/shared schemas', () => {
     expect(parsed.themeConfig.backgroundColor).toBe('#faf9f6');
     expect(parsed.themeConfig.surfaceColor).toBe('#ffffff');
   });
+
+  it('validates exhibition ambient audio playlist and volume bounds', () => {
+    const parsed = createExhibitionSchema.parse({
+      galleryId: '33333333-3333-4333-8333-333333333333',
+      slug: 'sound-show',
+      title: 'Sound Show',
+      sceneConfig: {
+        ambientAudioVolume: 0.65,
+        ambientAudioPlaylist: [
+          { assetId: '44444444-4444-4444-8444-444444444444', title: 'Opening Theme' },
+          { assetId: '55555555-5555-4555-8555-555555555555', title: 'Ambient Loop' },
+        ],
+      },
+    });
+
+    expect(parsed.sceneConfig.ambientAudioVolume).toBe(0.65);
+    expect(parsed.sceneConfig.ambientAudioPlaylist).toHaveLength(2);
+    expect(parsed.sceneConfig.ambientAudioPlaylist[0].title).toBe('Opening Theme');
+
+    const withDefaults = createExhibitionSchema.parse({
+      galleryId: '33333333-3333-4333-8333-333333333333',
+      slug: 'quiet-show',
+      title: 'Quiet Show',
+    });
+    expect(withDefaults.sceneConfig.ambientAudioPlaylist).toEqual([]);
+    expect(withDefaults.sceneConfig.ambientAudioVolume).toBe(0.35);
+
+    expect(() =>
+      createExhibitionSchema.parse({
+        galleryId: '33333333-3333-4333-8333-333333333333',
+        slug: 'too-loud',
+        title: 'Too Loud',
+        sceneConfig: { ambientAudioVolume: 1.5 },
+      }),
+    ).toThrow();
+
+    expect(() =>
+      createExhibitionSchema.parse({
+        galleryId: '33333333-3333-4333-8333-333333333333',
+        slug: 'empty-track-title',
+        title: 'Empty Track Title',
+        sceneConfig: {
+          ambientAudioPlaylist: [
+            { assetId: '44444444-4444-4444-8444-444444444444', title: '   ' },
+          ],
+        },
+      }),
+    ).toThrow();
+  });
 });

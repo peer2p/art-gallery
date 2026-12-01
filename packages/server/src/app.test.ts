@@ -3,6 +3,7 @@ import { buildApp } from './app.js';
 import { loadConfig } from './config.js';
 import type { Database } from './db/index.js';
 import {
+  assets,
   decorations,
   exhibitionDecorationPlacements,
   exhibitionPlacements,
@@ -10,6 +11,7 @@ import {
   galleries,
   galleryDecorationPlacements,
 } from './db/schema.js';
+import type { StorageService } from './storage.js';
 
 const testConfig = loadConfig({
   NODE_ENV: 'test',
@@ -313,6 +315,192 @@ describe('@art-gallery/server auth & health', () => {
       exhibitionId,
       decoration: { id: exhibitionDecId, name: 'Exhibition Plant' },
     });
+
+    await app.close();
+  });
+
+  it('validates audio asset uploads (.mp3 / .ogg) and serves byte ranges', async () => {
+    const storedAssets = new Map<string, { id: string; storageKey: string; mimeType: string }>();
+    const storedBuffers = new Map<string, Buffer>();
+    let seq = 0;
+
+    const mockStorage: StorageService = {
+      put: async (filename, buffer) => {
+        const storageKey = `audio/${++seq}-${filename}`;
+        storedBuffers.set(storageKey, buffer);
+        return { storageKey, sizeBytes: buffer.byteLength, sha256: `sha-${seq}` };
+      },
+      get: async (storageKey) => storedBuffers.get(storageKey) ?? null,
+      delete: async (storageKey) => {
+        storedBuffers.delete(storageKey);
+      },
+    };
+
+    const mockDb = {
+      insert: () => ({
+        values: (data: { storageKey: string; mimeType: string; [key: string]: unknown }) => ({
+          returning: async () => {
+            const id = `aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa${seq}`;
+            const row = { id, ...data };
+            storedAssets.set(id, { id, storageKey: data.storageKey, mimeType: data.mimeType });
+            return [row];
+          },
+        }),
+      }),
+      select: () => ({
+        from: (table: unknown) => ({
+          where: () => ({
+            limit: async () => {
+              if (table === assets) {
+                const last = Array.from(storedAssets.values()).at(-1);
+                return last ? [last] : [];
+              }
+              return [];
+            },
+          }),
+        }),
+      }),
+    } as unknown as Database;
+
+    const buildMultipart = (filename: string, contentType: string, content: Buffer) => {
+      const boundary = '----ArtGalleryAudioBoundary';
+      const header = Buffer.from(
+        `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${filename}"\r\nContent-Type: ${contentType}\r\n\r\n`,
+      );
+      const footer = Buffer.from(`\r\n--${boundary}--\r\n`);
+      return {
+        boundary,
+        payload: Buffer.concat([header, content, footer]),
+      };
+    };
+
+    const app = await buildApp(testConfig, { db: mockDb, storage: mockStorage });
+
+    // Reject unsupported audio format (.wav)
+    const wavForm = buildMultipart('clip.wav', 'audio/wav', Buffer.from('RIFF....WAVE'));
+    const badRes = await app.inject({
+      method: 'POST',
+      url: '/api/admin/assets?kind=audio',
+      headers: {
+        'x-api-key': 'cms-test-key-123',
+        'content-type': `multipart/form-data; boundary=${wavForm.boundary}`,
+      },
+      payload: wavForm.payload,
+    });
+    expect(badRes.statusCode).toBe(400);
+
+    // Accept .ogg upload with normalized MIME
+    const oggBytes = Buffer.from('OggS0123456789abcdef');
+    const oggForm = buildMultipart('ambient.ogg', 'application/octet-stream', oggBytes);
+    const oggRes = await app.inject({
+      method: 'POST',
+      url: '/api/admin/assets?kind=audio&name=Ambient',
+      headers: {
+        'x-api-key': 'cms-test-key-123',
+        'content-type': `multipart/form-data; boundary=${oggForm.boundary}`,
+      },
+      payload: oggForm.payload,
+    });
+    expect(oggRes.statusCode).toBe(201);
+    const uploaded = oggRes.json();
+    expect(uploaded.kind).toBe('audio');
+    expect(uploaded.mimeType).toBe('audio/ogg');
+
+    // Serve HTTP byte Range for audio streaming/seeking
+    const rangeRes = await app.inject({
+      method: 'GET',
+      url: `/api/assets/${uploaded.id}/file`,
+      headers: { range: 'bytes=0-3' },
+    });
+    expect(rangeRes.statusCode).toBe(206);
+    expect(rangeRes.headers['accept-ranges']).toBe('bytes');
+    expect(rangeRes.headers['content-range']).toBe(`bytes 0-3/${oggBytes.byteLength}`);
+    expect(rangeRes.rawPayload.toString()).toBe('OggS');
+
+    // Invalid range -> 416
+    const badRangeRes = await app.inject({
+      method: 'GET',
+      url: `/api/assets/${uploaded.id}/file`,
+      headers: { range: 'bytes=999-1200' },
+    });
+    expect(badRangeRes.statusCode).toBe(416);
+
+    await app.close();
+  });
+
+  it('includes resolved ambientAudioTracks in public exhibition payload', async () => {
+    const exhibitionId = '66666666-6666-4666-8666-666666666666';
+    const galleryId = '77777777-7777-4777-8777-777777777777';
+    const track1Id = '88888888-8888-4888-8888-888888888888';
+    const track2Id = '99999999-9999-4999-8999-999999999999';
+
+    const mockExhibition = {
+      id: exhibitionId,
+      galleryId,
+      slug: 'music-show',
+      title: 'Music Show',
+      subtitle: '',
+      description: '',
+      status: 'published',
+      startsAt: null,
+      endsAt: null,
+      posterAssetId: null,
+      themeConfig: {},
+      sceneConfig: {
+        ambientAudioVolume: 0.5,
+        ambientAudioPlaylist: [
+          { assetId: track1Id, title: 'Track One' },
+          { assetId: track2Id, title: 'Track Two' },
+        ],
+      },
+    };
+    const mockGallery = {
+      id: galleryId,
+      name: 'Hall',
+      slug: 'hall',
+      modelType: 'procedural',
+      proceduralConfig: { widthMeters: 10, depthMeters: 12, heightMeters: 4 },
+      modelAssetId: null,
+      modelMetadata: {},
+    };
+
+    const tableRows = new Map<unknown, unknown[]>([
+      [exhibitions, [mockExhibition]],
+      [galleries, [mockGallery]],
+      [exhibitionPlacements, []],
+      [galleryDecorationPlacements, []],
+      [exhibitionDecorationPlacements, []],
+      [decorations, []],
+    ]);
+
+    const mockDb = {
+      select: () => ({
+        from: (table: unknown) => {
+          const rows = tableRows.get(table) ?? [];
+          const query = Promise.resolve(rows) as Promise<unknown[]> & {
+            where: () => Promise<unknown[]> & { limit: () => Promise<unknown[]> };
+          };
+          query.where = () => {
+            const wherePromise = Promise.resolve(rows) as Promise<unknown[]> & {
+              limit: () => Promise<unknown[]>;
+            };
+            wherePromise.limit = () => Promise.resolve(rows);
+            return wherePromise;
+          };
+          return query;
+        },
+      }),
+    } as unknown as Database;
+
+    const app = await buildApp(testConfig, { db: mockDb });
+    const res = await app.inject({ method: 'GET', url: '/api/public/exhibitions/music-show' });
+    expect(res.statusCode).toBe(200);
+    const payload = res.json();
+    expect(payload.exhibition.sceneConfig.ambientAudioVolume).toBe(0.5);
+    expect(payload.exhibition.ambientAudioTracks).toEqual([
+      { assetId: track1Id, title: 'Track One', url: `/api/assets/${track1Id}/file` },
+      { assetId: track2Id, title: 'Track Two', url: `/api/assets/${track2Id}/file` },
+    ]);
 
     await app.close();
   });

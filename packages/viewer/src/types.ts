@@ -166,6 +166,12 @@ export interface GallerySpec {
   modelMetadata: GalleryModelMetadata;
 }
 
+export interface AmbientAudioTrackSpec {
+  assetId: string;
+  title: string;
+  url: string;
+}
+
 export interface ExhibitionPayload {
   exhibition: {
     id: string;
@@ -178,6 +184,7 @@ export interface ExhibitionPayload {
     posterUrl: string | null;
     themeConfig: ExhibitionThemeConfig;
     sceneConfig: ExhibitionSceneConfig;
+    ambientAudioTracks?: AmbientAudioTrackSpec[];
   };
   gallery: GallerySpec;
   placements: ResolvedPlacement[];

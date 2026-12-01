@@ -67,6 +67,9 @@ export interface TranslationDictionary {
   'viewer.guidedTourResume': string;
   'viewer.startVr': string;
   'viewer.vrUnavailable': string;
+  'viewer.audioVolume': string;
+  'viewer.audioMute': string;
+  'viewer.audioUnmute': string;
 
   // Viewer artwork modal
   'viewer.modalOrbitHint': string;
@@ -463,6 +466,17 @@ export interface TranslationDictionary {
   'backoffice.exhibitions.guidedTourDwellSeconds': string;
   'backoffice.exhibitions.description': string;
   'backoffice.exhibitions.placeIn3d': string;
+  'backoffice.exhibitions.backgroundMusic': string;
+  'backoffice.exhibitions.backgroundMusicVolume': string;
+  'backoffice.exhibitions.backgroundMusicUpload': string;
+  'backoffice.exhibitions.backgroundMusicEmpty': string;
+  'backoffice.exhibitions.backgroundMusicTrackTitle': string;
+  'backoffice.exhibitions.backgroundMusicMoveUp': string;
+  'backoffice.exhibitions.backgroundMusicMoveDown': string;
+  'backoffice.exhibitions.backgroundMusicRemove': string;
+  'backoffice.exhibitions.backgroundMusicInvalidFormat': string;
+  'backoffice.exhibitions.backgroundMusicUploading': string;
+  'backoffice.exhibitions.backgroundMusicUploaded': string;
 
   'backoffice.gallerists.formCreate': string;
   'backoffice.gallerists.formEdit': string;

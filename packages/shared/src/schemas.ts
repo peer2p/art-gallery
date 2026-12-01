@@ -422,10 +422,18 @@ export const exhibitionThemeConfigSchema = z.object({
   customCss: z.string().max(20000).default(''),
 });
 
+export const ambientAudioTrackSchema = z.object({
+  assetId: uuidSchema,
+  title: z.string().trim().min(1).max(200),
+});
+
 export const exhibitionSceneConfigSchema = z.object({
   spawnPositionOverride: vector3Schema.nullable().optional(),
   spawnRotationYOverride: z.number().nullable().optional(),
   ambientAudioAssetId: uuidSchema.nullable().optional(),
+  ambientAudioPlaylist: z.array(ambientAudioTrackSchema).max(50).default([]),
+  /** Default background music volume (0..1, where 0 starts paused) */
+  ambientAudioVolume: z.number().min(0).max(1).default(0.35),
   guidedTourEnabled: z.boolean().default(true),
   /** Guided tour walking speed in meters per second (0 = guided tour disabled / not offered) */
   guidedTourSpeed: z.number().min(0).max(5).default(1.2),
@@ -555,6 +563,7 @@ export type CreateArtistInput = z.infer<typeof createArtistSchema>;
 export type CreateFrameInput = z.infer<typeof createFrameSchema>;
 export type CreatePedestalInput = z.infer<typeof createPedestalSchema>;
 export type CreateArtworkInput = z.infer<typeof createArtworkSchema>;
+export type AmbientAudioTrack = z.infer<typeof ambientAudioTrackSchema>;
 export type ExhibitionThemeConfig = z.infer<typeof exhibitionThemeConfigSchema>;
 export type ExhibitionSceneConfig = z.infer<typeof exhibitionSceneConfigSchema>;
 export type CreateExhibitionInput = z.infer<typeof createExhibitionSchema>;

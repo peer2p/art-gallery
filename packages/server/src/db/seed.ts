@@ -358,6 +358,8 @@ async function main() {
           spawnPositionOverride: { x: 0, y: 1.65, z: 5.5 },
           spawnRotationYOverride: Math.PI,
           ambientAudioAssetId: null,
+          ambientAudioPlaylist: [],
+          ambientAudioVolume: 0.35,
           guidedTourEnabled: true,
           guidedTourSpeed: 1.2,
           guidedTourDwellSeconds: 5,

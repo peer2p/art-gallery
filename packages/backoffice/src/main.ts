@@ -4,6 +4,7 @@ import {
   detectBrowserLocale,
   GALLERY_ARCHITECTURAL_PRESETS,
   getGalleryArchitecturalPreset,
+  type AmbientAudioTrack,
   type ArtistLink,
   type MaterialConfig,
   type ProceduralGalleryConfig,
@@ -11,6 +12,11 @@ import {
 } from '@art-gallery/shared';
 import { api, type ApiEntity } from './api.js';
 import { ActivityTracker, mountActivityBanner, setButtonBusy } from './activityIndicator.js';
+import {
+  bindAudioPlaylistFieldset,
+  extractAudioPlaylistFromFormData,
+  renderAudioPlaylistFieldset,
+} from './audioPlaylist.js';
 import { DecorationPreviewViewer } from '@art-gallery/viewer/decoration-preview';
 import type { DecorationSpec } from '@art-gallery/viewer/types';
 import { PlacementEditor3D, sortArtistsByName } from './editor3d.js';
@@ -1767,6 +1773,13 @@ function renderMasterForm(
     typeof scene.guidedTourDwellSeconds === 'number' && Number.isFinite(scene.guidedTourDwellSeconds)
       ? scene.guidedTourDwellSeconds
       : 5;
+  const ambientAudioPlaylist: AmbientAudioTrack[] = Array.isArray(scene.ambientAudioPlaylist)
+    ? (scene.ambientAudioPlaylist as AmbientAudioTrack[])
+    : [];
+  const ambientAudioVolume =
+    typeof scene.ambientAudioVolume === 'number' && Number.isFinite(scene.ambientAudioVolume)
+      ? scene.ambientAudioVolume
+      : 0.35;
   const posterUrl =
     typeof selected?.posterUrl === 'string'
       ? selected.posterUrl
@@ -1815,6 +1828,7 @@ function renderMasterForm(
           t,
         })}
       </div>
+      ${renderAudioPlaylistFieldset(ambientAudioPlaylist, ambientAudioVolume, t)}
       <div class="bo-field"><label>${escapeHtml(t('backoffice.exhibitions.description'))}</label><textarea name="description" rows="2">${escapeHtml(String(selected?.description ?? ''))}</textarea></div>
       <button type="submit" class="bo-btn bo-btn--primary">${escapeHtml(submitLabel)}</button>
     </form>
@@ -2203,6 +2217,21 @@ function bindMasterFormEvents(
     } else if (section === 'artworks' || section === 'exhibitions') {
       bindAutoSlug(form, 'title', 'slug');
     }
+  }
+
+  if (section === 'exhibitions' && form) {
+    bindAudioPlaylistFieldset(form, {
+      t,
+      uploadAudio: (file, title) =>
+        activityTracker.track(
+          t('backoffice.exhibitions.backgroundMusicUploading'),
+          () => api.uploadAsset(file, 'audio', title),
+          {
+            successMessage: t('backoffice.exhibitions.backgroundMusicUploaded'),
+            formatError: (err) => t('backoffice.status.actionError', { details: String(err) }),
+          },
+        ),
+    });
   }
 
   if (section === 'artworks' && form) {
@@ -2613,6 +2642,7 @@ async function buildFormPayload(
   const guidedTourSpeed = Number.isFinite(rawSpeed) ? Math.max(0, Math.min(5, rawSpeed)) : 1.2;
   const rawDwell = Number(fd.get('guidedTourDwellSeconds'));
   const guidedTourDwellSeconds = Number.isFinite(rawDwell) ? Math.max(0, Math.min(120, rawDwell)) : 5;
+  const { ambientAudioPlaylist, ambientAudioVolume } = extractAudioPlaylistFromFormData(fd);
 
   return {
     galleryId: String(fd.get('galleryId')),
@@ -2632,6 +2662,9 @@ async function buildFormPayload(
     },
     sceneConfig: {
       ...prevScene,
+      ambientAudioPlaylist,
+      ambientAudioVolume,
+      ambientAudioAssetId: ambientAudioPlaylist[0]?.assetId ?? null,
       guidedTourEnabled: guidedTourSpeed > 0,
       guidedTourSpeed,
       guidedTourDwellSeconds,

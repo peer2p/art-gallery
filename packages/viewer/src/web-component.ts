@@ -1,4 +1,5 @@
 import { createTranslator, detectBrowserLocale, resolveLocale } from '@art-gallery/shared';
+import { AmbientAudioPlayer, type AmbientAudioTrackSource } from './audio/AmbientAudioPlayer.js';
 import { sortPlacementsForTour, type GuidedTourState } from './scene/CameraTourController.js';
 import { GalleryEngine } from './scene/GalleryEngine.js';
 import { isVrSupported } from './scene/vrSupport.js';
@@ -11,6 +12,7 @@ export class ArtGalleryElement extends HTMLElement {
 
   private engine: GalleryEngine | null = null;
   private modal: ArtworkModal | null = null;
+  private audioPlayer: AmbientAudioPlayer | null = null;
   private payload: ExhibitionPayload | null = null;
   private tourIndex = -1;
 
@@ -49,6 +51,14 @@ export class ArtGalleryElement extends HTMLElement {
           ? 0
           : 1.2;
     const offerGuidedTour = guidedTourSpeed > 0 && this.payload.placements.length > 0;
+    const audioTracks = this.resolveAudioTracks(this.payload);
+    const hasAudio = audioTracks.length > 0;
+    const rawInitialVolume = this.payload.exhibition.sceneConfig.ambientAudioVolume;
+    const initialAudioVolume =
+      typeof rawInitialVolume === 'number' && Number.isFinite(rawInitialVolume)
+        ? Math.max(0, Math.min(1, rawInitialVolume))
+        : 0.35;
+    const initialAudioPercent = Math.round(initialAudioVolume * 100);
 
     this.innerHTML = `
       <div class="ag-stage">
@@ -66,6 +76,29 @@ export class ArtGalleryElement extends HTMLElement {
           ${
             offerGuidedTour
               ? `<button type="button" class="ag-btn ag-btn--accent" data-guided-tour aria-pressed="false">${t('viewer.guidedTourStart')}</button>`
+              : ''
+          }
+          ${
+            hasAudio
+              ? `<div class="ag-audio-control" data-audio-control>
+                  <button
+                    type="button"
+                    class="ag-audio-toggle"
+                    data-audio-toggle
+                    aria-label="${initialAudioPercent > 0 ? t('viewer.audioMute') : t('viewer.audioUnmute')}"
+                    title="${initialAudioPercent > 0 ? t('viewer.audioMute') : t('viewer.audioUnmute')}"
+                  >${initialAudioPercent > 0 ? '🔊' : '🔇'}</button>
+                  <input
+                    type="range"
+                    class="ag-audio-slider"
+                    data-audio-slider
+                    min="0"
+                    max="100"
+                    step="1"
+                    value="${initialAudioPercent}"
+                    aria-label="${t('viewer.audioVolume')}"
+                  />
+                </div>`
               : ''
           }
         </div>
@@ -126,6 +159,46 @@ export class ArtGalleryElement extends HTMLElement {
       this.engine?.toggleGuidedTour();
     });
 
+    if (hasAudio) {
+      const audioToggleBtn = this.querySelector<HTMLButtonElement>('[data-audio-toggle]');
+      const audioSlider = this.querySelector<HTMLInputElement>('[data-audio-slider]');
+
+      const syncAudioUi = (volume: number) => {
+        const percent = Math.round(volume * 100);
+        if (audioSlider && audioSlider.value !== String(percent)) {
+          audioSlider.value = String(percent);
+        }
+        if (audioToggleBtn) {
+          const isMuted = percent === 0;
+          audioToggleBtn.textContent = isMuted ? '🔇' : percent < 50 ? '🔉' : '🔊';
+          const label = isMuted ? t('viewer.audioUnmute') : t('viewer.audioMute');
+          audioToggleBtn.setAttribute('aria-label', label);
+          audioToggleBtn.title = label;
+        }
+      };
+
+      this.audioPlayer = new AmbientAudioPlayer({
+        tracks: audioTracks,
+        initialVolume: initialAudioVolume,
+        apiBase,
+        onStateChange: (state) => {
+          syncAudioUi(state.volume);
+        },
+      });
+
+      audioSlider?.addEventListener('input', () => {
+        const percent = Number(audioSlider.value);
+        this.audioPlayer?.setVolume(Number.isFinite(percent) ? percent / 100 : 0);
+      });
+
+      audioToggleBtn?.addEventListener('click', () => {
+        this.audioPlayer?.toggleMute();
+      });
+
+      syncAudioUi(initialAudioVolume);
+      this.audioPlayer.start();
+    }
+
     const toolbar = this.querySelector<HTMLElement>('.ag-toolbar');
     void isVrSupported().then((supported) => {
       if (!supported || !toolbar) return;
@@ -145,6 +218,30 @@ export class ArtGalleryElement extends HTMLElement {
     });
   }
 
+  private resolveAudioTracks(payload: ExhibitionPayload): AmbientAudioTrackSource[] {
+    if (payload.exhibition.ambientAudioTracks && payload.exhibition.ambientAudioTracks.length > 0) {
+      return payload.exhibition.ambientAudioTracks;
+    }
+    const playlist = payload.exhibition.sceneConfig.ambientAudioPlaylist ?? [];
+    if (playlist.length > 0) {
+      return playlist.map((track) => ({
+        assetId: track.assetId,
+        title: track.title,
+        url: `/api/assets/${track.assetId}/file`,
+      }));
+    }
+    if (payload.exhibition.sceneConfig.ambientAudioAssetId) {
+      return [
+        {
+          assetId: payload.exhibition.sceneConfig.ambientAudioAssetId,
+          title: '',
+          url: `/api/assets/${payload.exhibition.sceneConfig.ambientAudioAssetId}/file`,
+        },
+      ];
+    }
+    return [];
+  }
+
   private async fetchExhibition(slug: string, apiBase: string): Promise<ExhibitionPayload | null> {
     try {
       const res = await fetch(`${apiBase}/api/public/exhibitions/${encodeURIComponent(slug)}`);
@@ -158,6 +255,8 @@ export class ArtGalleryElement extends HTMLElement {
   }
 
   disconnectedCallback(): void {
+    this.audioPlayer?.dispose();
+    this.audioPlayer = null;
     this.engine?.dispose();
     this.engine = null;
     this.modal?.dispose();

@@ -7,12 +7,69 @@ import type { Database } from '../db/index.js';
 import { assets } from '../db/schema.js';
 import type { StorageService } from '../storage.js';
 
+const ALLOWED_AUDIO_MIME_BY_EXT: Record<string, string> = {
+  '.mp3': 'audio/mpeg',
+  '.ogg': 'audio/ogg',
+};
+
+const ALLOWED_AUDIO_MIMES = new Set([
+  'audio/mpeg',
+  'audio/mp3',
+  'audio/ogg',
+  'application/ogg',
+  'audio/vorbis',
+  'audio/opus',
+]);
+
 function inferAssetKind(mimeType: string, filename: string): AssetKind {
   const lower = filename.toLowerCase();
   if (lower.endsWith('.glb') || lower.endsWith('.gltf') || mimeType.includes('gltf')) return 'model_gltf';
   if (lower.endsWith('.woff2') || lower.endsWith('.woff') || lower.endsWith('.ttf')) return 'font';
-  if (mimeType.startsWith('audio/')) return 'audio';
+  if (lower.endsWith('.mp3') || lower.endsWith('.ogg') || mimeType.startsWith('audio/')) return 'audio';
   return 'image';
+}
+
+function resolveValidatedAudioMimeType(mimeType: string, filename: string): string | null {
+  const lower = filename.toLowerCase();
+  const normalizedMime = mimeType.split(';')[0]?.trim().toLowerCase() ?? '';
+  if (lower.endsWith('.mp3')) {
+    return ALLOWED_AUDIO_MIME_BY_EXT['.mp3'];
+  }
+  if (lower.endsWith('.ogg')) {
+    return ALLOWED_AUDIO_MIME_BY_EXT['.ogg'];
+  }
+  if (ALLOWED_AUDIO_MIMES.has(normalizedMime)) {
+    return normalizedMime === 'audio/mp3'
+      ? 'audio/mpeg'
+      : normalizedMime === 'application/ogg'
+        ? 'audio/ogg'
+        : normalizedMime;
+  }
+  return null;
+}
+
+function parseSingleByteRange(rangeHeader: string, totalLength: number): { start: number; end: number } | null {
+  const match = /^bytes=(\d*)-(\d*)$/i.exec(rangeHeader.trim());
+  if (!match) return null;
+  const [, startStr, endStr] = match;
+  if (!startStr && !endStr) return null;
+
+  let start: number;
+  let end: number;
+  if (!startStr) {
+    const suffixLength = Number(endStr);
+    if (!Number.isFinite(suffixLength) || suffixLength <= 0) return null;
+    start = Math.max(0, totalLength - suffixLength);
+    end = totalLength - 1;
+  } else {
+    start = Number(startStr);
+    end = endStr ? Math.min(totalLength - 1, Number(endStr)) : totalLength - 1;
+  }
+
+  if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || start >= totalLength || end < start) {
+    return null;
+  }
+  return { start, end };
 }
 
 export function registerAssetRoutes(
@@ -37,9 +94,6 @@ export function registerAssetRoutes(
       return reply.status(400).send({ error: 'No file uploaded' });
     }
 
-    const buffer = await file.toBuffer();
-    const stored = await storage.put(file.filename, buffer);
-
     const query = request.query as { kind?: string; name?: string } | undefined;
     const parsedKind = assetKindSchema.safeParse(query?.kind);
     const kind: AssetKind = parsedKind.success
@@ -47,12 +101,25 @@ export function registerAssetRoutes(
       : inferAssetKind(file.mimetype, file.filename);
     const customName = typeof query?.name === 'string' && query.name.trim() ? query.name.trim().slice(0, 160) : null;
 
+    let mimeType = file.mimetype || 'application/octet-stream';
+    if (kind === 'audio') {
+      const validatedAudioMime = resolveValidatedAudioMimeType(file.mimetype || '', file.filename);
+      if (!validatedAudioMime) {
+        file.file.resume();
+        return reply.status(400).send({ error: 'Only .mp3 and .ogg audio files are supported' });
+      }
+      mimeType = validatedAudioMime;
+    }
+
+    const buffer = await file.toBuffer();
+    const stored = await storage.put(file.filename, buffer);
+
     const [created] = await db
       .insert(assets)
       .values({
         kind,
         storageKey: stored.storageKey,
-        mimeType: file.mimetype || 'application/octet-stream',
+        mimeType,
         sizeBytes: stored.sizeBytes,
         name: customName,
         originalFilename: file.filename,
@@ -78,8 +145,31 @@ export function registerAssetRoutes(
       return reply.status(404).send({ error: 'Asset file missing in storage' });
     }
 
+    const totalLength = data.byteLength;
+    const rangeHeader = request.headers.range;
+    if (typeof rangeHeader === 'string' && totalLength > 0) {
+      const range = parseSingleByteRange(rangeHeader, totalLength);
+      if (!range) {
+        return reply
+          .status(416)
+          .header('Content-Range', `bytes */${totalLength}`)
+          .send();
+      }
+      const chunk = data.subarray(range.start, range.end + 1);
+      return reply
+        .status(206)
+        .header('Content-Type', asset.mimeType)
+        .header('Accept-Ranges', 'bytes')
+        .header('Content-Range', `bytes ${range.start}-${range.end}/${totalLength}`)
+        .header('Content-Length', String(chunk.byteLength))
+        .header('Cache-Control', 'public, max-age=31536000, immutable')
+        .send(chunk);
+    }
+
     return reply
       .header('Content-Type', asset.mimeType)
+      .header('Accept-Ranges', 'bytes')
+      .header('Content-Length', String(totalLength))
       .header('Cache-Control', 'public, max-age=31536000, immutable')
       .send(data);
   });

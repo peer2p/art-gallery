@@ -232,6 +232,24 @@ export function registerPublicRoutes(app: FastifyInstance, db: Database, config:
       ...resolvedExhibitionDecorationPlacements,
     ];
 
+    const playlistEntries = exhibition.sceneConfig?.ambientAudioPlaylist ?? [];
+    const ambientAudioTracks =
+      playlistEntries.length > 0
+        ? playlistEntries.map((track) => ({
+            assetId: track.assetId,
+            title: track.title,
+            url: `/api/assets/${track.assetId}/file`,
+          }))
+        : exhibition.sceneConfig?.ambientAudioAssetId
+          ? [
+              {
+                assetId: exhibition.sceneConfig.ambientAudioAssetId,
+                title: '',
+                url: `/api/assets/${exhibition.sceneConfig.ambientAudioAssetId}/file`,
+              },
+            ]
+          : [];
+
     return {
       exhibition: {
         id: exhibition.id,
@@ -244,6 +262,7 @@ export function registerPublicRoutes(app: FastifyInstance, db: Database, config:
         posterUrl: exhibition.posterAssetId ? `/api/assets/${exhibition.posterAssetId}/file` : null,
         themeConfig: exhibition.themeConfig,
         sceneConfig: exhibition.sceneConfig,
+        ambientAudioTracks,
       },
       gallery: {
         ...gallery,

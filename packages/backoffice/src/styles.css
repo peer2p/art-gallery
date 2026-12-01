@@ -1386,3 +1386,118 @@ progress.bo-spinner[hidden] {
   outline: 2px solid #18181b;
   outline-offset: -1px;
 }
+
+/* Exhibition Background Music Playlist */
+.bo-audio-fieldset {
+  margin: 12px 0;
+}
+
+.bo-audio-controls-row {
+  display: grid;
+  grid-template-columns: minmax(180px, 260px) 1fr;
+  gap: 14px;
+  align-items: start;
+  margin-bottom: 10px;
+}
+
+@media (max-width: 720px) {
+  .bo-audio-controls-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+.bo-audio-volume-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 0;
+}
+
+.bo-audio-volume-wrap input[type='range'] {
+  flex: 1;
+  accent-color: #18181b;
+}
+
+.bo-audio-volume-value {
+  min-width: 40px;
+  text-align: right;
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.bo-audio-upload-zone {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  padding: 10px 14px;
+  border: 1.5px dashed #a1a1aa;
+  border-radius: 8px;
+  background: #fafafa;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.bo-audio-upload-zone:hover,
+.bo-audio-upload-zone[data-dragging='true'] {
+  border-color: #18181b;
+  background: #f4f4f5;
+}
+
+.bo-audio-error {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: #dc2626;
+}
+
+.bo-audio-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.bo-audio-row {
+  display: grid;
+  grid-template-columns: 24px minmax(140px, 1fr) minmax(180px, 260px) auto;
+  gap: 8px;
+  align-items: center;
+  padding: 6px 8px;
+  border: 1px solid #e4e4e7;
+  border-radius: 6px;
+  background: #fafafa;
+}
+
+@media (max-width: 780px) {
+  .bo-audio-row {
+    grid-template-columns: 24px 1fr auto;
+  }
+  .bo-audio-preview {
+    grid-column: 1 / -1;
+    width: 100%;
+  }
+}
+
+.bo-audio-index {
+  font-size: 12px;
+  font-weight: 600;
+  color: #52525b;
+  text-align: right;
+}
+
+.bo-audio-preview {
+  height: 32px;
+  max-width: 100%;
+}
+
+.bo-audio-row-actions {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.bo-audio-empty {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: #71717a;
+}
