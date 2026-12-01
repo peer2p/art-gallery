@@ -1,0 +1,117 @@
+import Quill from 'quill';
+import 'quill/dist/quill.snow.css';
+import { sanitizeHtml, type Translator } from '@art-gallery/shared';
+
+function escapeHtml(input: string): string {
+  return input
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
+}
+
+export function renderHtmlEditorField(name: string, initialHtml: string, t: Translator): string {
+  return `
+    <div class="bo-html-editor" data-html-editor data-field-name="${escapeHtml(name)}">
+      <div class="bo-html-editor-bar">
+        <button type="button" class="bo-btn bo-btn--secondary bo-btn--sm" data-html-toggle-source>
+          ${escapeHtml(t('backoffice.htmlEditor.sourceToggle'))}
+        </button>
+      </div>
+      <div class="bo-html-editor-visual" data-html-visual>
+        <div class="bo-html-quill-host" data-html-quill></div>
+      </div>
+      <textarea
+        class="bo-html-source"
+        name="${escapeHtml(name)}"
+        rows="6"
+        hidden
+        data-html-textarea
+      >${escapeHtml(initialHtml)}</textarea>
+    </div>
+  `;
+}
+
+export function normalizeQuillHtml(rawHtml: string): string {
+  const cleaned = rawHtml
+    .replace(/&nbsp;|\u00a0/gi, ' ')
+    .replace(/ {2,}/g, ' ')
+    .trim();
+  if (cleaned === '<p><br></p>' || cleaned === '<p></p>' || cleaned === '<p> </p>') {
+    return '';
+  }
+  return sanitizeHtml(cleaned);
+}
+
+/**
+ * Mounts Quill rich-text editors on all `[data-html-editor]` elements inside `root`
+ * and keeps their hidden `<textarea>` elements synchronized for native `FormData` submission.
+ */
+export function bindHtmlEditors(root: ParentNode, t: Translator): void {
+  root.querySelectorAll<HTMLElement>('[data-html-editor]').forEach((wrapper) => {
+    const visualWrap = wrapper.querySelector<HTMLElement>('[data-html-visual]');
+    const quillHost = wrapper.querySelector<HTMLElement>('[data-html-quill]');
+    const textarea = wrapper.querySelector<HTMLTextAreaElement>('[data-html-textarea]');
+    const toggleBtn = wrapper.querySelector<HTMLButtonElement>('[data-html-toggle-source]');
+    if (!visualWrap || !quillHost || !textarea) return;
+
+    let quill: Quill | null = null;
+    try {
+      quill = new Quill(quillHost, {
+        theme: 'snow',
+        placeholder: t('backoffice.htmlEditor.placeholder'),
+        modules: {
+          toolbar: [
+            [{ header: [2, 3, false] }],
+            ['bold', 'italic', 'underline', 'strike'],
+            [{ list: 'ordered' }, { list: 'bullet' }],
+            ['blockquote', 'link'],
+            ['clean'],
+          ],
+        },
+      });
+    } catch {
+      // Graceful fallback (e.g. in minimal test environments without full Range/Selection APIs)
+      visualWrap.hidden = true;
+      textarea.hidden = false;
+      if (toggleBtn) toggleBtn.hidden = true;
+      return;
+    }
+
+    const initial = normalizeQuillHtml(textarea.value);
+    if (initial) {
+      quill.clipboard.dangerouslyPasteHTML(initial);
+      textarea.value = initial;
+    }
+
+    const syncFromQuill = () => {
+      if (!quill) return;
+      textarea.value = normalizeQuillHtml(quill.getSemanticHTML());
+    };
+
+    quill.on('text-change', syncFromQuill);
+
+    let showingSource = false;
+    toggleBtn?.addEventListener('click', () => {
+      if (!quill) return;
+      showingSource = !showingSource;
+      if (showingSource) {
+        syncFromQuill();
+        visualWrap.hidden = true;
+        textarea.hidden = false;
+        toggleBtn.textContent = t('backoffice.htmlEditor.visualToggle');
+      } else {
+        const safe = sanitizeHtml(textarea.value);
+        quill.setText('');
+        if (safe) {
+          quill.clipboard.dangerouslyPasteHTML(safe);
+        }
+        syncFromQuill();
+        textarea.hidden = true;
+        visualWrap.hidden = false;
+        toggleBtn.textContent = t('backoffice.htmlEditor.sourceToggle');
+      }
+    });
+  });
+}

@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { and, asc, count, desc, eq, type AnyColumn, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, notInArray, sql, type AnyColumn, type SQL } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import {
@@ -41,7 +41,12 @@ import {
   newsletterSubscribers,
   pedestals,
 } from '../db/schema.js';
-import { buildPaginatedResponse, parseListQuery } from '../pagination.js';
+import {
+  buildColumnFilters,
+  buildPaginatedResponse,
+  combineWhereClauses,
+  parseListQuery,
+} from '../pagination.js';
 
 const updateInquirySchema = z.object({
   status: inquiryStatusSchema.optional(),
@@ -104,6 +109,11 @@ export function registerAdminRoutes(app: FastifyInstance, db: Database, config: 
 
   // --- Galleries ---
   app.get('/api/admin/galleries', { preHandler }, async (request) => {
+    const filterWhere = buildColumnFilters(request.query, {
+      name: { type: 'text', column: galleries.name },
+      slug: { type: 'text', column: galleries.slug },
+      modelType: { type: 'enum', column: galleries.modelType, values: ['procedural', 'gltf'] },
+    });
     return queryPaginated(
       db,
       galleries,
@@ -115,6 +125,8 @@ export function registerAdminRoutes(app: FastifyInstance, db: Database, config: 
       },
       'createdAt',
       request.query,
+      undefined,
+      filterWhere,
     );
   });
 
@@ -196,6 +208,11 @@ export function registerAdminRoutes(app: FastifyInstance, db: Database, config: 
 
   // --- Artists ---
   app.get('/api/admin/artists', { preHandler }, async (request) => {
+    const filterWhere = buildColumnFilters(request.query, {
+      name: { type: 'text', column: artists.name },
+      slug: { type: 'text', column: artists.slug },
+      location: { type: 'text', column: artists.location },
+    });
     return queryPaginated<
       'name' | 'slug' | 'location' | 'createdAt',
       typeof artists.$inferSelect
@@ -214,6 +231,7 @@ export function registerAdminRoutes(app: FastifyInstance, db: Database, config: 
         ...row,
         avatarUrl: row.avatarAssetId ? `/api/assets/${row.avatarAssetId}/file` : null,
       }),
+      filterWhere,
     );
   });
 
@@ -259,6 +277,12 @@ export function registerAdminRoutes(app: FastifyInstance, db: Database, config: 
 
   // --- Frames (3D Frames) ---
   app.get('/api/admin/frames', { preHandler }, async (request) => {
+    const filterWhere = buildColumnFilters(request.query, {
+      name: { type: 'text', column: frames.name },
+      profileShape: { type: 'enum', column: frames.profileShape, values: ['flat', 'beveled', 'shadow_gap', 'ornate'] },
+      profileWidthCm: { type: 'number', column: frames.profileWidthCm },
+      matboardWidthCm: { type: 'number', column: frames.matboardWidthCm },
+    });
     return queryPaginated(
       db,
       frames,
@@ -271,6 +295,8 @@ export function registerAdminRoutes(app: FastifyInstance, db: Database, config: 
       },
       'createdAt',
       request.query,
+      undefined,
+      filterWhere,
     );
   });
 
@@ -307,6 +333,12 @@ export function registerAdminRoutes(app: FastifyInstance, db: Database, config: 
 
   // --- Pedestals (3D Plinths) ---
   app.get('/api/admin/pedestals', { preHandler }, async (request) => {
+    const filterWhere = buildColumnFilters(request.query, {
+      name: { type: 'text', column: pedestals.name },
+      shape: { type: 'enum', column: pedestals.shape, values: ['box', 'cylinder'] },
+      widthCm: { type: 'number', column: pedestals.widthCm },
+      heightCm: { type: 'number', column: pedestals.heightCm },
+    });
     return queryPaginated(
       db,
       pedestals,
@@ -319,6 +351,8 @@ export function registerAdminRoutes(app: FastifyInstance, db: Database, config: 
       },
       'createdAt',
       request.query,
+      undefined,
+      filterWhere,
     );
   });
 
@@ -355,6 +389,13 @@ export function registerAdminRoutes(app: FastifyInstance, db: Database, config: 
 
   // --- Decorations (GLB & Procedural Furniture/Props) ---
   app.get('/api/admin/decorations', { preHandler }, async (request) => {
+    const filterWhere = buildColumnFilters(request.query, {
+      name: { type: 'text', column: decorations.name },
+      type: { type: 'enum', column: decorations.type, values: ['gltf', 'procedural', 'decal'] },
+      scale: { type: 'number', column: decorations.scale },
+      alignX: { type: 'number', column: decorations.alignX },
+      alignZ: { type: 'number', column: decorations.alignZ },
+    });
     return queryPaginated<
       'name' | 'type' | 'scale' | 'alignX' | 'alignZ' | 'createdAt',
       typeof decorations.$inferSelect
@@ -375,6 +416,7 @@ export function registerAdminRoutes(app: FastifyInstance, db: Database, config: 
         ...row,
         modelAssetUrl: row.modelAssetId ? `/api/assets/${row.modelAssetId}/file` : null,
       }),
+      filterWhere,
     );
   });
 
@@ -420,6 +462,11 @@ export function registerAdminRoutes(app: FastifyInstance, db: Database, config: 
 
   // --- Global Texture Library (assets with kind = 'texture') ---
   app.get('/api/admin/textures', { preHandler }, async (request) => {
+    const filterWhere = buildColumnFilters(request.query, {
+      name: { type: 'text', column: assets.name },
+      originalFilename: { type: 'text', column: assets.originalFilename },
+      sizeBytes: { type: 'number', column: assets.sizeBytes, mode: 'kbGte' },
+    });
     return queryPaginated<
       'name' | 'originalFilename' | 'sizeBytes' | 'createdAt',
       typeof assets.$inferSelect
@@ -438,7 +485,7 @@ export function registerAdminRoutes(app: FastifyInstance, db: Database, config: 
         ...row,
         url: `/api/assets/${row.id}/file`,
       }),
-      eq(assets.kind, 'texture'),
+      combineWhereClauses(eq(assets.kind, 'texture'), filterWhere),
     );
   });
 
@@ -493,12 +540,34 @@ export function registerAdminRoutes(app: FastifyInstance, db: Database, config: 
 
     const countByArtworkId = new Map(placementCounts.map((row) => [row.artworkId, Number(row.count ?? 0)]));
 
-    const rawArtistId =
-      typeof request.query === 'object' && request.query !== null
-        ? (request.query as Record<string, unknown>).artistId
-        : undefined;
+    const queryObj = (typeof request.query === 'object' && request.query !== null
+      ? request.query
+      : {}) as Record<string, unknown>;
+    const rawArtistId = queryObj.artistId;
     const validArtistId = uuidSchema.safeParse(rawArtistId);
     const artistFilter = validArtistId.success ? eq(artworks.artistId, validArtistId.data) : undefined;
+
+    const placedIds = Array.from(countByArtworkId.entries())
+      .filter(([, cnt]) => cnt > 0)
+      .map(([id]) => id);
+    const rawPlaced = typeof queryObj.placed === 'string' ? queryObj.placed.trim() : '';
+    let placedFilter: SQL | undefined;
+    if (rawPlaced === 'placed') {
+      placedFilter = placedIds.length > 0 ? inArray(artworks.id, placedIds) : sql`false`;
+    } else if (rawPlaced === 'unplaced') {
+      placedFilter = placedIds.length > 0 ? notInArray(artworks.id, placedIds) : undefined;
+    }
+
+    const colFilters = buildColumnFilters(request.query, {
+      workNumber: { type: 'text', column: artworks.workNumber },
+      title: { type: 'text', column: artworks.title },
+      kind: { type: 'enum', column: artworks.kind, values: ['painting', 'sculpture'] },
+      medium: { type: 'text', column: artworks.medium },
+      editionSize: { type: 'number', column: artworks.editionSize },
+      widthCm: { type: 'number', column: artworks.widthCm },
+      heightCm: { type: 'number', column: artworks.heightCm },
+      saleStatus: { type: 'enum', column: artworks.saleStatus, values: ['for_sale', 'not_for_sale', 'reserved', 'sold'] },
+    });
 
     return queryPaginated<
       'title' | 'workNumber' | 'kind' | 'medium' | 'editionSize' | 'widthCm' | 'heightCm' | 'saleStatus' | 'createdAt',
@@ -528,7 +597,7 @@ export function registerAdminRoutes(app: FastifyInstance, db: Database, config: 
           isPlaced: placementCount > 0,
         };
       },
-      artistFilter,
+      combineWhereClauses(artistFilter, placedFilter, colFilters),
     );
   });
 
@@ -581,7 +650,12 @@ export function registerAdminRoutes(app: FastifyInstance, db: Database, config: 
 
   // --- Exhibitions ---
   app.get('/api/admin/exhibitions', { preHandler }, async (request) => {
-    return queryPaginated(
+    const filterWhere = buildColumnFilters(request.query, {
+      title: { type: 'text', column: exhibitions.title },
+      slug: { type: 'text', column: exhibitions.slug },
+      status: { type: 'enum', column: exhibitions.status, values: ['draft', 'scheduled', 'published', 'archived'] },
+    });
+    return queryPaginated<'title' | 'slug' | 'status' | 'createdAt', typeof exhibitions.$inferSelect>(
       db,
       exhibitions,
       {
@@ -592,13 +666,21 @@ export function registerAdminRoutes(app: FastifyInstance, db: Database, config: 
       },
       'createdAt',
       request.query,
+      (row) => ({
+        ...row,
+        posterUrl: row.posterAssetId ? `/api/assets/${row.posterAssetId}/file` : null,
+      }),
+      filterWhere,
     );
   });
 
   app.get<{ Params: { id: string } }>('/api/admin/exhibitions/:id', { preHandler }, async (request, reply) => {
-    const row = await queryById(db, exhibitions, exhibitions.id, request.params.id);
+    const row = await queryById<typeof exhibitions.$inferSelect>(db, exhibitions, exhibitions.id, request.params.id);
     if (!row) return reply.status(404).send({ error: 'Exhibition not found' });
-    return row;
+    return {
+      ...row,
+      posterUrl: row.posterAssetId ? `/api/assets/${row.posterAssetId}/file` : null,
+    };
   });
 
   app.post('/api/admin/exhibitions', { preHandler }, async (request, reply) => {
@@ -836,6 +918,13 @@ export function registerAdminRoutes(app: FastifyInstance, db: Database, config: 
 
   // --- Inquiries & Subscribers ---
   app.get('/api/admin/inquiries', { preHandler }, async (request) => {
+    const filterWhere = buildColumnFilters(request.query, {
+      visitorName: { type: 'text', column: inquiries.visitorName },
+      visitorEmail: { type: 'text', column: inquiries.visitorEmail },
+      type: { type: 'enum', column: inquiries.type, values: ['purchase', 'info', 'viewing'] },
+      status: { type: 'enum', column: inquiries.status, values: ['new', 'replied', 'closed', 'spam'] },
+      message: { type: 'text', column: inquiries.message },
+    });
     return queryPaginated(
       db,
       inquiries,
@@ -848,6 +937,8 @@ export function registerAdminRoutes(app: FastifyInstance, db: Database, config: 
       },
       'createdAt',
       request.query,
+      undefined,
+      filterWhere,
     );
   });
 
@@ -870,6 +961,11 @@ export function registerAdminRoutes(app: FastifyInstance, db: Database, config: 
   });
 
   app.get('/api/admin/subscribers', { preHandler }, async (request) => {
+    const filterWhere = buildColumnFilters(request.query, {
+      email: { type: 'text', column: newsletterSubscribers.email },
+      name: { type: 'text', column: newsletterSubscribers.name },
+      status: { type: 'enum', column: newsletterSubscribers.status, values: ['pending', 'confirmed', 'unsubscribed'] },
+    });
     return queryPaginated(
       db,
       newsletterSubscribers,
@@ -881,6 +977,8 @@ export function registerAdminRoutes(app: FastifyInstance, db: Database, config: 
       },
       'createdAt',
       request.query,
+      undefined,
+      filterWhere,
     );
   });
 

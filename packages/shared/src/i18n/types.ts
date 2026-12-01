@@ -593,6 +593,84 @@ export interface TranslationDictionary {
   'email.newsletterConfirmBody': string;
   'email.inquiryNotificationSubject': string;
   'email.inquiryNotificationBody': string;
+
+  // Additional status & enum labels
+  'inquiryStatus.new': string;
+  'inquiryStatus.replied': string;
+  'inquiryStatus.closed': string;
+  'inquiryStatus.spam': string;
+  'inquiryType.purchase': string;
+  'inquiryType.info': string;
+  'inquiryType.viewing': string;
+  'subscriberStatus.pending': string;
+  'subscriberStatus.confirmed': string;
+  'subscriberStatus.unsubscribed': string;
+  'galleryModelType.procedural': string;
+  'galleryModelType.gltf': string;
+  'activeStatus.active': string;
+  'activeStatus.inactive': string;
+
+  // File dropzone
+  'backoffice.dropzone.cta': string;
+  'backoffice.dropzone.replaceCta': string;
+  'backoffice.dropzone.accepted': string;
+  'backoffice.dropzone.preview': string;
+  'backoffice.dropzone.previewTitle': string;
+  'backoffice.dropzone.clear': string;
+  'backoffice.dropzone.currentImage': string;
+  'backoffice.dropzone.selectedFile': string;
+
+  // HTML rich-text editor
+  'backoffice.htmlEditor.sourceToggle': string;
+  'backoffice.htmlEditor.visualToggle': string;
+  'backoffice.htmlEditor.placeholder': string;
+
+  // List column filters
+  'backoffice.filters.all': string;
+  'backoffice.filters.placeholder': string;
+  'backoffice.filters.reset': string;
+  'backoffice.filters.placed': string;
+  'backoffice.filters.unplaced': string;
+  'backoffice.filters.minKbPlaceholder': string;
+
+  // Editor help dialogs
+  'backoffice.help.button': string;
+  'backoffice.help.gallerists.title': string;
+  'backoffice.help.gallerists.intro': string;
+  'backoffice.help.gallerists.tips': string;
+  'backoffice.help.exhibitions.title': string;
+  'backoffice.help.exhibitions.intro': string;
+  'backoffice.help.exhibitions.tips': string;
+  'backoffice.help.galleries.title': string;
+  'backoffice.help.galleries.intro': string;
+  'backoffice.help.galleries.tips': string;
+  'backoffice.help.artists.title': string;
+  'backoffice.help.artists.intro': string;
+  'backoffice.help.artists.tips': string;
+  'backoffice.help.artworks.title': string;
+  'backoffice.help.artworks.intro': string;
+  'backoffice.help.artworks.tips': string;
+  'backoffice.help.frames.title': string;
+  'backoffice.help.frames.intro': string;
+  'backoffice.help.frames.tips': string;
+  'backoffice.help.pedestals.title': string;
+  'backoffice.help.pedestals.intro': string;
+  'backoffice.help.pedestals.tips': string;
+  'backoffice.help.decorations.title': string;
+  'backoffice.help.decorations.intro': string;
+  'backoffice.help.decorations.tips': string;
+  'backoffice.help.textures.title': string;
+  'backoffice.help.textures.intro': string;
+  'backoffice.help.textures.tips': string;
+  'backoffice.help.inquiries.title': string;
+  'backoffice.help.inquiries.intro': string;
+  'backoffice.help.inquiries.tips': string;
+  'backoffice.help.subscribers.title': string;
+  'backoffice.help.subscribers.intro': string;
+  'backoffice.help.subscribers.tips': string;
+  'backoffice.help.editor3d.title': string;
+  'backoffice.help.editor3d.intro': string;
+  'backoffice.help.editor3d.tips': string;
 }
 
 export type TranslationKey = keyof TranslationDictionary;

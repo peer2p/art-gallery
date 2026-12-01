@@ -16,9 +16,14 @@ import type { DecorationSpec } from '@art-gallery/viewer/types';
 import { PlacementEditor3D, sortArtistsByName } from './editor3d.js';
 import { ListController } from './listController.js';
 import { getGalleryUrl } from './urls.js';
-import { stripFileExtension, toArtworkSlug } from './filenameUtils.js';
+import { stripFileExtension } from './filenameUtils.js';
 import { bindColorControls, getTextureDisplayName, openPbrMaterialDialog, renderColorInput } from './materialDialog.js';
 import { generateDerivedTextureFiles, type DerivedTextureMapMode } from './normalMapGenerator.js';
+import { bindFileDropzones, renderFileDropzone } from './fileDropzone.js';
+import { bindHtmlEditors, renderHtmlEditorField } from './htmlEditor.js';
+import { bindHelpTriggers, renderHelpButton } from './helpDialog.js';
+import { renderCountBadge, renderPlacementBadge, renderStatusBadge } from './statusBadge.js';
+import { bindAutoSlug } from './slugSync.js';
 import {
   buildBackofficeUrl,
   DEFAULT_SORT_BY,
@@ -30,10 +35,16 @@ import {
   type SectionId,
 } from './router.js';
 
+type ColumnFilterDef =
+  | { kind: 'text'; param?: string }
+  | { kind: 'number'; param?: string; placeholderKey?: TranslationKey }
+  | { kind: 'select'; param?: string; options: { value: string; labelKey: TranslationKey }[] };
+
 interface ColumnDef {
   key: string;
   labelKey: TranslationKey;
   sortable?: boolean;
+  filter?: ColumnFilterDef;
   render?: (row: ApiEntity) => string;
 }
 
@@ -71,6 +82,8 @@ let activeRoute: BackofficeRoute = parseBackofficeRoute(
 let activeEditor: PlacementEditor3D | null = null;
 let activeDecorationPreview: DecorationPreviewViewer | null = null;
 let activeObserver: IntersectionObserver | null = null;
+let activeDropzoneCleanup: (() => void) | null = null;
+let activeFilterDebounceTimer: ReturnType<typeof setTimeout> | null = null;
 let adminEmail = '';
 let navigationToken = 0;
 
@@ -247,6 +260,12 @@ function cleanupActiveSection(): void {
   activeDecorationPreview = null;
   activeObserver?.disconnect();
   activeObserver = null;
+  activeDropzoneCleanup?.();
+  activeDropzoneCleanup = null;
+  if (activeFilterDebounceTimer !== null) {
+    clearTimeout(activeFilterDebounceTimer);
+    activeFilterDebounceTimer = null;
+  }
 }
 
 async function mountSection(main: HTMLElement, route: BackofficeRoute, token: number): Promise<void> {
@@ -270,9 +289,14 @@ async function mountSection(main: HTMLElement, route: BackofficeRoute, token: nu
       };
 
       const rerenderGallerist = () => {
+        activeDropzoneCleanup?.();
+        activeDropzoneCleanup = null;
         main.innerHTML = `<div class="bo-grid">${renderMasterForm('gallerists', gallerist, emptyRefs)}</div>`;
         const form = main.querySelector<HTMLFormElement>('[data-master-form]');
         bindColorControls(main);
+        activeDropzoneCleanup = bindFileDropzones(main, t);
+        bindHtmlEditors(main, t);
+        bindHelpTriggers(main, t);
         form?.addEventListener('submit', async (event) => {
           event.preventDefault();
           try {
@@ -461,6 +485,8 @@ async function mountSection(main: HTMLElement, route: BackofficeRoute, token: nu
       activeObserver = null;
       activeDecorationPreview?.dispose();
       activeDecorationPreview = null;
+      activeDropzoneCleanup?.();
+      activeDropzoneCleanup = null;
 
       const selected = controller.selectedItem;
       const formHtml = renderMasterForm(section, selected, refs);
@@ -534,31 +560,107 @@ function getColumnsForSection(section: SectionId): ColumnDef[] {
   switch (section) {
     case 'galleries':
       return [
-        { key: 'name', labelKey: 'columns.name', sortable: true },
-        { key: 'slug', labelKey: 'columns.slug', sortable: true },
-        { key: 'modelType', labelKey: 'columns.modelType', sortable: true },
+        { key: 'name', labelKey: 'columns.name', sortable: true, filter: { kind: 'text' } },
+        { key: 'slug', labelKey: 'columns.slug', sortable: true, filter: { kind: 'text' } },
+        {
+          key: 'modelType',
+          labelKey: 'columns.modelType',
+          sortable: true,
+          filter: {
+            kind: 'select',
+            options: [
+              { value: 'procedural', labelKey: 'galleryModelType.procedural' },
+              { value: 'gltf', labelKey: 'galleryModelType.gltf' },
+            ],
+          },
+          render: (row) => escapeHtml(t(`galleryModelType.${String(row.modelType)}` as TranslationKey)),
+        },
       ];
     case 'frames':
       return [
-        { key: 'name', labelKey: 'columns.name', sortable: true },
-        { key: 'profileShape', labelKey: 'columns.profileShape', sortable: true },
-        { key: 'profileWidthCm', labelKey: 'columns.profileWidthCm', sortable: true },
-        { key: 'matboardWidthCm', labelKey: 'columns.matboardWidthCm', sortable: true },
+        { key: 'name', labelKey: 'columns.name', sortable: true, filter: { kind: 'text' } },
+        {
+          key: 'profileShape',
+          labelKey: 'columns.profileShape',
+          sortable: true,
+          filter: {
+            kind: 'select',
+            options: [
+              { value: 'beveled', labelKey: 'backoffice.frames.shapeBeveled' },
+              { value: 'shadow_gap', labelKey: 'backoffice.frames.shapeShadowGap' },
+              { value: 'flat', labelKey: 'backoffice.frames.shapeFlat' },
+              { value: 'ornate', labelKey: 'backoffice.frames.shapeOrnate' },
+            ],
+          },
+          render: (row) => {
+            const map: Record<string, TranslationKey> = {
+              beveled: 'backoffice.frames.shapeBeveled',
+              shadow_gap: 'backoffice.frames.shapeShadowGap',
+              flat: 'backoffice.frames.shapeFlat',
+              ornate: 'backoffice.frames.shapeOrnate',
+            };
+            const key = map[String(row.profileShape ?? '')];
+            return escapeHtml(key ? t(key) : String(row.profileShape ?? t('common.none')));
+          },
+        },
+        { key: 'profileWidthCm', labelKey: 'columns.profileWidthCm', sortable: true, filter: { kind: 'number' } },
+        { key: 'matboardWidthCm', labelKey: 'columns.matboardWidthCm', sortable: true, filter: { kind: 'number' } },
       ];
     case 'pedestals':
       return [
-        { key: 'name', labelKey: 'columns.name', sortable: true },
-        { key: 'shape', labelKey: 'columns.shape', sortable: true },
-        { key: 'widthCm', labelKey: 'columns.widthCm', sortable: true },
-        { key: 'heightCm', labelKey: 'columns.heightCm', sortable: true },
+        { key: 'name', labelKey: 'columns.name', sortable: true, filter: { kind: 'text' } },
+        {
+          key: 'shape',
+          labelKey: 'columns.shape',
+          sortable: true,
+          filter: {
+            kind: 'select',
+            options: [
+              { value: 'box', labelKey: 'backoffice.pedestals.shapeBox' },
+              { value: 'cylinder', labelKey: 'backoffice.pedestals.shapeCylinder' },
+            ],
+          },
+          render: (row) => {
+            const key: TranslationKey | undefined =
+              row.shape === 'box'
+                ? 'backoffice.pedestals.shapeBox'
+                : row.shape === 'cylinder'
+                  ? 'backoffice.pedestals.shapeCylinder'
+                  : undefined;
+            return escapeHtml(key ? t(key) : String(row.shape ?? t('common.none')));
+          },
+        },
+        { key: 'widthCm', labelKey: 'columns.widthCm', sortable: true, filter: { kind: 'number' } },
+        { key: 'heightCm', labelKey: 'columns.heightCm', sortable: true, filter: { kind: 'number' } },
       ];
     case 'decorations':
       return [
-        { key: 'name', labelKey: 'columns.name', sortable: true },
-        { key: 'type', labelKey: 'columns.type', sortable: true },
-        { key: 'scale', labelKey: 'columns.scale', sortable: true },
-        { key: 'alignX', labelKey: 'columns.alignX', sortable: true },
-        { key: 'alignZ', labelKey: 'columns.alignZ', sortable: true },
+        { key: 'name', labelKey: 'columns.name', sortable: true, filter: { kind: 'text' } },
+        {
+          key: 'type',
+          labelKey: 'columns.type',
+          sortable: true,
+          filter: {
+            kind: 'select',
+            options: [
+              { value: 'gltf', labelKey: 'backoffice.decorations.typeGltf' },
+              { value: 'procedural', labelKey: 'backoffice.decorations.typeProcedural' },
+              { value: 'decal', labelKey: 'backoffice.decorations.typeDecal' },
+            ],
+          },
+          render: (row) => {
+            const map: Record<string, TranslationKey> = {
+              gltf: 'backoffice.decorations.typeGltf',
+              procedural: 'backoffice.decorations.typeProcedural',
+              decal: 'backoffice.decorations.typeDecal',
+            };
+            const key = map[String(row.type ?? '')];
+            return escapeHtml(key ? t(key) : String(row.type ?? t('common.none')));
+          },
+        },
+        { key: 'scale', labelKey: 'columns.scale', sortable: true, filter: { kind: 'number' } },
+        { key: 'alignX', labelKey: 'columns.alignX', sortable: true, filter: { kind: 'number' } },
+        { key: 'alignZ', labelKey: 'columns.alignZ', sortable: true, filter: { kind: 'number' } },
       ];
     case 'textures':
       return [
@@ -577,12 +679,14 @@ function getColumnsForSection(section: SectionId): ColumnDef[] {
           key: 'name',
           labelKey: 'columns.name',
           sortable: true,
+          filter: { kind: 'text' },
           render: (row) => escapeHtml(getTextureDisplayName(row)),
         },
         {
           key: 'originalFilename',
           labelKey: 'columns.filename',
           sortable: true,
+          filter: { kind: 'text' },
           render: (row) => {
             const fname = String(row.originalFilename ?? '');
             return `<span class="bo-filename-ellipsis" title="${escapeHtml(fname)}">${escapeHtml(fname)}</span>`;
@@ -592,6 +696,7 @@ function getColumnsForSection(section: SectionId): ColumnDef[] {
           key: 'sizeBytes',
           labelKey: 'columns.sizeBytes',
           sortable: true,
+          filter: { kind: 'number', placeholderKey: 'backoffice.filters.minKbPlaceholder' },
           render: (row) => `${Math.max(1, Math.round(Number(row.sizeBytes ?? 0) / 1024))} KB`,
         },
       ];
@@ -614,7 +719,7 @@ function getColumnsForSection(section: SectionId): ColumnDef[] {
           key: 'isActive',
           labelKey: 'backoffice.gallerists.isActive',
           sortable: true,
-          render: (row) => (row.isActive ? `✓` : `—`),
+          render: (row) => renderStatusBadge('active', row.isActive, t),
         },
       ];
     case 'artists':
@@ -630,9 +735,9 @@ function getColumnsForSection(section: SectionId): ColumnDef[] {
               : `<span class="bo-muted">${escapeHtml(t('common.none'))}</span>`;
           },
         },
-        { key: 'name', labelKey: 'columns.name', sortable: true },
-        { key: 'slug', labelKey: 'columns.slug', sortable: true },
-        { key: 'location', labelKey: 'columns.location', sortable: true },
+        { key: 'name', labelKey: 'columns.name', sortable: true, filter: { kind: 'text' } },
+        { key: 'slug', labelKey: 'columns.slug', sortable: true, filter: { kind: 'text' } },
+        { key: 'location', labelKey: 'columns.location', sortable: true, filter: { kind: 'text' } },
       ];
     case 'artworks':
       return [
@@ -650,65 +755,133 @@ function getColumnsForSection(section: SectionId): ColumnDef[] {
               : `<span class="bo-muted">${escapeHtml(t('common.none'))}</span>`;
           },
         },
-        { key: 'workNumber', labelKey: 'columns.workNumber', sortable: true },
-        { key: 'title', labelKey: 'columns.title', sortable: true },
+        { key: 'workNumber', labelKey: 'columns.workNumber', sortable: true, filter: { kind: 'text' } },
+        { key: 'title', labelKey: 'columns.title', sortable: true, filter: { kind: 'text' } },
         {
           key: 'placed',
           labelKey: 'columns.placed',
           sortable: false,
-          render: (row) => {
-            const count = Number(row.placementCount ?? 0);
-            return count > 0
-              ? `<span class="bo-pill bo-pill--placed">${escapeHtml(t('backoffice.artworks.placedBadge', { count }))}</span>`
-              : `<span class="bo-pill bo-pill--unplaced">${escapeHtml(t('backoffice.artworks.notPlacedBadge'))}</span>`;
+          filter: {
+            kind: 'select',
+            options: [
+              { value: 'placed', labelKey: 'backoffice.filters.placed' },
+              { value: 'unplaced', labelKey: 'backoffice.filters.unplaced' },
+            ],
           },
+          render: (row) => renderPlacementBadge(Number(row.placementCount ?? 0), t),
         },
         {
           key: 'kind',
           labelKey: 'columns.kind',
           sortable: true,
+          filter: {
+            kind: 'select',
+            options: [
+              { value: 'painting', labelKey: 'artworkKind.painting' },
+              { value: 'sculpture', labelKey: 'artworkKind.sculpture' },
+            ],
+          },
           render: (row) => escapeHtml(t(`artworkKind.${String(row.kind)}` as TranslationKey)),
         },
-        { key: 'medium', labelKey: 'columns.medium', sortable: true },
-        { key: 'editionSize', labelKey: 'columns.editionSize', sortable: true },
-        { key: 'widthCm', labelKey: 'columns.widthCm', sortable: true },
-        { key: 'heightCm', labelKey: 'columns.heightCm', sortable: true },
+        { key: 'medium', labelKey: 'columns.medium', sortable: true, filter: { kind: 'text' } },
+        { key: 'editionSize', labelKey: 'columns.editionSize', sortable: true, filter: { kind: 'number' } },
+        { key: 'widthCm', labelKey: 'columns.widthCm', sortable: true, filter: { kind: 'number' } },
+        { key: 'heightCm', labelKey: 'columns.heightCm', sortable: true, filter: { kind: 'number' } },
         {
           key: 'saleStatus',
           labelKey: 'columns.saleStatus',
           sortable: true,
-          render: (row) => escapeHtml(t(`saleStatus.${String(row.saleStatus)}` as TranslationKey)),
+          filter: {
+            kind: 'select',
+            options: [
+              { value: 'for_sale', labelKey: 'saleStatus.for_sale' },
+              { value: 'not_for_sale', labelKey: 'saleStatus.not_for_sale' },
+              { value: 'reserved', labelKey: 'saleStatus.reserved' },
+              { value: 'sold', labelKey: 'saleStatus.sold' },
+            ],
+          },
+          render: (row) => renderStatusBadge('sale', row.saleStatus, t),
         },
       ];
     case 'exhibitions':
       return [
-        { key: 'title', labelKey: 'columns.title', sortable: true },
+        { key: 'title', labelKey: 'columns.title', sortable: true, filter: { kind: 'text' } },
         {
           key: 'slug',
           labelKey: 'columns.slug',
           sortable: true,
+          filter: { kind: 'text' },
           render: (row) => `<code>/${escapeHtml(String(row.slug ?? ''))}</code>`,
         },
         {
           key: 'status',
           labelKey: 'columns.status',
           sortable: true,
-          render: (row) => escapeHtml(t(`exhibitionStatus.${String(row.status)}` as TranslationKey)),
+          filter: {
+            kind: 'select',
+            options: [
+              { value: 'published', labelKey: 'exhibitionStatus.published' },
+              { value: 'draft', labelKey: 'exhibitionStatus.draft' },
+              { value: 'scheduled', labelKey: 'exhibitionStatus.scheduled' },
+              { value: 'archived', labelKey: 'exhibitionStatus.archived' },
+            ],
+          },
+          render: (row) => renderStatusBadge('exhibition', row.status, t),
         },
       ];
     case 'inquiries':
       return [
-        { key: 'visitorName', labelKey: 'columns.visitorName', sortable: true },
-        { key: 'visitorEmail', labelKey: 'columns.visitorEmail', sortable: true },
-        { key: 'type', labelKey: 'columns.type', sortable: true },
-        { key: 'status', labelKey: 'columns.status', sortable: true },
-        { key: 'message', labelKey: 'columns.message', sortable: false },
+        { key: 'visitorName', labelKey: 'columns.visitorName', sortable: true, filter: { kind: 'text' } },
+        { key: 'visitorEmail', labelKey: 'columns.visitorEmail', sortable: true, filter: { kind: 'text' } },
+        {
+          key: 'type',
+          labelKey: 'columns.type',
+          sortable: true,
+          filter: {
+            kind: 'select',
+            options: [
+              { value: 'purchase', labelKey: 'inquiryType.purchase' },
+              { value: 'info', labelKey: 'inquiryType.info' },
+              { value: 'viewing', labelKey: 'inquiryType.viewing' },
+            ],
+          },
+          render: (row) => escapeHtml(t(`inquiryType.${String(row.type)}` as TranslationKey)),
+        },
+        {
+          key: 'status',
+          labelKey: 'columns.status',
+          sortable: true,
+          filter: {
+            kind: 'select',
+            options: [
+              { value: 'new', labelKey: 'inquiryStatus.new' },
+              { value: 'replied', labelKey: 'inquiryStatus.replied' },
+              { value: 'closed', labelKey: 'inquiryStatus.closed' },
+              { value: 'spam', labelKey: 'inquiryStatus.spam' },
+            ],
+          },
+          render: (row) => renderStatusBadge('inquiry', row.status, t),
+        },
+        { key: 'message', labelKey: 'columns.message', sortable: false, filter: { kind: 'text' } },
       ];
     case 'subscribers':
       return [
-        { key: 'email', labelKey: 'columns.email', sortable: true },
-        { key: 'name', labelKey: 'columns.name', sortable: true },
-        { key: 'status', labelKey: 'columns.status', sortable: true },
+        { key: 'email', labelKey: 'columns.email', sortable: true, filter: { kind: 'text' } },
+        { key: 'name', labelKey: 'columns.name', sortable: true, filter: { kind: 'text' } },
+        {
+          key: 'status',
+          labelKey: 'columns.status',
+          sortable: true,
+          filter: {
+            kind: 'select',
+            options: [
+              { value: 'confirmed', labelKey: 'subscriberStatus.confirmed' },
+              { value: 'pending', labelKey: 'subscriberStatus.pending' },
+              { value: 'unsubscribed', labelKey: 'subscriberStatus.unsubscribed' },
+            ],
+          },
+          render: (row) => renderStatusBadge('subscriber', row.status, t),
+        },
       ];
   }
 }
@@ -749,13 +922,9 @@ function renderArtworkPreviewCard(
         <div><dt>${escapeHtml(t('backoffice.artworks.kind'))}</dt><dd>${escapeHtml(t(`artworkKind.${String(artwork.kind)}` as TranslationKey))}</dd></div>
         <div><dt>${escapeHtml(t('backoffice.artworks.medium'))}</dt><dd>${escapeHtml(String(artwork.medium || t('common.none')))}</dd></div>
         <div><dt>${escapeHtml(t('backoffice.artworks.editionSize'))}</dt><dd>${String(artwork.editionSize ?? 1)}</dd></div>
-        <div><dt>${escapeHtml(t('columns.placed'))}</dt><dd>${
-          Number(artwork.placementCount ?? 0) > 0
-            ? `<span class="bo-pill bo-pill--placed">${escapeHtml(t('backoffice.artworks.placedBadge', { count: Number(artwork.placementCount ?? 0) }))}</span>`
-            : `<span class="bo-pill bo-pill--unplaced">${escapeHtml(t('backoffice.artworks.notPlacedBadge'))}</span>`
-        }</dd></div>
+        <div><dt>${escapeHtml(t('columns.placed'))}</dt><dd>${renderPlacementBadge(Number(artwork.placementCount ?? 0), t)}</dd></div>
         <div><dt>${escapeHtml(t('viewer.metaDimensions'))}</dt><dd>${String(artwork.widthCm)} × ${String(artwork.heightCm)} × ${String(artwork.depthCm)} cm</dd></div>
-        <div><dt>${escapeHtml(t('backoffice.artworks.saleStatus'))}</dt><dd>${escapeHtml(t(`saleStatus.${String(artwork.saleStatus)}` as TranslationKey))} · ${escapeHtml(priceText)}</dd></div>
+        <div><dt>${escapeHtml(t('backoffice.artworks.saleStatus'))}</dt><dd>${renderStatusBadge('sale', artwork.saleStatus, t)} · ${escapeHtml(priceText)}</dd></div>
         <div><dt>${escapeHtml(t('backoffice.artworks.defaultFrame'))}</dt><dd>${escapeHtml(String(frame?.name ?? t('common.none')))}</dd></div>
         <div><dt>${escapeHtml(t('backoffice.artworks.defaultPedestal'))}</dt><dd>${escapeHtml(String(pedestal?.name ?? t('common.none')))}</dd></div>
         <div><dt>${escapeHtml(t('backoffice.artworks.likes'))}</dt><dd>${String(artwork.likesCount ?? 0)}</dd></div>
@@ -797,6 +966,8 @@ function renderMasterForm(
 ): string {
   const isEdit = Boolean(selected);
   const submitLabel = isEdit ? t('common.update') : t('common.create');
+  const renderFormHeader = (title: string) =>
+    `<div class="bo-card-header"><h2>${escapeHtml(title)}</h2>${renderHelpButton(section, t)}</div>`;
   const editHeader = isEdit
     ? `<div class="bo-edit-bar">
         <span>${escapeHtml(t('backoffice.editingBanner', { label: String(selected?.title ?? selected?.name ?? selected?.visitorName ?? selected?.id) }))}</span>
@@ -810,7 +981,7 @@ function renderMasterForm(
     if (isEdit && selected) {
       return `
         <form class="bo-card" data-master-form>
-          <h2>${escapeHtml(t('backoffice.textures.formEdit'))}</h2>
+          ${renderFormHeader(t('backoffice.textures.formEdit'))}
           ${editHeader}
           <div class="bo-field">
             <label>${escapeHtml(t('backoffice.textures.nameLabel'))}</label>
@@ -826,14 +997,14 @@ function renderMasterForm(
     }
     return `
       <form class="bo-card" data-master-form>
-        <h2>${escapeHtml(t('backoffice.textures.formCreate'))}</h2>
+        ${renderFormHeader(t('backoffice.textures.formCreate'))}
         <div class="bo-field">
           <label>${escapeHtml(t('backoffice.textures.nameLabel'))}</label>
           <input name="name" maxlength="160" placeholder="${escapeHtml(t('backoffice.textures.namePlaceholder'))}" />
         </div>
         <div class="bo-field">
           <label>${escapeHtml(t('backoffice.textures.fileLabel'))}</label>
-          <input name="textureFile" type="file" accept="image/*" required />
+          ${renderFileDropzone({ name: 'textureFile', accept: 'image/*', required: true, t })}
         </div>
         <fieldset class="bo-fieldset">
           <legend>${escapeHtml(t('backoffice.textures.mapMode'))}</legend>
@@ -873,7 +1044,7 @@ function renderMasterForm(
     if (!selected) return '';
     return `
       <form class="bo-card" data-master-form>
-        <h2>${escapeHtml(t('backoffice.inquiries.formEdit'))}</h2>
+        ${renderFormHeader(t('backoffice.inquiries.formEdit'))}
         ${editHeader}
         <div class="bo-row">
           <div class="bo-field"><label>${escapeHtml(t('columns.visitorName'))}</label><input value="${escapeHtml(String(selected.visitorName ?? ''))}" disabled /></div>
@@ -881,8 +1052,11 @@ function renderMasterForm(
           <div class="bo-field">
             <label>${escapeHtml(t('columns.status'))}</label>
             <select name="status">
-              ${['new', 'replied', 'closed', 'spam']
-                .map((s) => `<option value="${s}" ${selected.status === s ? 'selected' : ''}>${s}</option>`)
+              ${(['new', 'replied', 'closed', 'spam'] as const)
+                .map(
+                  (s) =>
+                    `<option value="${s}" ${selected.status === s ? 'selected' : ''}>${escapeHtml(t(`inquiryStatus.${s}`))}</option>`,
+                )
                 .join('')}
             </select>
           </div>
@@ -995,7 +1169,7 @@ function renderMasterForm(
 
     return `
       <form class="bo-card" data-master-form>
-        <h2>${escapeHtml(t(isEdit ? 'backoffice.galleries.formEdit' : 'backoffice.galleries.formCreate'))}</h2>
+        ${renderFormHeader(t(isEdit ? 'backoffice.galleries.formEdit' : 'backoffice.galleries.formCreate'))}
         ${editHeader}
         <div class="bo-row">
           <div class="bo-field"><label>${escapeHtml(t('columns.name'))}</label><input name="name" required value="${escapeHtml(String(selected?.name ?? ''))}" /></div>
@@ -1199,7 +1373,10 @@ function renderMasterForm(
           }
         </fieldset>
 
-        <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.modelFile'))}</label><input name="modelFile" type="file" accept=".glb,.gltf" /></div>
+        <div class="bo-field">
+          <label>${escapeHtml(t('backoffice.galleries.modelFile'))}</label>
+          ${renderFileDropzone({ name: 'modelFile', accept: '.glb,.gltf', t })}
+        </div>
         <button type="submit" class="bo-btn bo-btn--primary">${escapeHtml(submitLabel)}</button>
       </form>
     `;
@@ -1220,7 +1397,7 @@ function renderMasterForm(
     const frameMeta = `${frameMat.albedoColor} · R:${frameMat.roughness} M:${frameMat.metallic}${frameMat.albedoTextureAssetId ? ' · Tex' : ''}${frameBump ? ' · Bump' : ''}`;
     return `
       <form class="bo-card" data-master-form>
-        <h2>${escapeHtml(t(isEdit ? 'backoffice.frames.formEdit' : 'backoffice.frames.formCreate'))}</h2>
+        ${renderFormHeader(t(isEdit ? 'backoffice.frames.formEdit' : 'backoffice.frames.formCreate'))}
         ${editHeader}
         <div class="bo-row">
           <div class="bo-field"><label>${escapeHtml(t('columns.name'))}</label><input name="name" required value="${escapeHtml(String(selected?.name ?? ''))}" /></div>
@@ -1265,7 +1442,7 @@ function renderMasterForm(
     const mat = (selected?.materialConfig ?? {}) as Record<string, unknown>;
     return `
       <form class="bo-card" data-master-form>
-        <h2>${escapeHtml(t(isEdit ? 'backoffice.pedestals.formEdit' : 'backoffice.pedestals.formCreate'))}</h2>
+        ${renderFormHeader(t(isEdit ? 'backoffice.pedestals.formEdit' : 'backoffice.pedestals.formCreate'))}
         ${editHeader}
         <div class="bo-row">
           <div class="bo-field"><label>${escapeHtml(t('columns.name'))}</label><input name="name" required value="${escapeHtml(String(selected?.name ?? ''))}" /></div>
@@ -1293,9 +1470,10 @@ function renderMasterForm(
     const collidable = selected?.collidable === undefined ? decType !== 'decal' : Boolean(selected.collidable);
     const selectedTexId = String(selected?.textureAssetId ?? '');
     const decalTint = String(selected?.decalTintColor ?? '#ffffff');
+    const decalTextureUrl = selectedTexId ? `/api/assets/${selectedTexId}/file` : null;
     return `
       <form class="bo-card" data-master-form>
-        <h2>${escapeHtml(t(isEdit ? 'backoffice.decorations.formEdit' : 'backoffice.decorations.formCreate'))}</h2>
+        ${renderFormHeader(t(isEdit ? 'backoffice.decorations.formEdit' : 'backoffice.decorations.formCreate'))}
         ${editHeader}
         <div class="bo-row">
           <div class="bo-field"><label>${escapeHtml(t('columns.name'))}</label><input name="name" required value="${escapeHtml(String(selected?.name ?? ''))}" /></div>
@@ -1324,7 +1502,7 @@ function renderMasterForm(
           </div>
         </div>
         <div class="bo-row">
-          <div class="bo-field"><label>${escapeHtml(t('backoffice.decorations.modelFile'))}</label><input name="modelFile" type="file" accept=".glb,.gltf" /></div>
+          <div class="bo-field"><label>${escapeHtml(t('backoffice.decorations.modelFile'))}</label>${renderFileDropzone({ name: 'modelFile', accept: '.glb,.gltf', t })}</div>
           <div class="bo-field"><label>${escapeHtml(t('backoffice.decorations.scale'))}</label><input name="scale" type="number" step="any" min="0.01" max="50" value="${String(selected?.scale ?? 1)}" required /></div>
           <div class="bo-field"><label>${escapeHtml(t('backoffice.decorations.rotationYDeg'))}</label><input name="rotationYDeg" type="number" step="any" min="0" max="360" value="${String(selected?.rotationYDeg ?? 0)}" /></div>
           <div class="bo-field"><label><input name="collidable" type="checkbox" ${collidable ? 'checked' : ''} /> ${escapeHtml(t('backoffice.decorations.collidable'))}</label></div>
@@ -1342,7 +1520,7 @@ function renderMasterForm(
                 .join('')}
             </select>
           </div>
-          <div class="bo-field"><label>${escapeHtml(t('backoffice.decorations.decalTextureFile'))}</label><input name="decalTextureFile" type="file" accept="image/*" /></div>
+          <div class="bo-field"><label>${escapeHtml(t('backoffice.decorations.decalTextureFile'))}</label>${renderFileDropzone({ name: 'decalTextureFile', accept: 'image/*', currentImageUrl: decalTextureUrl, t })}</div>
           <div class="bo-field"><label>${escapeHtml(t('backoffice.decorations.decalWidthMeters'))}</label><input name="decalWidthMeters" type="number" step="any" min="0.05" max="30" value="${String(selected?.decalWidthMeters ?? 1.2)}" /></div>
           <div class="bo-field"><label>${escapeHtml(t('backoffice.decorations.decalHeightMeters'))}</label><input name="decalHeightMeters" type="number" step="any" min="0.05" max="30" value="${String(selected?.decalHeightMeters ?? 1.2)}" /></div>
         </div>
@@ -1382,7 +1560,7 @@ function renderMasterForm(
     const borderRadiusPx = Number.isFinite(rawRadius) ? rawRadius : 10;
     return `
       <form class="bo-card" data-master-form>
-        <h2>${escapeHtml(t('backoffice.gallerists.formEdit'))}</h2>
+        ${renderFormHeader(t('backoffice.gallerists.formEdit'))}
         <div class="bo-row">
           <div class="bo-field"><label>${escapeHtml(t('backoffice.gallerists.title'))}</label><input name="title" required value="${escapeHtml(String(selected?.title ?? ''))}" /></div>
           <div class="bo-field"><label>${escapeHtml(t('backoffice.gallerists.subtitle'))}</label><input name="subtitle" value="${escapeHtml(String(selected?.subtitle ?? ''))}" /></div>
@@ -1390,10 +1568,16 @@ function renderMasterForm(
         </div>
         <div class="bo-field">
           <label>${escapeHtml(t('backoffice.gallerists.logoFile'))}</label>
-          ${logoUrl ? `<img class="bo-thumb" src="${escapeHtml(logoUrl)}" alt="" style="margin-bottom:6px;max-height:48px;width:auto" />` : ''}
-          <input name="logoFile" type="file" accept="image/*" />
+          ${renderFileDropzone({
+            name: 'logoFile',
+            accept: 'image/*',
+            currentImageUrl: logoUrl,
+            currentLabel: String(selected?.title || t('backoffice.gallerists.logoFile')),
+            previewVariant: 'logo',
+            t,
+          })}
         </div>
-        <div class="bo-field"><label>${escapeHtml(t('backoffice.gallerists.introHtml'))}</label><textarea name="introHtml" rows="4">${escapeHtml(String(selected?.introHtml ?? ''))}</textarea></div>
+        <div class="bo-field"><label>${escapeHtml(t('backoffice.gallerists.introHtml'))}</label>${renderHtmlEditorField('introHtml', String(selected?.introHtml ?? ''), t)}</div>
         <div class="bo-row">
           <div class="bo-field"><label>${escapeHtml(t('backoffice.gallerists.contactEmail'))}</label><input name="contactEmail" type="email" value="${escapeHtml(String(selected?.contactEmail ?? ''))}" /></div>
           <div class="bo-field"><label>${escapeHtml(t('backoffice.gallerists.contactPhone'))}</label><input name="contactPhone" value="${escapeHtml(String(selected?.contactPhone ?? ''))}" /></div>
@@ -1403,7 +1587,7 @@ function renderMasterForm(
           <div class="bo-field"><label>${escapeHtml(t('backoffice.gallerists.address'))}</label><textarea name="address" rows="2">${escapeHtml(String(selected?.address ?? ''))}</textarea></div>
           <div class="bo-field"><label>${escapeHtml(t('backoffice.gallerists.openingHours'))}</label><textarea name="openingHours" rows="2">${escapeHtml(String(selected?.openingHours ?? ''))}</textarea></div>
         </div>
-        <div class="bo-field"><label>${escapeHtml(t('backoffice.gallerists.imprintHtml'))}</label><textarea name="imprintHtml" rows="4">${escapeHtml(String(selected?.imprintHtml ?? ''))}</textarea></div>
+        <div class="bo-field"><label>${escapeHtml(t('backoffice.gallerists.imprintHtml'))}</label>${renderHtmlEditorField('imprintHtml', String(selected?.imprintHtml ?? ''), t)}</div>
         <fieldset class="bo-fieldset">
           <legend>${escapeHtml(t('backoffice.gallerists.homepageStyling'))}</legend>
           <div class="bo-row">
@@ -1435,9 +1619,8 @@ function renderMasterForm(
       : [];
     return `
       <form class="bo-card" data-master-form>
-        <h2>${escapeHtml(t(isEdit ? 'backoffice.artists.formEdit' : 'backoffice.artists.formCreate'))}</h2>
+        ${renderFormHeader(t(isEdit ? 'backoffice.artists.formEdit' : 'backoffice.artists.formCreate'))}
         ${editHeader}
-        ${avatarUrl ? `<div class="bo-field"><img class="bo-avatar bo-avatar--lg" src="${escapeHtml(avatarUrl)}" alt="${escapeHtml(String(selected?.name ?? ''))}" /></div>` : ''}
         <div class="bo-row">
           <div class="bo-field"><label>${escapeHtml(t('columns.name'))}</label><input name="name" required value="${escapeHtml(String(selected?.name ?? ''))}" /></div>
           <div class="bo-field"><label>${escapeHtml(t('columns.slug'))}</label><input name="slug" required value="${escapeHtml(String(selected?.slug ?? ''))}" /></div>
@@ -1445,7 +1628,17 @@ function renderMasterForm(
         </div>
         <div class="bo-row">
           <div class="bo-field"><label>${escapeHtml(t('backoffice.artists.website'))}</label><input name="website" type="url" placeholder="https://…" value="${escapeHtml(String(selected?.website ?? ''))}" /></div>
-          <div class="bo-field"><label>${escapeHtml(t('backoffice.artists.avatarFile'))}</label><input name="avatarFile" type="file" accept="image/*" /></div>
+          <div class="bo-field">
+            <label>${escapeHtml(t('backoffice.artists.avatarFile'))}</label>
+            ${renderFileDropzone({
+              name: 'avatarFile',
+              accept: 'image/*',
+              currentImageUrl: avatarUrl,
+              currentLabel: String(selected?.name || ''),
+              previewVariant: 'avatar',
+              t,
+            })}
+          </div>
         </div>
         <div class="bo-field"><label>${escapeHtml(t('backoffice.artists.shortBio'))}</label><textarea name="shortBio" rows="2">${escapeHtml(String(selected?.shortBio ?? ''))}</textarea></div>
         <fieldset class="bo-fieldset">
@@ -1484,9 +1677,13 @@ function renderMasterForm(
       'mediumPreset.marble',
       'mediumPreset.mixedMedia',
     ];
+    const currentArtworkImageUrl =
+      selected && selected.kind !== 'sculpture' && typeof selected.primaryAssetUrl === 'string'
+        ? selected.primaryAssetUrl
+        : null;
     return `
       <form class="bo-card" data-master-form>
-        <h2>${escapeHtml(t(isEdit ? 'backoffice.artworks.formEdit' : 'backoffice.artworks.formCreate'))}</h2>
+        ${renderFormHeader(t(isEdit ? 'backoffice.artworks.formEdit' : 'backoffice.artworks.formCreate'))}
         ${editHeader}
         <div class="bo-row">
           <div class="bo-field"><label>${escapeHtml(t('columns.title'))}</label><input name="title" required value="${escapeHtml(String(selected?.title ?? ''))}" /></div>
@@ -1543,7 +1740,13 @@ function renderMasterForm(
         </div>
         <div class="bo-field">
           <label>${escapeHtml(t(isEdit ? 'backoffice.artworks.assetFileOptionalOnEdit' : 'backoffice.artworks.assetFile'))}</label>
-          <input name="assetFile" type="file" ${isEdit ? '' : 'required'} />
+          ${renderFileDropzone({
+            name: 'assetFile',
+            required: !isEdit,
+            currentImageUrl: currentArtworkImageUrl,
+            currentLabel: String(selected?.title || ''),
+            t,
+          })}
         </div>
         <div class="bo-field"><label>${escapeHtml(t('backoffice.artworks.description'))}</label><textarea name="description" rows="2">${escapeHtml(String(selected?.description ?? ''))}</textarea></div>
         <button type="submit" class="bo-btn bo-btn--primary">${escapeHtml(submitLabel)}</button>
@@ -1564,9 +1767,15 @@ function renderMasterForm(
     typeof scene.guidedTourDwellSeconds === 'number' && Number.isFinite(scene.guidedTourDwellSeconds)
       ? scene.guidedTourDwellSeconds
       : 5;
+  const posterUrl =
+    typeof selected?.posterUrl === 'string'
+      ? selected.posterUrl
+      : selected?.posterAssetId
+        ? `/api/assets/${String(selected.posterAssetId)}/file`
+        : null;
   return `
     <form class="bo-card" data-master-form>
-      <h2>${escapeHtml(t(isEdit ? 'backoffice.exhibitions.formEdit' : 'backoffice.exhibitions.formCreate'))}</h2>
+      ${renderFormHeader(t(isEdit ? 'backoffice.exhibitions.formEdit' : 'backoffice.exhibitions.formCreate'))}
       ${editHeader}
       <div class="bo-row">
         <div class="bo-field"><label>${escapeHtml(t('columns.title'))}</label><input name="title" required value="${escapeHtml(String(selected?.title ?? ''))}" /></div>
@@ -1596,7 +1805,16 @@ function renderMasterForm(
         <div class="bo-field"><label>${escapeHtml(t('backoffice.exhibitions.guidedTourSpeed'))}</label><input name="guidedTourSpeed" type="number" min="0" max="5" step="0.1" value="${escapeHtml(String(guidedTourSpeed))}" /></div>
         <div class="bo-field"><label>${escapeHtml(t('backoffice.exhibitions.guidedTourDwellSeconds'))}</label><input name="guidedTourDwellSeconds" type="number" min="0" max="120" step="0.5" value="${escapeHtml(String(guidedTourDwellSeconds))}" /></div>
       </div>
-      <div class="bo-field"><label>${escapeHtml(t('backoffice.exhibitions.posterFile'))}</label><input name="posterFile" type="file" accept="image/*" /></div>
+      <div class="bo-field">
+        <label>${escapeHtml(t('backoffice.exhibitions.posterFile'))}</label>
+        ${renderFileDropzone({
+          name: 'posterFile',
+          accept: 'image/*',
+          currentImageUrl: posterUrl,
+          currentLabel: String(selected?.title || ''),
+          t,
+        })}
+      </div>
       <div class="bo-field"><label>${escapeHtml(t('backoffice.exhibitions.description'))}</label><textarea name="description" rows="2">${escapeHtml(String(selected?.description ?? ''))}</textarea></div>
       <button type="submit" class="bo-btn bo-btn--primary">${escapeHtml(submitLabel)}</button>
     </form>
@@ -1612,9 +1830,12 @@ function renderPaginatedTable(
   const titleKey = `backoffice.${section}.listTitle` as TranslationKey;
   const canDelete = section !== 'inquiries' && section !== 'subscribers';
   const showActionsCol = canDelete;
+  const hasAnyFilters = Object.keys(controller.filters).length > 0;
+  const hasColumnFilters = columns.some((col) => Boolean(col.filter));
+  const showListHelp = section === 'subscribers' || (section === 'inquiries' && !controller.selectedItem);
 
   const activeArtistFilter = controller.filters.artistId ?? '';
-  const filterBarHtml =
+  const artistFilterHtml =
     section === 'artworks'
       ? `<label class="bo-inline-label">
           ${escapeHtml(t('backoffice.artworks.filterArtist'))}
@@ -1630,12 +1851,67 @@ function renderPaginatedTable(
         </label>`
       : '';
 
+  const filterBarHtml = `
+    <div class="bo-list-controls">
+      ${artistFilterHtml}
+      ${
+        hasAnyFilters
+          ? `<button type="button" class="bo-btn bo-btn--secondary bo-btn--sm" data-reset-filters>${escapeHtml(t('backoffice.filters.reset'))}</button>`
+          : ''
+      }
+      ${showListHelp ? renderHelpButton(section, t) : ''}
+    </div>
+  `;
+
+  const filterRowHtml = hasColumnFilters
+    ? `<tr class="bo-filter-row">
+        ${columns
+          .map((col) => {
+            if (!col.filter) return '<th></th>';
+            const paramKey = col.filter.param ?? col.key;
+            const currentVal = controller.filters[paramKey] ?? '';
+            const ariaLabel = `${t(col.labelKey)} ${t('backoffice.filters.placeholder')}`;
+            if (col.filter.kind === 'select') {
+              return `<th>
+                <select class="bo-col-filter" data-col-filter="${escapeHtml(paramKey)}" aria-label="${escapeHtml(ariaLabel)}">
+                  <option value="">${escapeHtml(t('backoffice.filters.all'))}</option>
+                  ${col.filter.options
+                    .map(
+                      (opt) =>
+                        `<option value="${escapeHtml(opt.value)}" ${currentVal === opt.value ? 'selected' : ''}>${escapeHtml(t(opt.labelKey))}</option>`,
+                    )
+                    .join('')}
+                </select>
+              </th>`;
+            }
+            const inputType = col.filter.kind === 'number' ? 'number' : 'search';
+            const placeholder = col.filter.kind === 'number' && col.filter.placeholderKey
+              ? t(col.filter.placeholderKey)
+              : t('backoffice.filters.placeholder');
+            return `<th>
+              <input
+                class="bo-col-filter"
+                type="${inputType}"
+                ${inputType === 'number' ? 'step="any"' : ''}
+                data-col-filter="${escapeHtml(paramKey)}"
+                value="${escapeHtml(currentVal)}"
+                placeholder="${escapeHtml(placeholder)}"
+                aria-label="${escapeHtml(ariaLabel)}"
+              />
+            </th>`;
+          })
+          .join('')}
+        ${showActionsCol ? '<th></th>' : ''}
+      </tr>`
+    : '';
+
   return `
     <div class="bo-card">
       <div class="bo-list-header">
-        <h2>${escapeHtml(t(titleKey))} (${controller.total})</h2>
+        <h2 class="bo-list-title">${escapeHtml(t(titleKey))} ${renderCountBadge(controller.total)}</h2>
         ${filterBarHtml}
       </div>
+      <div class="bo-table-wrap">
       <table class="bo-table">
         <thead>
           <tr>
@@ -1649,6 +1925,7 @@ function renderPaginatedTable(
               .join('')}
             ${showActionsCol ? `<th>${escapeHtml(t('common.actions'))}</th>` : ''}
           </tr>
+          ${filterRowHtml}
         </thead>
         <tbody>
           ${
@@ -1686,6 +1963,7 @@ function renderPaginatedTable(
           }
         </tbody>
       </table>
+      </div>
       <div class="bo-scroll-sentinel" data-scroll-sentinel>
         ${
           controller.hasMore
@@ -1708,6 +1986,9 @@ function bindMasterFormEvents(
   rerender: () => void,
 ): void {
   bindColorControls(main);
+  activeDropzoneCleanup = bindFileDropzones(main, t);
+  bindHtmlEditors(main, t);
+  bindHelpTriggers(main, t);
 
   if (section === 'textures') {
     const genCb = main.querySelector<HTMLInputElement>('input[name="generateMaps"]');
@@ -1916,6 +2197,14 @@ function bindMasterFormEvents(
     });
   }
 
+  if (form) {
+    if (section === 'galleries' || section === 'artists') {
+      bindAutoSlug(form, 'name', 'slug');
+    } else if (section === 'artworks' || section === 'exhibitions') {
+      bindAutoSlug(form, 'title', 'slug');
+    }
+  }
+
   if (section === 'artworks' && form) {
     const fileInput = form.querySelector<HTMLInputElement>('input[name="assetFile"]');
     fileInput?.addEventListener('change', () => {
@@ -1926,11 +2215,7 @@ function bindMasterFormEvents(
       const titleInput = form.querySelector<HTMLInputElement>('input[name="title"]');
       if (titleInput && titleInput.value.trim() === '') {
         titleInput.value = derivedTitle;
-      }
-      const slugInput = form.querySelector<HTMLInputElement>('input[name="slug"]');
-      if (slugInput && slugInput.value.trim() === '') {
-        const derivedSlug = toArtworkSlug(derivedTitle);
-        if (derivedSlug) slugInput.value = derivedSlug;
+        titleInput.dispatchEvent(new Event('input', { bubbles: true }));
       }
     });
   }
@@ -2377,6 +2662,61 @@ function bindTableEvents(
     await controller.setFilter('artistId', artistFilterSelect.value);
     syncUrl(buildCurrentListRoute(null), 'replace');
     rerender();
+  });
+
+  // Reset all active filters
+  const resetFiltersBtn = main.querySelector<HTMLButtonElement>('[data-reset-filters]');
+  resetFiltersBtn?.addEventListener('click', async () => {
+    await controller.clearFilters();
+    syncUrl(buildCurrentListRoute(null), 'replace');
+    rerender();
+  });
+
+  // Per-column filters (selects apply immediately; text/number inputs debounce & restore focus)
+  main.querySelectorAll<HTMLSelectElement>('select[data-col-filter]').forEach((select) => {
+    select.addEventListener('change', async () => {
+      const key = select.dataset.colFilter;
+      if (!key) return;
+      await controller.setFilter(key, select.value);
+      syncUrl(buildCurrentListRoute(null), 'replace');
+      rerender();
+    });
+  });
+
+  main.querySelectorAll<HTMLInputElement>('input[data-col-filter]').forEach((input) => {
+    input.addEventListener('input', () => {
+      const key = input.dataset.colFilter;
+      if (!key) return;
+      const nextValue = input.value;
+      const selectionStart = input.selectionStart;
+      const selectionEnd = input.selectionEnd;
+
+      if (activeFilterDebounceTimer !== null) {
+        clearTimeout(activeFilterDebounceTimer);
+      }
+      activeFilterDebounceTimer = setTimeout(() => {
+        activeFilterDebounceTimer = null;
+        void controller.setFilter(key, nextValue).then(() => {
+          syncUrl(buildCurrentListRoute(null), 'replace');
+          rerender();
+          const restored = main.querySelector<HTMLInputElement>(`input[data-col-filter="${key}"]`);
+          if (restored) {
+            restored.focus();
+            if (
+              restored.type !== 'number' &&
+              selectionStart !== null &&
+              selectionEnd !== null
+            ) {
+              try {
+                restored.setSelectionRange(selectionStart, selectionEnd);
+              } catch {
+                // Ignore selection errors on unsupported input types
+              }
+            }
+          }
+        });
+      }, 250);
+    });
   });
 
   // Sortable column headers

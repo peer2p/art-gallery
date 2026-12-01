@@ -78,6 +78,14 @@ export class ListController<T extends ApiEntity = ApiEntity> {
     await this.loadInitial();
   }
 
+  public async clearFilters(): Promise<void> {
+    if (Object.keys(this.filters).length === 0) return;
+    this.filters = {};
+    this.selectedId = null;
+    this.selectedFallback = null;
+    await this.loadInitial();
+  }
+
   public selectRow(id: string | null, fallbackEntity?: T | null): T | null {
     this.selectedId = id;
     this.selectedFallback = id ? (fallbackEntity ?? null) : null;

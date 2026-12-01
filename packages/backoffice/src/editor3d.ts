@@ -18,6 +18,7 @@ import type {
 } from '@art-gallery/viewer/types';
 import type { Translator } from '@art-gallery/shared';
 import { api, type ApiEntity } from './api.js';
+import { bindHelpTriggers, renderHelpButton } from './helpDialog.js';
 
 export function sortArtistsByName(artists: ApiEntity[]): ApiEntity[] {
   return [...artists].sort((a, b) =>
@@ -158,7 +159,10 @@ export class PlacementEditor3D {
             <button type="button" class="bo-segmented-btn" data-mode="decorations" aria-pressed="false">${escapeHtml(this.t('backoffice.editor.modeDecorations'))}</button>
           </div>`
           }
-          <span class="bo-editor-hint" data-editor-hint>${escapeHtml(initialHint)}</span>
+          <div class="bo-editor-header-right">
+            <span class="bo-editor-hint" data-editor-hint>${escapeHtml(initialHint)}</span>
+            ${renderHelpButton('editor3d', this.t)}
+          </div>
         </header>
 
         <div class="bo-editor-toolbar">
@@ -234,6 +238,7 @@ export class PlacementEditor3D {
 
     this.dialog = dialog;
     this.container.appendChild(dialog);
+    bindHelpTriggers(dialog, this.t);
 
     if (typeof dialog.showModal === 'function') {
       dialog.showModal();

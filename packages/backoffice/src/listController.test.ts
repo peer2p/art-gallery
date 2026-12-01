@@ -98,6 +98,12 @@ describe('@art-gallery/backoffice ListController', () => {
     await ctrl.setFilter('artistId', '');
     expect(ctrl.filters.artistId).toBeUndefined();
     expect(ctrl.total).toBe(3);
+
+    await ctrl.setFilter('artistId', 'artist-2');
+    expect(ctrl.total).toBe(1);
+    await ctrl.clearFilters();
+    expect(ctrl.filters).toEqual({});
+    expect(ctrl.total).toBe(3);
   });
 
   it('retains the edited item across reloads even when it is not on the first page', async () => {
