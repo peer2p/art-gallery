@@ -84,4 +84,40 @@ describe('@art-gallery/backoffice api client', () => {
     expect(String(fetchMock.mock.calls[3][0])).toBe('/api/admin/gallery-decoration-placements/gdp-2');
     expect(fetchMock.mock.calls[3][1]?.method).toBe('DELETE');
   });
+
+  it('fetches all pages in listAll when total exceeds a single page', async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            items: [{ id: 'a-1' }, { id: 'a-2' }],
+            total: 3,
+            limit: 100,
+            offset: 0,
+            hasMore: true,
+          }),
+          { status: 200 },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            items: [{ id: 'a-3' }],
+            total: 3,
+            limit: 100,
+            offset: 2,
+            hasMore: false,
+          }),
+          { status: 200 },
+        ),
+      );
+
+    const all = await api.listAll('artworks');
+
+    expect(all.map((item) => item.id)).toEqual(['a-1', 'a-2', 'a-3']);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(String(fetchMock.mock.calls[0][0])).toBe('/api/admin/artworks?limit=100&offset=0');
+    expect(String(fetchMock.mock.calls[1][0])).toBe('/api/admin/artworks?limit=100&offset=2');
+  });
 });

@@ -81,8 +81,20 @@ export const api = {
   },
 
   listAll: async <T = ApiEntity>(resource: string): Promise<T[]> => {
-    const page = await api.listPage<T>(resource, { limit: 100, offset: 0 });
-    return page.items;
+    const pageSize = 100;
+    const allItems: T[] = [];
+    let offset = 0;
+
+    while (true) {
+      const page = await api.listPage<T>(resource, { limit: pageSize, offset });
+      allItems.push(...page.items);
+      if (!page.hasMore || page.items.length === 0) {
+        break;
+      }
+      offset += page.items.length;
+    }
+
+    return allItems;
   },
 
   getById: <T = ApiEntity>(resource: string, id: string) =>
