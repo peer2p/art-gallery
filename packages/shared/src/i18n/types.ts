@@ -618,6 +618,11 @@ export interface TranslationDictionary {
   'backoffice.editor.noArtworksForArtist': string;
   'backoffice.editor.clearArtwork': string;
   'backoffice.editor.clearedStatus': string;
+  'backoffice.editor.clearAllArtworks': string;
+  'backoffice.editor.clearAllConfirmTitle': string;
+  'backoffice.editor.clearAllConfirmBody': string;
+  'backoffice.editor.clearAllConfirmAction': string;
+  'backoffice.editor.clearedAllStatus': string;
   'backoffice.editor.selectDecoration': string;
   'backoffice.editor.modeArtworks': string;
   'backoffice.editor.modeDecorations': string;

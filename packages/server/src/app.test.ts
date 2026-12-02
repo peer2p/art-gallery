@@ -180,6 +180,55 @@ describe('@art-gallery/server auth & health', () => {
     await app.close();
   });
 
+  it('deletes all artwork placements for an exhibition in a single bulk request', async () => {
+    const exhibitionId = '44444444-4444-4444-8444-444444444444';
+    const deletedRows = [
+      { id: '11111111-1111-4111-8111-111111111111' },
+      { id: '22222222-2222-4222-8222-222222222222' },
+    ];
+    let callCount = 0;
+
+    const mockDb = {
+      delete: () => ({
+        where: () => ({
+          returning: async () => {
+            callCount += 1;
+            return callCount === 1 ? deletedRows : [];
+          },
+        }),
+      }),
+    } as unknown as Database;
+
+    const app = await buildApp(testConfig, { db: mockDb });
+    const headers = { 'x-api-key': 'cms-test-key-123' };
+
+    const firstRes = await app.inject({
+      method: 'DELETE',
+      url: `/api/admin/exhibitions/${exhibitionId}/placements`,
+      headers,
+    });
+    expect(firstRes.statusCode).toBe(200);
+    expect(firstRes.json()).toEqual({
+      deleted: true,
+      deletedCount: 2,
+      deletedIds: [deletedRows[0].id, deletedRows[1].id],
+    });
+
+    const emptyRes = await app.inject({
+      method: 'DELETE',
+      url: `/api/admin/exhibitions/${exhibitionId}/placements`,
+      headers,
+    });
+    expect(emptyRes.statusCode).toBe(200);
+    expect(emptyRes.json()).toEqual({
+      deleted: true,
+      deletedCount: 0,
+      deletedIds: [],
+    });
+
+    await app.close();
+  });
+
   it('inherits gallery decoration placements live when loading a public exhibition', async () => {
     const galleryId = '11111111-1111-4111-8111-111111111111';
     const exhibitionId = '44444444-4444-4444-8444-444444444444';

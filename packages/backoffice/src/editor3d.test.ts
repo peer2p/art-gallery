@@ -1,11 +1,15 @@
-import { describe, expect, it } from 'vitest';
+// @vitest-environment jsdom
+import { describe, expect, it, vi } from 'vitest';
+import { createTranslator } from '@art-gallery/shared';
 import {
   buildArtworkPreviewSpec,
   buildAutoHangCandidates,
+  collectAllPlacementIds,
   filterArtworksByArtist,
   formatAngleDeg,
   getArtworkThumbnailUrl,
   isInheritedDecorationPlacement,
+  openClearAllConfirmDialog,
   partitionArtworksByPlacement,
   pickInitialArtistId,
   resolveNextArtworkSelection,
@@ -223,5 +227,56 @@ describe('@art-gallery/backoffice PlacementEditor3D helpers', () => {
     // 80cm + 2*(5+5)cm = 100cm = 1.0m, 100cm + 20cm = 120cm = 1.2m
     expect(candidates[0].outerWidthMeters).toBeCloseTo(1.0, 2);
     expect(candidates[0].outerHeightMeters).toBeCloseTo(1.2, 2);
+  });
+
+  it('collects all placement IDs across all artworks in an exhibition', () => {
+    const map = new Map<string, string[]>([
+      ['w-1', ['p-1', 'p-2']],
+      ['w-2', ['p-3']],
+      ['w-3', []],
+    ]);
+
+    expect(collectAllPlacementIds(map)).toEqual(['p-1', 'p-2', 'p-3']);
+    expect(collectAllPlacementIds(new Map())).toEqual([]);
+  });
+
+  it('opens a confirmation dialog for unhanging all artworks and only confirms on accept', () => {
+    const t = createTranslator('en');
+    const onConfirm = vi.fn();
+
+    const dialog = openClearAllConfirmDialog({
+      placedCount: 7,
+      t,
+      onConfirm,
+    });
+
+    expect(dialog.getAttribute('closedby')).toBe('any');
+    expect(dialog.getAttribute('aria-labelledby')).toBe('bo-confirm-clear-all-title');
+    expect(dialog.getAttribute('aria-describedby')).toBe('bo-confirm-clear-all-body');
+    expect(dialog.getAttribute('role')).toBeNull();
+    expect(dialog.textContent).toContain('7');
+
+    // Safe action (Cancel) has autofocus for destructive confirmation
+    const cancelBtn = dialog.querySelector<HTMLButtonElement>('[data-confirm-cancel]');
+    expect(cancelBtn?.hasAttribute('autofocus')).toBe(true);
+
+    // Dismissing with cancel does not invoke onConfirm
+    dialog.returnValue = 'cancel';
+    dialog.dispatchEvent(new Event('close'));
+    expect(onConfirm).not.toHaveBeenCalled();
+    expect(dialog.isConnected).toBe(false);
+    expect(dialog.returnValue).toBe('');
+
+    // Confirming invokes onConfirm and cleans up dialog
+    const confirmDialog = openClearAllConfirmDialog({
+      placedCount: 4,
+      t,
+      onConfirm,
+    });
+    confirmDialog.returnValue = 'confirm';
+    confirmDialog.dispatchEvent(new Event('close'));
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+    expect(confirmDialog.isConnected).toBe(false);
+    expect(confirmDialog.returnValue).toBe('');
   });
 });

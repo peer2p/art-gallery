@@ -847,6 +847,22 @@ export function registerAdminRoutes(app: FastifyInstance, db: Database, config: 
     return { deleted: true, id: deleted.id };
   });
 
+  app.delete<{ Params: { exhibitionId: string } }>(
+    '/api/admin/exhibitions/:exhibitionId/placements',
+    { preHandler },
+    async (request) => {
+      const deleted = await db
+        .delete(exhibitionPlacements)
+        .where(eq(exhibitionPlacements.exhibitionId, request.params.exhibitionId))
+        .returning({ id: exhibitionPlacements.id });
+      return {
+        deleted: true,
+        deletedCount: deleted.length,
+        deletedIds: deleted.map((row) => row.id),
+      };
+    },
+  );
+
   // --- Exhibition Decoration Placements ---
   app.get<{ Params: { exhibitionId: string } }>(
     '/api/admin/exhibitions/:exhibitionId/decoration-placements',

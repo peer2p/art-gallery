@@ -120,6 +120,11 @@ export const api = {
     }),
   deletePlacement: (placementId: string) =>
     request<{ deleted: boolean }>(`/api/admin/placements/${placementId}`, { method: 'DELETE' }),
+  deleteAllPlacements: (exhibitionId: string) =>
+    request<{ deleted: boolean; deletedCount: number; deletedIds: string[] }>(
+      `/api/admin/exhibitions/${exhibitionId}/placements`,
+      { method: 'DELETE' },
+    ),
 
   listDecorationPlacements: (exhibitionId: string) =>
     request<ApiEntity[]>(`/api/admin/exhibitions/${exhibitionId}/decoration-placements`),

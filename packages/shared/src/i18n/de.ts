@@ -612,6 +612,12 @@ export const de: TranslationDictionary = {
   'backoffice.editor.noArtworksForArtist': 'Keine Werke für diesen Künstler',
   'backoffice.editor.clearArtwork': 'Clear',
   'backoffice.editor.clearedStatus': '{{count}} Platzierung(en) von „{{title}}“ entfernt.',
+  'backoffice.editor.clearAllArtworks': 'Alle abhängen',
+  'backoffice.editor.clearAllConfirmTitle': 'Alle Werke abhängen?',
+  'backoffice.editor.clearAllConfirmBody':
+    'Dadurch werden alle {{count}} platzierten Werke aus dieser Ausstellung abgehängt. Sie können sie jederzeit wieder aufhängen.',
+  'backoffice.editor.clearAllConfirmAction': 'Alle abhängen',
+  'backoffice.editor.clearedAllStatus': 'Alle {{count}} Platzierung(en) aus der Ausstellung entfernt.',
   'backoffice.editor.selectDecoration': 'Dekoration wählen:',
   'backoffice.editor.modeArtworks': 'Werke',
   'backoffice.editor.modeDecorations': 'Dekorationen',

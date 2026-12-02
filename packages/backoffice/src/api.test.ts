@@ -85,6 +85,19 @@ describe('@art-gallery/backoffice api client', () => {
     expect(fetchMock.mock.calls[3][1]?.method).toBe('DELETE');
   });
 
+  it('calls bulk delete placements endpoint for an exhibition', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify({ deleted: true, deletedCount: 3, deletedIds: ['p-1', 'p-2', 'p-3'] }), {
+        status: 200,
+      }),
+    );
+
+    const result = await api.deleteAllPlacements('ex-42');
+    expect(result).toEqual({ deleted: true, deletedCount: 3, deletedIds: ['p-1', 'p-2', 'p-3'] });
+    expect(String(fetchMock.mock.calls[0][0])).toBe('/api/admin/exhibitions/ex-42/placements');
+    expect(fetchMock.mock.calls[0][1]?.method).toBe('DELETE');
+  });
+
   it('fetches all pages in listAll when total exceeds a single page', async () => {
     const fetchMock = vi
       .spyOn(globalThis, 'fetch')

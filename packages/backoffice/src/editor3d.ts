@@ -23,7 +23,7 @@ import type {
 import { renderIcon, type Translator } from '@art-gallery/shared';
 import { api, type ApiEntity } from './api.js';
 import { openHangingAssistantDialog } from './hangingAssistantDialog.js';
-import { bindHelpTriggers, renderHelpButton } from './helpDialog.js';
+import { attachLightDismissFallback, bindHelpTriggers, renderHelpButton } from './helpDialog.js';
 
 export function sortArtistsByName(artists: ApiEntity[]): ApiEntity[] {
   return [...artists].sort((a, b) =>
@@ -173,6 +173,75 @@ export function buildAutoHangCandidates(
     });
 }
 
+export function collectAllPlacementIds(
+  placementsByArtwork: ReadonlyMap<string, readonly string[]>,
+): string[] {
+  const ids: string[] = [];
+  for (const list of placementsByArtwork.values()) {
+    for (const id of list) {
+      ids.push(id);
+    }
+  }
+  return ids;
+}
+
+export interface ClearAllConfirmDialogOptions {
+  placedCount: number;
+  t: Translator;
+  onConfirm: () => void;
+}
+
+export function openClearAllConfirmDialog(opts: ClearAllConfirmDialogOptions): HTMLDialogElement {
+  const { placedCount, t, onConfirm } = opts;
+
+  const dialog = document.createElement('dialog');
+  dialog.className = 'bo-confirm-dialog';
+  dialog.setAttribute('closedby', 'any');
+  dialog.setAttribute('aria-labelledby', 'bo-confirm-clear-all-title');
+  dialog.setAttribute('aria-describedby', 'bo-confirm-clear-all-body');
+
+  dialog.innerHTML = `
+    <form class="bo-confirm-form" method="dialog">
+      <header class="bo-confirm-header">
+        <h1 id="bo-confirm-clear-all-title" class="bo-heading-icon">
+          ${renderIcon('trash', { size: 17 })}
+          <span>${escapeHtml(t('backoffice.editor.clearAllConfirmTitle'))}</span>
+        </h1>
+      </header>
+      <div class="bo-confirm-body">
+        <p id="bo-confirm-clear-all-body">${escapeHtml(t('backoffice.editor.clearAllConfirmBody', { count: placedCount }))}</p>
+      </div>
+      <footer class="bo-confirm-footer">
+        <button type="submit" class="bo-btn bo-btn--secondary" value="cancel" autofocus data-confirm-cancel>
+          ${escapeHtml(t('common.cancel'))}
+        </button>
+        <button type="submit" class="bo-btn bo-btn--danger" value="confirm" data-confirm-accept>
+          ${escapeHtml(t('backoffice.editor.clearAllConfirmAction'))}
+        </button>
+      </footer>
+    </form>
+  `;
+
+  attachLightDismissFallback(dialog);
+  dialog.addEventListener('close', () => {
+    const returnVal = dialog.returnValue;
+    dialog.returnValue = '';
+    dialog.remove();
+    if (returnVal === 'confirm') {
+      onConfirm();
+    }
+  });
+
+  document.body.appendChild(dialog);
+  if (typeof dialog.showModal === 'function') {
+    dialog.showModal();
+  } else {
+    dialog.setAttribute('open', '');
+  }
+
+  return dialog;
+}
+
 export class PlacementEditor3D {
   private engine: GalleryEngine | null = null;
   private dialog: HTMLDialogElement | null = null;
@@ -195,6 +264,7 @@ export class PlacementEditor3D {
   private keydownHandler: ((evt: KeyboardEvent) => void) | null = null;
   private lastAutoHangOptions: AutoHangOptions = { ...DEFAULT_AUTO_HANG_OPTIONS };
   private autoHanging = false;
+  private clearingAll = false;
   private closed = false;
 
   constructor(
@@ -277,6 +347,10 @@ export class PlacementEditor3D {
                 <span>${escapeHtml(this.t('backoffice.editor.assistantButton'))}</span>
               </button>
               <button type="button" class="bo-btn bo-btn--danger bo-btn--sm" data-clear-artwork disabled>${escapeHtml(this.t('backoffice.editor.clearArtwork'))}</button>
+              <button type="button" class="bo-btn bo-btn--danger bo-btn--sm" data-clear-all-artworks disabled>
+                ${renderIcon('trash', { size: 14 })}
+                <span>${escapeHtml(this.t('backoffice.editor.clearAllArtworks'))}</span>
+              </button>
             </div>
 
             <div class="bo-toolbar-divider" aria-hidden="true"></div>
@@ -470,6 +544,10 @@ export class PlacementEditor3D {
 
     dialog.querySelector<HTMLButtonElement>('[data-clear-artwork]')?.addEventListener('click', () => {
       void this.handleClearArtwork(this.selectedArtworkId);
+    });
+
+    dialog.querySelector<HTMLButtonElement>('[data-clear-all-artworks]')?.addEventListener('click', () => {
+      this.openClearAllDialog();
     });
 
     dialog.querySelector<HTMLButtonElement>('[data-hanging-assistant]')?.addEventListener('click', () => {
@@ -931,7 +1009,7 @@ export class PlacementEditor3D {
   private updateAssistantButton(): void {
     const btn = this.dialog?.querySelector<HTMLButtonElement>('[data-hanging-assistant]');
     if (!btn) return;
-    if (this.autoHanging || this.isGalleryMode) {
+    if (this.autoHanging || this.clearingAll || this.isGalleryMode) {
       btn.disabled = true;
       return;
     }
@@ -1005,6 +1083,7 @@ export class PlacementEditor3D {
 
     this.autoHanging = true;
     this.updateAssistantButton();
+    this.updateClearButton();
     this.showStatus(
       this.t('backoffice.editor.assistantWorking', { count: plan.placements.length }),
       0,
@@ -1060,15 +1139,75 @@ export class PlacementEditor3D {
       this.autoHanging = false;
       if (!this.closed) {
         this.updateAssistantButton();
+        this.updateClearButton();
       }
     }
   }
 
   private updateClearButton(): void {
-    const btn = this.dialog?.querySelector<HTMLButtonElement>('[data-clear-artwork]');
-    if (!btn) return;
-    const placedCount = this.selectedArtworkId ? this.getPlacedCount(this.selectedArtworkId) : 0;
-    btn.disabled = placedCount === 0;
+    const busy = this.autoHanging || this.clearingAll;
+    const clearOneBtn = this.dialog?.querySelector<HTMLButtonElement>('[data-clear-artwork]');
+    if (clearOneBtn) {
+      const placedCount = this.selectedArtworkId ? this.getPlacedCount(this.selectedArtworkId) : 0;
+      clearOneBtn.disabled = busy || placedCount === 0;
+    }
+    const clearAllBtn = this.dialog?.querySelector<HTMLButtonElement>('[data-clear-all-artworks]');
+    if (clearAllBtn) {
+      const totalPlacedCount = collectAllPlacementIds(this.placementsByArtwork).length;
+      clearAllBtn.disabled = busy || totalPlacedCount === 0;
+    }
+  }
+
+  private openClearAllDialog(): void {
+    if (this.isGalleryMode || !this.exhibition || this.autoHanging || this.clearingAll) return;
+    const placementIds = collectAllPlacementIds(this.placementsByArtwork);
+    if (placementIds.length === 0) return;
+
+    openClearAllConfirmDialog({
+      placedCount: placementIds.length,
+      t: this.t,
+      onConfirm: () => {
+        void this.handleClearAllArtworks();
+      },
+    });
+  }
+
+  private async handleClearAllArtworks(): Promise<void> {
+    if (this.isGalleryMode || !this.exhibition || this.autoHanging || this.clearingAll) return;
+    const existingIds = collectAllPlacementIds(this.placementsByArtwork);
+    if (existingIds.length === 0) return;
+
+    this.clearingAll = true;
+    this.updateClearButton();
+    this.updateAssistantButton();
+
+    try {
+      const result = await api.deleteAllPlacements(this.exhibition.id);
+      const idsToRemove = new Set([...existingIds, ...(result.deletedIds ?? [])]);
+      for (const id of idsToRemove) {
+        this.engine?.removePlacement(id);
+      }
+      this.placementsByArtwork.clear();
+
+      if (!this.closed) {
+        this.refreshArtworkOptions();
+        this.showStatus(
+          this.t('backoffice.editor.clearedAllStatus', {
+            count: result.deletedCount ?? existingIds.length,
+          }),
+        );
+      }
+    } catch (err) {
+      if (!this.closed) {
+        this.showStatus(this.t('backoffice.editor.removeError', { details: String(err) }), 8000);
+      }
+    } finally {
+      this.clearingAll = false;
+      if (!this.closed) {
+        this.updateClearButton();
+        this.updateAssistantButton();
+      }
+    }
   }
 
   private async handleClearArtwork(artworkId: string): Promise<void> {
