@@ -1,11 +1,15 @@
 import {
   computeAlignedArtworkPosition,
   computeArtworkPreviewBounds,
+  DEFAULT_AUTO_HANG_OPTIONS,
   DEFAULT_REFERENCE_LINES,
   GalleryEngine,
+  planAutoHanging,
   stepRotationDeg,
   type ArtworkAlignMode,
   type ArtworkPreviewSpec,
+  type AutoHangArtworkCandidate,
+  type AutoHangOptions,
   type EditCategory,
   type GuideGridOptions,
   type SurfacePickResult,
@@ -16,8 +20,9 @@ import type {
   ResolvedDecorationPlacement,
   ResolvedPlacement,
 } from '@art-gallery/viewer/types';
-import type { Translator } from '@art-gallery/shared';
+import { renderIcon, type Translator } from '@art-gallery/shared';
 import { api, type ApiEntity } from './api.js';
+import { openHangingAssistantDialog } from './hangingAssistantDialog.js';
 import { bindHelpTriggers, renderHelpButton } from './helpDialog.js';
 
 export function sortArtistsByName(artists: ApiEntity[]): ApiEntity[] {
@@ -143,6 +148,31 @@ export function isInheritedDecorationPlacement(
   return !isGalleryMode && placement?.source === 'gallery';
 }
 
+export function buildAutoHangCandidates(
+  artworks: ApiEntity[],
+  artistId: string,
+  getPlacedCount: (artworkId: string) => number,
+  frames: ApiEntity[],
+  pedestals: ApiEntity[],
+): AutoHangArtworkCandidate[] {
+  const artistArtworks = filterArtworksByArtist(artworks, artistId);
+  const { unhung } = partitionArtworksByPlacement(artistArtworks, getPlacedCount);
+  return unhung
+    .filter((a) => a.kind !== 'sculpture')
+    .map((artwork) => {
+      const bounds = computeArtworkPreviewBounds(buildArtworkPreviewSpec(artwork, frames, pedestals));
+      return {
+        id: artwork.id,
+        title: String(artwork.title ?? ''),
+        workNumber: typeof artwork.workNumber === 'string' ? artwork.workNumber : null,
+        year: typeof artwork.year === 'string' ? artwork.year : null,
+        medium: typeof artwork.medium === 'string' ? artwork.medium : null,
+        outerWidthMeters: bounds.outerWidth,
+        outerHeightMeters: bounds.outerHeight,
+      };
+    });
+}
+
 export class PlacementEditor3D {
   private engine: GalleryEngine | null = null;
   private dialog: HTMLDialogElement | null = null;
@@ -163,6 +193,8 @@ export class PlacementEditor3D {
   };
   private statusTimer: ReturnType<typeof setTimeout> | null = null;
   private keydownHandler: ((evt: KeyboardEvent) => void) | null = null;
+  private lastAutoHangOptions: AutoHangOptions = { ...DEFAULT_AUTO_HANG_OPTIONS };
+  private autoHanging = false;
   private closed = false;
 
   constructor(
@@ -240,6 +272,10 @@ export class PlacementEditor3D {
                 ${escapeHtml(this.t('backoffice.editor.selectArtist'))}
                 <select id="bo-editor-artist-select" data-artist-select></select>
               </label>
+              <button type="button" class="bo-btn bo-btn--primary bo-btn--sm" data-hanging-assistant disabled>
+                ${renderIcon('sparkles', { size: 14 })}
+                <span>${escapeHtml(this.t('backoffice.editor.assistantButton'))}</span>
+              </button>
               <button type="button" class="bo-btn bo-btn--danger bo-btn--sm" data-clear-artwork disabled>${escapeHtml(this.t('backoffice.editor.clearArtwork'))}</button>
             </div>
 
@@ -434,6 +470,10 @@ export class PlacementEditor3D {
 
     dialog.querySelector<HTMLButtonElement>('[data-clear-artwork]')?.addEventListener('click', () => {
       void this.handleClearArtwork(this.selectedArtworkId);
+    });
+
+    dialog.querySelector<HTMLButtonElement>('[data-hanging-assistant]')?.addEventListener('click', () => {
+      this.openAssistantDialog();
     });
 
     // Guide Grid controls
@@ -884,7 +924,144 @@ export class PlacementEditor3D {
     }
 
     this.updateClearButton();
+    this.updateAssistantButton();
     this.syncArtworkPreview();
+  }
+
+  private updateAssistantButton(): void {
+    const btn = this.dialog?.querySelector<HTMLButtonElement>('[data-hanging-assistant]');
+    if (!btn) return;
+    if (this.autoHanging || this.isGalleryMode) {
+      btn.disabled = true;
+      return;
+    }
+    const candidates = buildAutoHangCandidates(
+      this.artworks,
+      this.selectedArtistId,
+      (id) => this.getPlacedCount(id),
+      this.frames,
+      this.pedestals,
+    );
+    btn.disabled = candidates.length === 0;
+  }
+
+  private openAssistantDialog(): void {
+    if (this.autoHanging || this.isGalleryMode || !this.exhibition) return;
+
+    const candidates = buildAutoHangCandidates(
+      this.artworks,
+      this.selectedArtistId,
+      (id) => this.getPlacedCount(id),
+      this.frames,
+      this.pedestals,
+    );
+    const artist = this.artists.find((a) => a.id === this.selectedArtistId);
+    const artistName = String(artist?.name ?? '');
+
+    openHangingAssistantDialog({
+      artistName,
+      unhungPaintingCount: candidates.length,
+      initialOptions: this.lastAutoHangOptions,
+      t: this.t,
+      onConfirm: (options) => {
+        this.lastAutoHangOptions = { ...options };
+        void this.executeAutoHanging(options);
+      },
+    });
+  }
+
+  private async executeAutoHanging(options: AutoHangOptions): Promise<void> {
+    if (!this.exhibition || !this.engine || this.autoHanging) return;
+
+    const candidates = buildAutoHangCandidates(
+      this.artworks,
+      this.selectedArtistId,
+      (id) => this.getPlacedCount(id),
+      this.frames,
+      this.pedestals,
+    );
+    if (candidates.length === 0) {
+      this.showStatus(this.t('backoffice.editor.assistantNoUnhung'));
+      return;
+    }
+
+    const context = this.engine.getAutoHangContext();
+    if (!context.floorPlan) {
+      this.showStatus(this.t('backoffice.editor.assistantUnsupportedGallery'), 7000);
+      return;
+    }
+
+    const plan = planAutoHanging(candidates, context, options);
+    if (plan.placements.length === 0) {
+      this.showStatus(
+        this.t('backoffice.editor.assistantDonePartial', {
+          placed: 0,
+          unplaced: plan.unplacedArtworkIds.length,
+        }),
+        7000,
+      );
+      return;
+    }
+
+    this.autoHanging = true;
+    this.updateAssistantButton();
+    this.showStatus(
+      this.t('backoffice.editor.assistantWorking', { count: plan.placements.length }),
+      0,
+    );
+
+    let placedCount = 0;
+    try {
+      for (const planned of plan.placements) {
+        if (this.closed) break;
+        const created = await api.createPlacement(this.exhibition.id, {
+          exhibitionId: this.exhibition.id,
+          artworkId: planned.artworkId,
+          placementType: 'wall',
+          position: planned.position,
+          rotation: planned.rotation,
+          surfaceMeshName: planned.surfaceMeshName,
+        });
+
+        const resolved = this.resolvePlacement(created);
+        if (resolved) {
+          await this.engine?.addOrUpdatePlacement(resolved);
+        }
+
+        const list = this.placementsByArtwork.get(planned.artworkId) ?? [];
+        list.push(created.id);
+        this.placementsByArtwork.set(planned.artworkId, list);
+        placedCount += 1;
+      }
+
+      if (!this.closed) {
+        this.refreshArtworkOptions({ preferUnhungAfterPlace: true });
+        if (plan.unplacedArtworkIds.length > 0) {
+          this.showStatus(
+            this.t('backoffice.editor.assistantDonePartial', {
+              placed: placedCount,
+              unplaced: plan.unplacedArtworkIds.length,
+            }),
+            8000,
+          );
+        } else {
+          this.showStatus(
+            this.t('backoffice.editor.assistantDone', { placed: placedCount }),
+            6000,
+          );
+        }
+      }
+    } catch (err) {
+      if (!this.closed) {
+        this.refreshArtworkOptions();
+        this.showStatus(this.t('backoffice.editor.assistantError', { details: String(err) }), 8000);
+      }
+    } finally {
+      this.autoHanging = false;
+      if (!this.closed) {
+        this.updateAssistantButton();
+      }
+    }
   }
 
   private updateClearButton(): void {

@@ -349,4 +349,61 @@ describe('@art-gallery/viewer 3D builders & UI utils', () => {
     scene.dispose();
     engine.dispose();
   });
+
+  it('omits the +Z front cap on canvas backing for both rounded and sharp corners to prevent z-fighting', async () => {
+    const engine = new NullEngine();
+    const scene = new Scene(engine);
+
+    for (const cornerRadiusMm of [3, 0]) {
+      const placement: ResolvedPlacement = {
+        ...TEST_PAINTING_PLACEMENT,
+        id: `placement-zf-${cornerRadiusMm}`,
+        frame: null,
+        artwork: {
+          ...TEST_PAINTING_PLACEMENT.artwork,
+          id: `art-zf-${cornerRadiusMm}`,
+          cornerRadiusMm,
+        },
+      };
+
+      const root = await renderPlacementInScene(placement, scene);
+      const backing = root.getChildMeshes().find((m) => m.name === `artwork_backing_${placement.artwork.id}`);
+      const front = root.getChildMeshes().find((m) => m.name === `artwork_${placement.artwork.id}`);
+      const shadow = root.getChildMeshes().find((m) => m.name === `artwork_shadow_${placement.artwork.id}`);
+      expect(backing).toBeDefined();
+      expect(front).toBeDefined();
+      expect(shadow).toBeDefined();
+
+      // Verify neither stored nor computed triangle normals face +Z (no front cap behind canvasFront)
+      const storedNormals = backing!.getVerticesData(VertexBuffer.NormalKind)!;
+      const positions = backing!.getVerticesData(VertexBuffer.PositionKind)!;
+      const indices = backing!.getIndices()!;
+      const computedNormals: number[] = [];
+      VertexData.ComputeNormals(positions, indices, computedNormals);
+
+      let hasSideNormal = false;
+      let hasBackNormal = false;
+      for (let i = 0; i < storedNormals.length; i += 3) {
+        const nx = storedNormals[i];
+        const ny = storedNormals[i + 1];
+        const nz = storedNormals[i + 2];
+        expect(nz).toBeLessThanOrEqual(0.001);
+        expect(computedNormals[i + 2]).toBeLessThanOrEqual(0.001);
+        if (Math.hypot(nx, ny) > 0.5) hasSideNormal = true;
+        if (nz < -0.5) hasBackNormal = true;
+      }
+      expect(hasSideNormal).toBe(true);
+      expect(hasBackNormal).toBe(true);
+
+      // Front artwork plane sits flush with the front rim of the open-front backing
+      const d = Math.max(placement.artwork.depthCm / 100, 0.015);
+      expect(front!.position.z).toBeCloseTo(backing!.position.z + d / 2, 5);
+
+      // Wall contact shadow uses negative zOffset so it never z-fights with the wall at distance
+      expect((shadow!.material as PBRMaterial).zOffset).toBeLessThan(0);
+    }
+
+    scene.dispose();
+    engine.dispose();
+  });
 });

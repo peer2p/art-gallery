@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildArtworkPreviewSpec,
+  buildAutoHangCandidates,
   filterArtworksByArtist,
   formatAngleDeg,
   getArtworkThumbnailUrl,
@@ -187,5 +188,40 @@ describe('@art-gallery/backoffice PlacementEditor3D helpers', () => {
 
     // Returns empty string when artist has no artworks
     expect(resolveNextArtworkSelection({ unhung: [], hung: [] }, 'w-1', false, getCount)).toBe('');
+  });
+
+  it('builds auto-hang candidates only from unhung paintings of the active artist with outer frame bounds', () => {
+    const frames = [
+      {
+        id: 'f-1',
+        type: 'procedural',
+        profileWidthCm: 5,
+        profileDepthCm: 4,
+        matboardWidthCm: 5,
+        paddingCm: 0,
+      },
+    ];
+    const items = [
+      { id: 'p-1', artistId: 'a-1', kind: 'painting', title: 'Oil I', medium: 'Oil', widthCm: 80, heightCm: 100, defaultFrameId: 'f-1' },
+      { id: 'p-2', artistId: 'a-1', kind: 'painting', title: 'Already Hung', medium: 'Oil', widthCm: 60, heightCm: 80 },
+      { id: 's-1', artistId: 'a-1', kind: 'sculpture', title: 'Bronze Bust', widthCm: 40, heightCm: 60 },
+      { id: 'p-3', artistId: 'a-2', kind: 'painting', title: 'Other Artist', widthCm: 70, heightCm: 90 },
+    ];
+    const placedCounts = new Map<string, number>([['p-2', 1]]);
+
+    const candidates = buildAutoHangCandidates(
+      items,
+      'a-1',
+      (id) => placedCounts.get(id) ?? 0,
+      frames,
+      [],
+    );
+
+    expect(candidates).toHaveLength(1);
+    expect(candidates[0].id).toBe('p-1');
+    expect(candidates[0].medium).toBe('Oil');
+    // 80cm + 2*(5+5)cm = 100cm = 1.0m, 100cm + 20cm = 120cm = 1.2m
+    expect(candidates[0].outerWidthMeters).toBeCloseTo(1.0, 2);
+    expect(candidates[0].outerHeightMeters).toBeCloseTo(1.2, 2);
   });
 });

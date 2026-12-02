@@ -654,6 +654,36 @@ export interface TranslationDictionary {
   'backoffice.editor.editionLimitReached': string;
   'backoffice.editor.loadError': string;
   'backoffice.editor.placedTag': string;
+  'backoffice.editor.assistantButton': string;
+  'backoffice.editor.assistantTitle': string;
+  'backoffice.editor.assistantSummary': string;
+  'backoffice.editor.assistantNoUnhung': string;
+  'backoffice.editor.assistantClusterByMedium': string;
+  'backoffice.editor.assistantMaxPerWall': string;
+  'backoffice.editor.assistantMaxPerPassageWall': string;
+  'backoffice.editor.assistantMaxSpacing': string;
+  'backoffice.editor.assistantMinSpacing': string;
+  'backoffice.editor.assistantWallMargin': string;
+  'backoffice.editor.assistantVerticalAlign': string;
+  'backoffice.editor.assistantAlignTop': string;
+  'backoffice.editor.assistantAlignEye': string;
+  'backoffice.editor.assistantAlignBottom': string;
+  'backoffice.editor.assistantHangingHeight': string;
+  'backoffice.editor.assistantSortOrder': string;
+  'backoffice.editor.assistantSortWorkNumber': string;
+  'backoffice.editor.assistantSortTitleAsc': string;
+  'backoffice.editor.assistantSortYearAsc': string;
+  'backoffice.editor.assistantSortYearDesc': string;
+  'backoffice.editor.assistantSortSizeDesc': string;
+  'backoffice.editor.assistantSortSizeAsc': string;
+  'backoffice.editor.assistantClockwise': string;
+  'backoffice.editor.assistantIncludePartitions': string;
+  'backoffice.editor.assistantConfirm': string;
+  'backoffice.editor.assistantWorking': string;
+  'backoffice.editor.assistantDone': string;
+  'backoffice.editor.assistantDonePartial': string;
+  'backoffice.editor.assistantUnsupportedGallery': string;
+  'backoffice.editor.assistantError': string;
 
   // Medium presets
   'mediumPreset.oil': string;

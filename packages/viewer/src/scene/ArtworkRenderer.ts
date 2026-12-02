@@ -109,20 +109,72 @@ function createRoundedCanvasBacking(
   radius: number,
   scene: Scene,
 ): Mesh {
-  if (radius <= 0.0002) {
-    return MeshBuilder.CreateBox(name, { width, height, depth }, scene);
-  }
-
-  const pts = buildRoundedRectPoints(width, height, radius, 6);
-  const n = pts.length;
   const hd = depth / 2;
-
   const positions: number[] = [];
   const normals: number[] = [];
   const uvs: number[] = [];
   const indices: number[] = [];
 
-  // 1. Side ribbon (smooth normals around rounded corners)
+  if (radius <= 0.0002) {
+    const hw = width / 2;
+    const hh = height / 2;
+
+    // 1. Four flat-shaded side faces (no +Z front cap so canvasFront never z-fights at distance)
+    const sides: Array<{ x0: number; y0: number; x1: number; y1: number; nx: number; ny: number }> = [
+      { x0: hw, y0: -hh, x1: hw, y1: hh, nx: 1, ny: 0 },
+      { x0: hw, y0: hh, x1: -hw, y1: hh, nx: 0, ny: 1 },
+      { x0: -hw, y0: hh, x1: -hw, y1: -hh, nx: -1, ny: 0 },
+      { x0: -hw, y0: -hh, x1: hw, y1: -hh, nx: 0, ny: -1 },
+    ];
+    for (const s of sides) {
+      const base = positions.length / 3;
+      positions.push(
+        s.x0, s.y0, -hd,
+        s.x0, s.y0, hd,
+        s.x1, s.y1, -hd,
+        s.x1, s.y1, hd,
+      );
+      normals.push(
+        s.nx, s.ny, 0,
+        s.nx, s.ny, 0,
+        s.nx, s.ny, 0,
+        s.nx, s.ny, 0,
+      );
+      uvs.push(0, 0, 0, 1, 1, 0, 1, 1);
+      indices.push(base, base + 1, base + 2, base + 2, base + 1, base + 3);
+    }
+
+    // 2. Back cap (-Z)
+    const backBase = positions.length / 3;
+    positions.push(
+      hw, -hh, -hd,
+      hw, hh, -hd,
+      -hw, hh, -hd,
+      -hw, -hh, -hd,
+    );
+    normals.push(
+      0, 0, -1,
+      0, 0, -1,
+      0, 0, -1,
+      0, 0, -1,
+    );
+    uvs.push(1, 0, 1, 1, 0, 1, 0, 0);
+    indices.push(backBase, backBase + 1, backBase + 2, backBase, backBase + 2, backBase + 3);
+
+    const mesh = new Mesh(name, scene);
+    const vd = new VertexData();
+    vd.positions = positions;
+    vd.normals = normals;
+    vd.uvs = uvs;
+    vd.indices = indices;
+    vd.applyToMesh(mesh);
+    return mesh;
+  }
+
+  const pts = buildRoundedRectPoints(width, height, radius, 6);
+  const n = pts.length;
+
+  // 1. Side ribbon (smooth normals around rounded corners; no +Z front cap so canvasFront never z-fights)
   for (let i = 0; i < n; i++) {
     const p = pts[i];
     const u = i / n;
@@ -139,23 +191,7 @@ function createRoundedCanvasBacking(
     indices.push(b0, f0, b1, b1, f0, f1);
   }
 
-  // 2. Front cap (+Z)
-  const frontCenterIdx = positions.length / 3;
-  positions.push(0, 0, hd);
-  normals.push(0, 0, 1);
-  uvs.push(0.5, 0.5);
-  for (let i = 0; i < n; i++) {
-    const p = pts[i];
-    positions.push(p.x, p.y, hd);
-    normals.push(0, 0, 1);
-    uvs.push((p.x + width / 2) / width, (p.y + height / 2) / height);
-  }
-  for (let i = 0; i < n; i++) {
-    const next = (i + 1) % n;
-    indices.push(frontCenterIdx, frontCenterIdx + 1 + next, frontCenterIdx + 1 + i);
-  }
-
-  // 3. Back cap (-Z)
+  // 2. Back cap (-Z)
   const backCenterIdx = positions.length / 3;
   positions.push(0, 0, -hd);
   normals.push(0, 0, -1);
@@ -242,6 +278,7 @@ function createWallContactShadow(
   mat.albedoColor = Color3.White();
   mat.transparencyMode = PBRMaterial.PBRMATERIAL_ALPHABLEND;
   mat.disableDepthWrite = true;
+  mat.zOffset = -1;
   mat.unlit = true;
   mat.roughness = 1;
   mat.metallic = 0;
@@ -358,7 +395,7 @@ export async function renderPlacementInScene(
     backingMat.metallic = 0;
     canvasBacking.material = backingMat;
 
-    // Front artwork surface facing +Z (rotation.y = Math.PI) so UVs are upright and unmirrored
+    // Front artwork surface sits flush with the open-front backing rim facing +Z (rotation.y = Math.PI)
     const canvasFront = createRoundedCanvasFront(
       `artwork_${artwork.id}`,
       w,
@@ -366,7 +403,7 @@ export async function renderPlacementInScene(
       cornerRadiusM,
       scene,
     );
-    canvasFront.position.z = d + zOffset + 0.001;
+    canvasFront.position.z = d + zOffset;
     canvasFront.rotation.y = Math.PI;
     canvasFront.parent = root;
 

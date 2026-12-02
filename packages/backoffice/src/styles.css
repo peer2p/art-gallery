@@ -2105,3 +2105,139 @@ progress.bo-spinner[hidden] {
 .bo-sort-btn .ag-icon {
   color: #71717a;
 }
+
+/* Hanging Assistant Modal Dialog */
+.bo-assistant-dialog {
+  width: min(520px, calc(100vw - 32px));
+  max-height: calc(100dvh - 40px);
+  padding: 0;
+  border: 1px solid #d4d4d8;
+  border-radius: 12px;
+  background: #ffffff;
+  color: #18181b;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.28);
+  overflow: hidden;
+}
+
+.bo-assistant-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.bo-assistant-dialog:modal {
+  overscroll-behavior: contain;
+}
+
+.bo-assistant-dialog::backdrop {
+  background: rgba(15, 23, 42, 0.55);
+  backdrop-filter: blur(2px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+.bo-assistant-form {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 40px);
+}
+
+.bo-assistant-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 18px;
+  border-bottom: 1px solid #e4e4e7;
+  background: #fafafa;
+}
+
+.bo-assistant-header h1 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.bo-assistant-body {
+  padding: 16px 18px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.bo-assistant-summary {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: #f4f4f5;
+  color: #27272a;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.bo-assistant-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.bo-assistant-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #3f3f46;
+}
+
+.bo-assistant-field input,
+.bo-assistant-field select {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 7px 10px;
+  border: 1px solid #d4d4d8;
+  border-radius: 7px;
+  font-size: 13px;
+  background: #ffffff;
+  color: #18181b;
+}
+
+.bo-assistant-checks {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 4px;
+  border-top: 1px solid #f4f4f5;
+}
+
+.bo-assistant-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: #27272a;
+  cursor: pointer;
+}
+
+.bo-assistant-check input[type='checkbox'] {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: #18181b;
+}
+
+.bo-assistant-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 18px;
+  border-top: 1px solid #e4e4e7;
+  background: #fafafa;
+}
+
+@media (max-width: 520px) {
+  .bo-assistant-grid {
+    grid-template-columns: 1fr;
+  }
+}

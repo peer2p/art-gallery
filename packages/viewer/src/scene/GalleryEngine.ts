@@ -53,21 +53,45 @@ import {
   type GuidedTourConfig,
   type GuidedTourState,
 } from './CameraTourController.js';
+import {
+  DEFAULT_AUTO_HANG_OPTIONS,
+  normalizeMediumKey,
+  planAutoHanging,
+  type AutoHangArtworkCandidate,
+  type AutoHangContext,
+  type AutoHangOptions,
+  type AutoHangPlanResult,
+  type AutoHangSortOrder,
+  type AutoHangVerticalAlign,
+  type ExistingWallPlacement,
+  type PlannedWallPlacement,
+} from './AutoHangPlanner.js';
 
 export {
   clampDecorationToRoomAndWalls,
   computeAlignedArtworkPosition,
   computeArtworkPreviewBounds,
   computeRotatedHalfExtents,
+  DEFAULT_AUTO_HANG_OPTIONS,
   DEFAULT_REFERENCE_LINES,
   getProceduralDecorationFootprint,
+  normalizeMediumKey,
+  planAutoHanging,
   stepRotationDeg,
   wallSegmentToObstacle,
   type ArtworkAlignMode,
   type ArtworkPreviewBounds,
   type ArtworkPreviewSpec,
+  type AutoHangArtworkCandidate,
+  type AutoHangContext,
+  type AutoHangOptions,
+  type AutoHangPlanResult,
+  type AutoHangSortOrder,
+  type AutoHangVerticalAlign,
   type ClampedDecorationPosition,
+  type ExistingWallPlacement,
   type GuideGridOptions,
+  type PlannedWallPlacement,
   type WallObstacle,
 };
 
@@ -227,6 +251,7 @@ export class GalleryEngine {
     this.camera.speed = 0.22;
     this.camera.angularSensibility = 3500;
     this.camera.minZ = 0.1;
+    this.camera.maxZ = 250;
     this.camera.checkCollisions = true;
     this.camera.applyGravity = true;
     this.camera.ellipsoid = new Vector3(0.45, 0.85, 0.45);
@@ -323,6 +348,45 @@ export class GalleryEngine {
 
   public getWallHeightMeters(): number {
     return this.wallHeightMeters;
+  }
+
+  public getAutoHangContext(): AutoHangContext {
+    const existingWallPlacements: ExistingWallPlacement[] = this.placements
+      .filter((p) => p.placementType === 'wall')
+      .map((p) => {
+        const bounds = computeArtworkPreviewBounds({
+          kind: p.artwork.kind === 'sculpture' ? 'sculpture' : 'painting',
+          widthCm: Number(p.artwork.widthCm ?? 80),
+          heightCm: Number(p.artwork.heightCm ?? 80),
+          depthCm: Number(p.artwork.depthCm ?? 2),
+          frame: p.frame
+            ? {
+                type: p.frame.type === 'gltf' ? 'gltf' : 'procedural',
+                profileWidthCm: Number(p.frame.profileWidthCm ?? 0),
+                profileDepthCm: Number(p.frame.profileDepthCm ?? 0),
+                matboardWidthCm: Number(p.frame.matboardWidthCm ?? 0),
+                paddingCm: Number(p.frame.paddingCm ?? 0),
+              }
+            : null,
+        });
+        return {
+          id: p.id,
+          artworkId: p.artworkId,
+          medium: p.artwork.medium ?? null,
+          position: p.position,
+          rotation: p.rotation,
+          surfaceMeshName: p.surfaceMeshName ?? null,
+          outerWidthMeters: bounds.outerWidth * (p.scaleOverride || 1),
+        };
+      });
+
+    return {
+      floorPlan: this.currentPlan,
+      existingWallPlacements,
+      spawnPosition: { ...this.spawnPosition },
+      spawnRotationY: this.spawnRotationY,
+      wallHeightMeters: this.wallHeightMeters,
+    };
   }
 
   public resize(): void {
