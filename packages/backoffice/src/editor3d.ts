@@ -426,6 +426,12 @@ export class PlacementEditor3D {
           }
           <div class="bo-editor-stage">
             <canvas class="bo-editor-canvas"></canvas>
+            <div class="bo-editor-loading" role="status" aria-live="polite" data-editor-loading>
+              <div class="bo-editor-loading-inner">
+                <div class="bo-editor-loading-bar" aria-hidden="true"><span></span></div>
+                <p class="bo-editor-loading-text">${escapeHtml(this.t('backoffice.editor.loadingScene'))}</p>
+              </div>
+            </div>
             <p class="bo-editor-status" aria-live="polite" hidden></p>
           </div>
         </div>
@@ -717,15 +723,34 @@ export class PlacementEditor3D {
         existingExhibitionDecorationPlacements,
       );
       await this.engine.loadExhibition(payload);
+      if (this.closed) return;
       if (this.isGalleryMode) {
         this.syncDecorationPreview();
       } else {
         this.syncArtworkPreview();
       }
+      this.engine.resize();
+      await this.engine.waitUntilReady();
+      if (this.closed) return;
+      this.dismissLoadingOverlay();
       requestAnimationFrame(() => this.engine?.resize());
     } catch (err) {
+      this.dismissLoadingOverlay(true);
       this.showStatus(this.t('backoffice.editor.loadError', { details: String(err) }), 8000);
     }
+  }
+
+  private dismissLoadingOverlay(immediate = false): void {
+    const overlay = this.dialog?.querySelector<HTMLElement>('[data-editor-loading]');
+    if (!overlay) return;
+    if (immediate) {
+      overlay.remove();
+      return;
+    }
+    overlay.classList.add('bo-editor-loading--fading');
+    setTimeout(() => {
+      overlay.remove();
+    }, 300);
   }
 
   private showStatus(message: string, durationMs = 5000): void {

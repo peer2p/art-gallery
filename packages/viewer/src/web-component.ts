@@ -8,11 +8,26 @@ import {
 import { AmbientAudioPlayer, type AmbientAudioTrackSource } from './audio/AmbientAudioPlayer.js';
 import { sortPlacementsForTour, type GuidedTourState } from './scene/CameraTourController.js';
 import { GalleryEngine } from './scene/GalleryEngine.js';
+import { prefersReducedMotion } from './scene/SceneIntro.js';
 import { isVrSupported } from './scene/vrSupport.js';
 import type { ExhibitionPayload } from './types.js';
 import { ArtworkModal } from './ui/ArtworkModal.js';
 import { applyExhibitionTheme } from './ui/dialogUtils.js';
 import { ViewerPanels } from './ui/ViewerPanels.js';
+
+const MIN_CURTAIN_DISPLAY_MS = 450;
+const CURTAIN_TITLE_OUT_LEAD_MS = 180;
+const CURTAIN_HUD_REVEAL_DELAY_MS = 350;
+const CURTAIN_REMOVE_DELAY_MS = 750;
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
 
 export class ArtGalleryElement extends HTMLElement {
   static observedAttributes = ['exhibition', 'api-base', 'locale'];
@@ -24,9 +39,12 @@ export class ArtGalleryElement extends HTMLElement {
   private payload: ExhibitionPayload | null = null;
   private tourIndex = -1;
   private cleanupFullscreenListener: (() => void) | null = null;
+  private isDisconnected = false;
+  private revealTimers: ReturnType<typeof setTimeout>[] = [];
 
   async connectedCallback(): Promise<void> {
     if (this.engine) return;
+    this.isDisconnected = false;
 
     const slug = this.getAttribute('exhibition') ?? '';
     const apiBase = this.getAttribute('api-base') ?? '';
@@ -34,7 +52,20 @@ export class ArtGalleryElement extends HTMLElement {
     const locale = localeAttr ? resolveLocale(localeAttr) : detectBrowserLocale();
     const t = createTranslator(locale);
 
+    const curtainShownAt = Date.now();
+    this.innerHTML = `
+      <div class="ag-stage ag-stage--loading">
+        <div class="ag-curtain" role="status" aria-live="polite">
+          <div class="ag-curtain-content">
+            <div class="ag-curtain-progress" aria-hidden="true"><span></span></div>
+            <p class="ag-curtain-status">${escapeHtml(t('viewer.preparingExhibition'))}</p>
+          </div>
+        </div>
+      </div>
+    `;
+
     this.payload = slug ? await this.fetchExhibition(slug, apiBase) : null;
+    if (this.isDisconnected) return;
     if (!this.payload) {
       this.innerHTML = `
         <div class="ag-directory">
@@ -72,15 +103,20 @@ export class ArtGalleryElement extends HTMLElement {
       typeof document.documentElement?.requestFullscreen === 'function' &&
       document.fullscreenEnabled !== false;
 
+    const safeTitle = escapeHtml(this.payload.exhibition.title);
+    const safeSubtitle = this.payload.exhibition.subtitle
+      ? escapeHtml(this.payload.exhibition.subtitle)
+      : '';
+
     this.innerHTML = `
-      <div class="ag-stage">
+      <div class="ag-stage ag-stage--loading">
         <canvas class="ag-canvas"></canvas>
         <div class="ag-hud">
           <div class="ag-hud-top">
             <a class="ag-back-link ag-btn--icon" href="/" data-back-dir aria-label="${t('viewer.backToDirectory')}" title="${t('viewer.backToDirectory')}">${renderIcon('arrow-left', { size: 16 })}</a>
             <div class="ag-hud-text">
-              <h1>${this.payload.exhibition.title}</h1>
-              <p>${this.payload.exhibition.subtitle || t('viewer.controlsHint')}</p>
+              <h1>${safeTitle}</h1>
+              <p>${safeSubtitle || escapeHtml(t('viewer.controlsHint'))}</p>
             </div>
           </div>
         </div>
@@ -132,6 +168,14 @@ export class ArtGalleryElement extends HTMLElement {
               : ''
           }
         </div>
+        <div class="ag-curtain" role="status" aria-live="polite" data-curtain>
+          <div class="ag-curtain-content">
+            <h2 class="ag-curtain-title">${safeTitle}</h2>
+            ${safeSubtitle ? `<p class="ag-curtain-subtitle">${safeSubtitle}</p>` : ''}
+            <div class="ag-curtain-progress" aria-hidden="true"><span></span></div>
+            <p class="ag-curtain-status">${escapeHtml(t('viewer.preparingExhibition'))}</p>
+          </div>
+        </div>
       </div>
     `;
 
@@ -163,6 +207,7 @@ export class ArtGalleryElement extends HTMLElement {
       }
     };
 
+    const reducedMotion = prefersReducedMotion();
     const canvas = this.querySelector<HTMLCanvasElement>('.ag-canvas');
     if (canvas) {
       this.engine = new GalleryEngine(
@@ -179,6 +224,12 @@ export class ArtGalleryElement extends HTMLElement {
         apiBase,
       );
       await this.engine.loadExhibition(this.payload);
+      if (this.isDisconnected) return;
+      if (!reducedMotion) {
+        this.engine.prepareEntryIntro();
+      }
+      await this.engine.waitUntilReady();
+      if (this.isDisconnected) return;
     }
 
     const sortedPlacements =
@@ -325,6 +376,58 @@ export class ArtGalleryElement extends HTMLElement {
       });
       toolbar.appendChild(vrBtn);
     });
+
+    await this.revealStage(curtainShownAt, reducedMotion);
+  }
+
+  private async revealStage(curtainShownAt: number, reducedMotion: boolean): Promise<void> {
+    const stageEl = this.querySelector<HTMLElement>('.ag-stage');
+    const curtainEl = this.querySelector<HTMLElement>('[data-curtain]');
+    if (!curtainEl) {
+      stageEl?.classList.remove('ag-stage--loading');
+      return;
+    }
+
+    const elapsedMs = Date.now() - curtainShownAt;
+    const minDisplayMs = reducedMotion ? 0 : MIN_CURTAIN_DISPLAY_MS;
+    if (elapsedMs < minDisplayMs) {
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, minDisplayMs - elapsedMs);
+        this.revealTimers.push(timer);
+      });
+    }
+    if (this.isDisconnected) return;
+
+    if (reducedMotion) {
+      curtainEl.classList.add('ag-curtain--fading');
+      stageEl?.classList.remove('ag-stage--loading');
+      const removeTimer = setTimeout(() => {
+        curtainEl.remove();
+      }, 280);
+      this.revealTimers.push(removeTimer);
+      return;
+    }
+
+    curtainEl.classList.add('ag-curtain--title-out');
+
+    const fadeTimer = setTimeout(() => {
+      if (this.isDisconnected) return;
+      curtainEl.classList.add('ag-curtain--fading');
+      this.engine?.playEntryIntro();
+    }, CURTAIN_TITLE_OUT_LEAD_MS);
+    this.revealTimers.push(fadeTimer);
+
+    const hudTimer = setTimeout(() => {
+      if (this.isDisconnected) return;
+      stageEl?.classList.remove('ag-stage--loading');
+    }, CURTAIN_TITLE_OUT_LEAD_MS + CURTAIN_HUD_REVEAL_DELAY_MS);
+    this.revealTimers.push(hudTimer);
+
+    const removeTimer = setTimeout(() => {
+      if (this.isDisconnected) return;
+      curtainEl.remove();
+    }, CURTAIN_TITLE_OUT_LEAD_MS + CURTAIN_REMOVE_DELAY_MS);
+    this.revealTimers.push(removeTimer);
   }
 
   private resolveAudioTracks(payload: ExhibitionPayload): AmbientAudioTrackSource[] {
@@ -364,6 +467,11 @@ export class ArtGalleryElement extends HTMLElement {
   }
 
   disconnectedCallback(): void {
+    this.isDisconnected = true;
+    for (const timer of this.revealTimers) {
+      clearTimeout(timer);
+    }
+    this.revealTimers = [];
     this.cleanupFullscreenListener?.();
     this.cleanupFullscreenListener = null;
     this.audioPlayer?.dispose();

@@ -54,6 +54,7 @@ export const de: TranslationDictionary = {
   'viewer.imprintTitle': 'Impressum',
 
   'viewer.backToDirectory': '← Ausstellungen',
+  'viewer.preparingExhibition': 'Ausstellung wird vorbereitet…',
   'viewer.controlsHint': 'WASD / Maus / Touch · Boden antippen zum Gehen',
   'viewer.tourPrev': '← Vorheriges Werk',
   'viewer.tourNext': 'Nächstes Werk →',
@@ -652,6 +653,7 @@ export const de: TranslationDictionary = {
   'backoffice.editor.removeError': 'Fehler beim Entfernen: {{details}}',
   'backoffice.editor.placeError': 'Fehler beim Platzieren: {{details}}',
   'backoffice.editor.editionLimitReached': 'Auflagen-Limit für „{{title}}“ erreicht (max. {{max}}).',
+  'backoffice.editor.loadingScene': '3D-Szene wird geladen…',
   'backoffice.editor.loadError': '3D-Editor konnte nicht geladen werden: {{details}}',
   'backoffice.editor.placedTag': '✓ Platziert',
   'backoffice.editor.assistantButton': 'Hängeassistent',

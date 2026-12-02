@@ -54,6 +54,7 @@ export const en: TranslationDictionary = {
   'viewer.imprintTitle': 'Imprint',
 
   'viewer.backToDirectory': '← Exhibitions',
+  'viewer.preparingExhibition': 'Preparing exhibition…',
   'viewer.controlsHint': 'WASD / Mouse / Touch · Tap floor to move',
   'viewer.tourPrev': '← Previous Artwork',
   'viewer.tourNext': 'Next Artwork →',
@@ -652,6 +653,7 @@ export const en: TranslationDictionary = {
   'backoffice.editor.removeError': 'Failed to remove placement: {{details}}',
   'backoffice.editor.placeError': 'Failed to place artwork: {{details}}',
   'backoffice.editor.editionLimitReached': 'Edition limit reached for “{{title}}” (max {{max}}).',
+  'backoffice.editor.loadingScene': 'Loading 3D scene…',
   'backoffice.editor.loadError': 'Failed to load 3D editor: {{details}}',
   'backoffice.editor.placedTag': '✓ Placed',
   'backoffice.editor.assistantButton': 'Hanging Assistant',

@@ -54,6 +54,12 @@ import {
   type GuidedTourState,
 } from './CameraTourController.js';
 import {
+  CameraIntroController,
+  computeIntroStartPosition,
+  DEFAULT_INTRO_DURATION_SECONDS,
+  type IntroStartOptions,
+} from './SceneIntro.js';
+import {
   DEFAULT_AUTO_HANG_OPTIONS,
   normalizeMediumKey,
   planAutoHanging,
@@ -195,6 +201,9 @@ export class GalleryEngine {
   private selectedDecorationPlacementId: string | null = null;
   private selectionRingMesh: Mesh | null = null;
   private readonly tourController: CameraTourController;
+  private readonly introController = new CameraIntroController();
+  private pendingIntroStart: { x: number; y: number; z: number } | null = null;
+  private disposed = false;
   private guidedTourConfig: GuidedTourConfig = { speed: 1.2, dwellSeconds: 5 };
   private tourOrderMode: TourOrderMode = 'room_clockwise';
   private spawnPosition: { x: number; y: number; z: number } = { x: 0, y: 1.65, z: 0 };
@@ -212,7 +221,7 @@ export class GalleryEngine {
       event.code === 'ArrowLeft' ||
       event.code === 'ArrowRight';
     if (!isNavKey) return;
-    if (this.tourController.isAnimating()) {
+    if (this.tourController.isAnimating() || this.introController.isActive()) {
       this.interruptAutomatedCamera();
     }
   };
@@ -266,6 +275,23 @@ export class GalleryEngine {
     this.canvas.focus();
 
     this.scene.onBeforeRenderObservable.add(() => {
+      if (this.introController.isActive()) {
+        this.camera.applyGravity = false;
+        this.camera.cameraDirection.setAll(0);
+        this.camera.cameraRotation.setAll(0);
+
+        const dtSec = Math.max(0, this.engine.getDeltaTime() / 1000);
+        const nextPose = this.introController.step(dtSec);
+        if (nextPose) {
+          this.camera.position.set(nextPose.position.x, nextPose.position.y, nextPose.position.z);
+          this.camera.rotation.set(nextPose.pitch, nextPose.yaw, 0);
+        }
+        if (!this.introController.isActive()) {
+          this.camera.applyGravity = true;
+        }
+        return;
+      }
+
       if (!this.tourController.isAnimating()) {
         this.camera.applyGravity = true;
         return;
@@ -534,17 +560,17 @@ export class GalleryEngine {
     this.spawnPosition = { x: spawn.x, y: spawn.y, z: spawn.z };
     this.spawnRotationY = rotY;
     this.tourOrderMode = exhibition.sceneConfig.tourOrderMode ?? 'room_clockwise';
+    this.introController.cancel();
+    this.pendingIntroStart = null;
     this.camera.position = new Vector3(spawn.x, spawn.y, spawn.z);
     this.camera.rotation = new Vector3(0, rotY, 0);
 
-    for (const placement of payload.placements) {
-      await this.addOrUpdatePlacement(placement);
-    }
+    await Promise.all(payload.placements.map((placement) => this.addOrUpdatePlacement(placement)));
 
     this.decorationPlacements = [...(payload.decorationPlacements ?? [])];
-    for (const decPlacement of this.decorationPlacements) {
-      await this.addOrUpdateDecorationPlacement(decPlacement);
-    }
+    await Promise.all(
+      this.decorationPlacements.map((decPlacement) => this.addOrUpdateDecorationPlacement(decPlacement)),
+    );
 
     const rawSpeed = exhibition.sceneConfig.guidedTourSpeed;
     const tourSpeed =
@@ -562,6 +588,77 @@ export class GalleryEngine {
     if (this.guideGridOptions.enabled) {
       this.rebuildGuideGrid();
     }
+  }
+
+  /**
+   * Waits for Babylon textures, shaders, and materials to finish preparing,
+   * plus two rendered frames so the first revealed frame is free of pop-in or shader hitching.
+   * Bounded by `timeoutMs` so a slow or broken asset never blocks the reveal.
+   */
+  public async waitUntilReady(timeoutMs = 4500): Promise<void> {
+    if (this.disposed) return;
+
+    await new Promise<void>((resolve) => {
+      let settled = false;
+      const done = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve();
+      };
+      const timer = setTimeout(done, Math.max(250, timeoutMs));
+      this.scene.whenReadyAsync().then(done, done);
+    });
+
+    if (this.disposed) return;
+
+    await new Promise<void>((resolve) => {
+      let frames = 0;
+      let settled = false;
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(fallbackTimer);
+        if (observer) {
+          this.scene.onAfterRenderObservable.remove(observer);
+        }
+        resolve();
+      };
+      const fallbackTimer = setTimeout(finish, 350);
+      const observer = this.scene.onAfterRenderObservable.add(() => {
+        frames += 1;
+        if (frames >= 2) {
+          finish();
+        }
+      });
+    });
+  }
+
+  /**
+   * Positions the camera slightly behind the exhibition spawn point (clamped inside room bounds)
+   * before the loading curtain lifts, preparing for a smooth entry step-in glide.
+   */
+  public prepareEntryIntro(options?: IntroStartOptions): void {
+    const startPos = computeIntroStartPosition(
+      this.spawnPosition,
+      this.spawnRotationY,
+      this.currentPlan?.rooms ?? [],
+      this.wallObstacles,
+      options,
+    );
+    this.pendingIntroStart = startPos;
+    this.camera.position.set(startPos.x, startPos.y, startPos.z);
+    this.camera.rotation.set(0, this.spawnRotationY, 0);
+  }
+
+  /**
+   * Starts the subtle entry step-in glide from the prepared start position to `spawnPosition`.
+   */
+  public playEntryIntro(durationSec = DEFAULT_INTRO_DURATION_SECONDS): boolean {
+    const fromPos = this.pendingIntroStart ?? this.getCameraPose().position;
+    this.pendingIntroStart = null;
+    this.tourController.stopAll();
+    return this.introController.start(fromPos, this.spawnPosition, this.spawnRotationY, durationSec);
   }
 
   public async addOrUpdateDecorationPlacement(placement: ResolvedDecorationPlacement): Promise<void> {
@@ -638,6 +735,7 @@ export class GalleryEngine {
   }
 
   public focusPlacement(placementId: string): void {
+    this.introController.cancel();
     const sorted = this.getSortedTourPlacements();
     const idx = sorted.findIndex((p) => p.id === placementId);
     const placement = idx >= 0 ? sorted[idx] : this.placements.find((p) => p.id === placementId);
@@ -658,6 +756,7 @@ export class GalleryEngine {
   }
 
   public resetToStart(): void {
+    this.introController.cancel();
     this.tourController.stopAll();
     this.tourController.startFocusTransition(
       this.getCameraPose(),
@@ -675,6 +774,7 @@ export class GalleryEngine {
   }
 
   public startGuidedTour(startIndex?: number): boolean {
+    this.introController.cancel();
     return this.tourController.startTour(this.getCameraPose(), startIndex);
   }
 
@@ -712,6 +812,7 @@ export class GalleryEngine {
   }
 
   private interruptAutomatedCamera(): void {
+    this.introController.cancel();
     if (this.tourController.getTourState() === 'playing') {
       this.tourController.pauseTour();
     }
@@ -1199,11 +1300,14 @@ export class GalleryEngine {
 
     const onPointerDown = (evt: PointerEvent) => {
       this.canvas.focus();
-      if (evt.button === 2 && this.tourController.isAnimating()) {
-        // Right-mouse drag manually rotates the camera -> pause guided tour / cancel focus move
+      if (evt.button === 2 && (this.tourController.isAnimating() || this.introController.isActive())) {
+        // Right-mouse drag manually rotates the camera -> pause guided tour / cancel focus or intro move
         this.interruptAutomatedCamera();
       }
       if (!isInteractionEvent(evt)) return;
+      if (this.introController.isActive()) {
+        this.interruptAutomatedCamera();
+      }
       isPointerDown = true;
       downX = evt.clientX;
       downY = evt.clientY;
@@ -1390,6 +1494,8 @@ export class GalleryEngine {
   }
 
   public dispose(): void {
+    this.disposed = true;
+    this.introController.cancel();
     this.tourController.stopAll();
     this.disposeGuideGrid();
     this.disposeArtworkPreview();

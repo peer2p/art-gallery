@@ -60,6 +60,7 @@ export interface TranslationDictionary {
 
   // Viewer 3D HUD & controls
   'viewer.backToDirectory': string;
+  'viewer.preparingExhibition': string;
   'viewer.controlsHint': string;
   'viewer.tourPrev': string;
   'viewer.tourNext': string;
@@ -657,6 +658,7 @@ export interface TranslationDictionary {
   'backoffice.editor.removeError': string;
   'backoffice.editor.placeError': string;
   'backoffice.editor.editionLimitReached': string;
+  'backoffice.editor.loadingScene': string;
   'backoffice.editor.loadError': string;
   'backoffice.editor.placedTag': string;
   'backoffice.editor.assistantButton': string;
