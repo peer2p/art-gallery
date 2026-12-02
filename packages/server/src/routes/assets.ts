@@ -84,7 +84,7 @@ export function registerAssetRoutes(
   storage: StorageService,
   config: AppConfig,
 ): void {
-  const adminGuard = requireAdmin(config);
+  const adminGuard = requireAdmin(config, db);
 
   app.get('/api/admin/assets', { preHandler: adminGuard }, async () => {
     const rows = await db.select().from(assets).orderBy(desc(assets.createdAt));

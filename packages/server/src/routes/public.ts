@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
-import { createInquirySchema, subscribeNewsletterSchema } from '@art-gallery/shared';
+import { createInquirySchema, resolveLocale, subscribeNewsletterSchema } from '@art-gallery/shared';
 import { getOrCreateVisitorHash } from '../auth.js';
 import type { AppConfig } from '../config.js';
 import type { Database } from '../db/index.js';
@@ -22,7 +22,12 @@ import {
   pedestals,
 } from '../db/schema.js';
 
-export function registerPublicRoutes(app: FastifyInstance, db: Database, config: AppConfig): void {
+export function registerPublicRoutes(
+  app: FastifyInstance,
+  db: Database,
+  config: AppConfig,
+  mailer?: import('../mailer.js').MailService,
+): void {
   // Singleton gallerist profile for homepage ("/")
   app.get('/api/public/gallerist', async () => {
     const [row] = await db
@@ -326,6 +331,46 @@ export function registerPublicRoutes(app: FastifyInstance, db: Database, config:
       return reply.status(400).send({ error: 'Validation failed', details: parsed.error.flatten() });
     }
     const [created] = await db.insert(inquiries).values(parsed.data).returning();
+
+    if (mailer) {
+      try {
+        const [artwork] = await db
+          .select({ title: artworks.title })
+          .from(artworks)
+          .where(eq(artworks.id, parsed.data.artworkId))
+          .limit(1);
+        const artworkTitle = artwork?.title ?? 'Artwork';
+        const locale = resolveLocale(request.headers['accept-language']);
+
+        // Notify gallery owner
+        await mailer.sendTemplatedEmail({
+          templateKey: 'inquiry_notification',
+          locale,
+          to: config.ADMIN_EMAIL,
+          variables: {
+            artworkTitle,
+            visitorName: parsed.data.visitorName,
+            visitorEmail: parsed.data.visitorEmail,
+            visitorPhone: parsed.data.visitorPhone ?? '',
+            message: parsed.data.message,
+          },
+        });
+
+        // Confirm receipt to visitor
+        await mailer.sendTemplatedEmail({
+          templateKey: 'inquiry_confirmation',
+          locale,
+          to: parsed.data.visitorEmail,
+          variables: {
+            artworkTitle,
+            visitorName: parsed.data.visitorName,
+          },
+        });
+      } catch {
+        // Non-fatal: inquiry is already persisted in DB
+      }
+    }
+
     return reply.status(201).send({ id: created.id, status: created.status });
   });
 
@@ -371,9 +416,24 @@ export function registerPublicRoutes(app: FastifyInstance, db: Database, config:
       });
     }
 
+    const confirmPath = `/api/public/newsletter/confirm/${confirmToken}`;
+    if (mailer) {
+      try {
+        const confirmUrl = `${config.PUBLIC_URL.replace(/\/+$/, '')}${confirmPath}`;
+        await mailer.sendTemplatedEmail({
+          templateKey: 'newsletter_confirm',
+          locale: resolveLocale(request.headers['accept-language']),
+          to: email,
+          variables: { url: confirmUrl },
+        });
+      } catch {
+        // Non-fatal
+      }
+    }
+
     return reply.status(201).send({
       status: 'pending_confirmation',
-      confirmPath: `/api/public/newsletter/confirm/${confirmToken}`,
+      confirmPath,
     });
   });
 

@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <title>Documentation — 3D Art Gallery</title>
+  <meta name="description" content="Installation, Docker Compose, Node.js deployment, environment configuration, and development documentation for 3D Art Gallery.">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="assets/favicon.ico" sizes="any">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="index.html">
+        <img src="assets/icon-192.png" alt="" width="28" height="28">
+        <span>3D Art Gallery</span>
+      </a>
+      <nav aria-label="Primary">
+        <ul class="nav-links">
+          <li><a href="index.html">Home</a></li>
+          <li><a href="docs.html" aria-current="page">Documentation</a></li>
+          <li><a href="https://github.com/peer2p/art-gallery/releases" rel="noopener">Releases</a></li>
+          <li><a href="https://github.com/peer2p/art-gallery" rel="noopener">GitHub</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main" class="container docs-layout">
+    <aside class="docs-sidebar" aria-label="Documentation sections">
+      <h2>Documentation</h2>
+      <ul>
+        <li><a href="#overview">Overview &amp; Routes</a></li>
+        <li><a href="#docker">Docker Deployment (GHCR)</a></li>
+        <li><a href="#nodejs">Node.js Server Deployment</a></li>
+        <li><a href="#onboarding">First-Run Setup</a></li>
+        <li><a href="#configuration">Environment Variables</a></li>
+        <li><a href="#storage-mail-auth">Storage, Auth &amp; Mail</a></li>
+        <li><a href="#development">Local Development</a></li>
+      </ul>
+    </aside>
+
+    <article class="docs-content">
+      <h1>Documentation</h1>
+      <p>
+        This guide covers deploying and operating <strong>3D Art Gallery</strong> in production using Docker (GHCR)
+        or a standalone Node.js server, as well as setting up a local development environment.
+      </p>
+
+      <h2 id="overview">Overview &amp; Application Routes</h2>
+      <p>
+        In production, a single Fastify server serves the API and all three frontend applications under one origin:
+      </p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Path</th>
+              <th>Application</th>
+              <th>Description</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>/</code></td>
+              <td>3D Viewer</td>
+              <td>Public exhibition directory and interactive Babylon.js 3D gallery rooms.</td>
+            </tr>
+            <tr>
+              <td><code>/backoffice</code></td>
+              <td>Backoffice</td>
+              <td>Curator &amp; admin interface for exhibitions, artworks, placements, open calls, users, and settings.</td>
+            </tr>
+            <tr>
+              <td><code>/artist</code></td>
+              <td>Artist Portal</td>
+              <td>Self-service portal for artists to upload works and submit to open calls.</td>
+            </tr>
+            <tr>
+              <td><code>/api/health</code></td>
+              <td>Health Check</td>
+              <td>JSON health endpoint used by Docker and load balancers.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h2 id="docker">Docker Deployment (Recommended)</h2>
+      <p>
+        Pre-built multi-architecture Docker images (<code>linux/amd64</code> and <code>linux/arm64</code>) are
+        published to GitHub Container Registry on every tagged release:
+      </p>
+      <pre><code>ghcr.io/peer2p/art-gallery:latest</code></pre>
+
+      <h3>1. Prepare deployment files</h3>
+      <p>
+        Download <code>docker-compose.yml</code> and <code>.env.example</code> from the
+        <a href="https://github.com/peer2p/art-gallery/releases" rel="noopener">latest GitHub Release</a>
+        (or clone the repository), then create your <code>.env</code> file:
+      </p>
+      <pre><code>cp .env.example .env</code></pre>
+      <p>
+        Edit <code>.env</code> and set at least <code>PUBLIC_URL</code>, <code>ADMIN_EMAIL</code>,
+        <code>ADMIN_PASSWORD</code> (or leave blank for the Setup Wizard), and a strong 32+ character
+        <code>SESSION_SECRET</code>.
+      </p>
+
+      <h3>2. Start the stack</h3>
+      <pre><code>docker compose up -d</code></pre>
+
+      <h3>3. Run database migrations</h3>
+      <pre><code>docker compose exec app npm run db:migrate</code></pre>
+
+      <div class="callout">
+        <strong>Updating to a new release:</strong> Pull the updated image and recreate the app container with
+        <code>docker compose pull &amp;&amp; docker compose up -d</code>, then run
+        <code>docker compose exec app npm run db:migrate</code>.
+      </div>
+
+      <h2 id="nodejs">Node.js Server Deployment (From Source)</h2>
+      <p>
+        If you prefer running without Docker, you need <strong>Node.js 22+</strong> and
+        <strong>PostgreSQL 15+</strong>.
+      </p>
+      <pre><code># 1. Clone a release tag (or main)
+git clone https://github.com/peer2p/art-gallery.git
+cd art-gallery
+
+# 2. Install dependencies and build all workspaces
+npm ci
+npm run build
+
+# 3. Configure environment
+cp .env.example .env
+# Edit .env with your DATABASE_URL, PUBLIC_URL, SESSION_SECRET, and ADMIN_EMAIL
+
+# 4. Run database migrations
+npm run db:migrate
+
+# 5. Start the production server
+NODE_ENV=production node packages/server/dist/index.js</code></pre>
+      <p>
+        In production, place a reverse proxy such as Nginx, Caddy, or Traefik in front of port <code>3000</code>
+        to terminate TLS/HTTPS and set <code>PUBLIC_URL</code> to your public HTTPS origin.
+      </p>
+
+      <h2 id="onboarding">First-Run Setup</h2>
+      <p>
+        When the server starts for the first time with an empty user table, it automatically handles initial owner
+        onboarding based on <code>ADMIN_EMAIL</code>:
+      </p>
+      <ul>
+        <li>
+          <strong>With <code>ADMIN_PASSWORD</code> set:</strong> The initial owner account is created immediately
+          and you can sign in at <code>/backoffice</code>.
+        </li>
+        <li>
+          <strong>With <code>ADMIN_PASSWORD</code> left empty:</strong> The server logs a one-time setup URL on
+          startup so you can set your password in the browser, or you can sign in directly via Google OAuth using
+          <code>ADMIN_EMAIL</code>.
+        </li>
+      </ul>
+
+      <h2 id="configuration">Environment Variables</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Variable</th>
+              <th>Default</th>
+              <th>Description</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>PORT</code> / <code>HOST</code></td>
+              <td><code>3000</code> / <code>0.0.0.0</code></td>
+              <td>HTTP listen port and bind address.</td>
+            </tr>
+            <tr>
+              <td><code>NODE_ENV</code></td>
+              <td><code>development</code></td>
+              <td>Set to <code>production</code> to serve built SPA bundles from the server.</td>
+            </tr>
+            <tr>
+              <td><code>PUBLIC_URL</code></td>
+              <td><code>http://localhost:3000</code></td>
+              <td>External base URL used in emails, OAuth callbacks, and links.</td>
+            </tr>
+            <tr>
+              <td><code>DATABASE_URL</code></td>
+              <td>&mdash;</td>
+              <td>PostgreSQL connection string (<code>postgres://user:pass@host:5432/db</code>).</td>
+            </tr>
+            <tr>
+              <td><code>SESSION_SECRET</code></td>
+              <td>&mdash;</td>
+              <td>Random secret (at least 32 characters) for signing session cookies.</td>
+            </tr>
+            <tr>
+              <td><code>ADMIN_EMAIL</code></td>
+              <td><code>admin@example.com</code></td>
+              <td>Initial owner account email bootstrapped on first startup.</td>
+            </tr>
+            <tr>
+              <td><code>ADMIN_PASSWORD</code></td>
+              <td><em>empty</em></td>
+              <td>Optional initial password; leave empty to use the one-time Setup Wizard or Google OAuth.</td>
+            </tr>
+            <tr>
+              <td><code>STORAGE_DRIVER</code></td>
+              <td><code>local</code></td>
+              <td>Media storage backend: <code>local</code> or <code>s3</code>.</td>
+            </tr>
+            <tr>
+              <td><code>STORAGE_LOCAL_DIR</code></td>
+              <td><code>./data/uploads</code></td>
+              <td>Directory for uploaded media when using <code>local</code> storage.</td>
+            </tr>
+            <tr>
+              <td><code>MAX_UPLOAD_SIZE_MB</code></td>
+              <td><code>200</code></td>
+              <td>Maximum upload file size in megabytes.</td>
+            </tr>
+            <tr>
+              <td><code>S3_ENDPOINT</code>, <code>S3_REGION</code>, <code>S3_BUCKET</code>, <code>S3_ACCESS_KEY_ID</code>, <code>S3_SECRET_ACCESS_KEY</code></td>
+              <td>&mdash;</td>
+              <td>S3-compatible object storage credentials when <code>STORAGE_DRIVER=s3</code>.</td>
+            </tr>
+            <tr>
+              <td><code>GOOGLE_CLIENT_ID</code> / <code>GOOGLE_CLIENT_SECRET</code></td>
+              <td>&mdash;</td>
+              <td>Optional Google OAuth credentials (also configurable in Backoffice &gt; Mail &amp; Auth).</td>
+            </tr>
+            <tr>
+              <td><code>OIDC_ISSUER</code>, <code>OIDC_CLIENT_ID</code>, <code>OIDC_CLIENT_SECRET</code>, <code>OIDC_DISPLAY_NAME</code></td>
+              <td>&mdash;</td>
+              <td>Optional generic OpenID Connect SSO configuration.</td>
+            </tr>
+            <tr>
+              <td><code>SMTP_HOST</code>, <code>SMTP_PORT</code>, <code>SMTP_SECURE</code>, <code>SMTP_USER</code>, <code>SMTP_PASS</code>, <code>SMTP_FROM</code></td>
+              <td>&mdash;</td>
+              <td>Optional SMTP server settings for transactional emails (also configurable in Backoffice).</td>
+            </tr>
+            <tr>
+              <td><code>CMS_API_KEY</code></td>
+              <td>&mdash;</td>
+              <td>Optional API key for external CMS integrations.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h2 id="storage-mail-auth">Storage, Auth &amp; Mail</h2>
+      <ul>
+        <li>
+          <strong>Media Storage:</strong> In Docker, local uploads are persisted in the <code>uploads_data</code>
+          volume mounted at <code>/app/data/uploads</code>. For multi-node or cloud deployments, switch
+          <code>STORAGE_DRIVER=s3</code>.
+        </li>
+        <li>
+          <strong>Authentication &amp; SMTP:</strong> Both OAuth/OIDC and SMTP settings can be provided via
+          environment variables or configured and tested directly inside <strong>Backoffice &gt; Mail &amp; Auth</strong>.
+        </li>
+        <li>
+          <strong>Local Email Testing:</strong> Start the optional Mailpit container via
+          <code>docker compose --profile dev up -d mailpit</code> and view captured emails at
+          <code>http://localhost:8025</code>.
+        </li>
+      </ul>
+
+      <h2 id="development">Local Development</h2>
+      <p>
+        The repository is an npm workspaces monorepo containing <code>@art-gallery/shared</code>,
+        <code>@art-gallery/server</code>, <code>@art-gallery/viewer</code>, <code>@art-gallery/backoffice</code>,
+        and <code>@art-gallery/artist</code>.
+      </p>
+      <pre><code># Start PostgreSQL (and optional Mailpit)
+docker compose up -d postgres
+
+# Install dependencies &amp; run migrations
+npm install
+npm run db:migrate
+
+# Optional: seed demo data
+npm run db:seed
+
+# Start server + viewer + backoffice + artist in dev mode
+npm run dev</code></pre>
+
+      <h3>Verification &amp; Tests</h3>
+      <pre><code>npm run type-check   # TypeScript check across all workspaces
+npm test             # Run Vitest unit &amp; integration tests
+npm run build        # Build all production bundles
+npm run test:e2e     # Run Playwright end-to-end tests</code></pre>
+    </article>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span>3D Art Gallery &mdash; Licensed under Apache-2.0.</span>
+      <div class="footer-links">
+        <a href="index.html">Home</a>
+        <a href="https://github.com/peer2p/art-gallery" rel="noopener">GitHub</a>
+        <a href="https://github.com/peer2p/art-gallery/issues" rel="noopener">Issues</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

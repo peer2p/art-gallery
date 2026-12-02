@@ -1,18 +1,29 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import Fastify from 'fastify';
 import cors from '@fastify/cors';
 import cookie from '@fastify/cookie';
 import multipart from '@fastify/multipart';
+import fastifyStatic from '@fastify/static';
 import type { AppConfig } from './config.js';
 import { createDb, type Database } from './db/index.js';
 import { createStorageService, type StorageService } from './storage.js';
+import { MailService } from './mailer.js';
+import { bootstrapInitialOwner } from './auth/bootstrap.js';
 import { registerAuthRoutes } from './routes/auth.js';
 import { registerAssetRoutes } from './routes/assets.js';
 import { registerAdminRoutes } from './routes/admin.js';
+import { registerAdminUserRoutes } from './routes/adminUsers.js';
+import { registerAdminMailRoutes } from './routes/adminMail.js';
+import { registerAdminCallRoutes } from './routes/adminCalls.js';
+import { registerArtistRoutes } from './routes/artist.js';
 import { registerPublicRoutes } from './routes/public.js';
 
 export interface BuildAppOptions {
   db?: Database;
   storage?: StorageService;
+  mailer?: MailService;
+  skipBootstrap?: boolean;
 }
 
 export async function buildApp(config: AppConfig, options: BuildAppOptions = {}) {
@@ -44,15 +55,83 @@ export async function buildApp(config: AppConfig, options: BuildAppOptions = {})
   }
 
   const storage = options.storage ?? createStorageService(config);
+  const mailer = options.mailer ?? new MailService(db, config);
 
   app.get('/api/health', async () => {
     return { status: 'ok', service: 'art-gallery-server', timestamp: new Date().toISOString() };
   });
 
-  registerAuthRoutes(app, config);
+  registerAuthRoutes(app, config, db, mailer);
   registerAssetRoutes(app, db, storage, config);
   registerAdminRoutes(app, db, config);
-  registerPublicRoutes(app, db, config);
+  registerAdminUserRoutes(app, db, config, mailer);
+  registerAdminMailRoutes(app, db, config, mailer);
+  registerAdminCallRoutes(app, db, config, mailer);
+  registerArtistRoutes(app, db, storage, config);
+  registerPublicRoutes(app, db, config, mailer);
+
+  // Automatic first-admin onboarding in non-test environments
+  if (!options.skipBootstrap && config.NODE_ENV !== 'test') {
+    try {
+      const bootstrap = await bootstrapInitialOwner(db, config);
+      if (bootstrap.status === 'seeded_owner') {
+        app.log.info({ ownerEmail: bootstrap.ownerEmail }, 'Bootstrapped initial owner account from ADMIN_EMAIL');
+      } else if (bootstrap.status === 'setup_required') {
+        app.log.warn(
+          { ownerEmail: bootstrap.ownerEmail, setupUrl: bootstrap.setupUrl },
+          'First-run setup required! Open the setupUrl or sign in with Google OAuth using ADMIN_EMAIL.',
+        );
+      }
+    } catch (err) {
+      app.log.warn({ err }, 'Skipping automatic owner bootstrap (database may not be migrated yet)');
+    }
+  }
+
+  // In production / Docker, serve built SPA bundles for /, /backoffice, and /artist from one container
+  if (config.NODE_ENV === 'production') {
+    const repoRoot = path.resolve(process.cwd(), '../..');
+    const viewerDist = path.resolve(repoRoot, 'packages/viewer/dist');
+    const backofficeDist = path.resolve(repoRoot, 'packages/backoffice/dist');
+    const artistDist = path.resolve(repoRoot, 'packages/artist/dist');
+
+    if (fs.existsSync(backofficeDist)) {
+      await app.register(fastifyStatic, {
+        root: backofficeDist,
+        prefix: '/backoffice/',
+        decorateReply: false,
+      });
+    }
+    if (fs.existsSync(artistDist)) {
+      await app.register(fastifyStatic, {
+        root: artistDist,
+        prefix: '/artist/',
+        decorateReply: false,
+      });
+    }
+    if (fs.existsSync(viewerDist)) {
+      await app.register(fastifyStatic, {
+        root: viewerDist,
+        prefix: '/',
+        decorateReply: true,
+      });
+    }
+
+    app.setNotFoundHandler((request, reply) => {
+      if (request.url.startsWith('/api/')) {
+        return reply.status(404).send({ error: 'Not found' });
+      }
+      if (request.url.startsWith('/backoffice') && fs.existsSync(path.join(backofficeDist, 'index.html'))) {
+        return reply.type('text/html').send(fs.readFileSync(path.join(backofficeDist, 'index.html')));
+      }
+      if (request.url.startsWith('/artist') && fs.existsSync(path.join(artistDist, 'index.html'))) {
+        return reply.type('text/html').send(fs.readFileSync(path.join(artistDist, 'index.html')));
+      }
+      if (fs.existsSync(path.join(viewerDist, 'index.html'))) {
+        return reply.type('text/html').send(fs.readFileSync(path.join(viewerDist, 'index.html')));
+      }
+      return reply.status(404).send({ error: 'Not found' });
+    });
+  }
 
   if (poolToClose) {
     app.addHook('onClose', async () => {

@@ -18,6 +18,7 @@ import {
   createPlacementSchema,
   exhibitionThemeConfigSchema,
   inquiryStatusSchema,
+  sanitizeHtml,
   updateTextureSchema,
   uuidSchema,
 } from '@art-gallery/shared';
@@ -124,7 +125,7 @@ export function resolveUniqueSlug(baseSlug: string, existingSlugs: Iterable<stri
 }
 
 export function registerAdminRoutes(app: FastifyInstance, db: Database, config: AppConfig): void {
-  const preHandler = requireAdmin(config);
+  const preHandler = requireAdmin(config, db);
 
   // --- Galleries ---
   app.get('/api/admin/galleries', { preHandler }, async (request) => {
@@ -266,7 +267,12 @@ export function registerAdminRoutes(app: FastifyInstance, db: Database, config: 
   app.post('/api/admin/artists', { preHandler }, async (request, reply) => {
     const parsed = createArtistSchema.safeParse(request.body);
     if (!parsed.success) return reply.status(400).send({ error: 'Validation failed', details: parsed.error.flatten() });
-    const [created] = await db.insert(artists).values(parsed.data).returning();
+    const data = {
+      ...parsed.data,
+      shortBio: sanitizeHtml(parsed.data.shortBio),
+      bio: sanitizeHtml(parsed.data.bio),
+    };
+    const [created] = await db.insert(artists).values(data).returning();
     return reply.status(201).send({
       ...created,
       avatarUrl: created.avatarAssetId ? `/api/assets/${created.avatarAssetId}/file` : null,
@@ -276,9 +282,14 @@ export function registerAdminRoutes(app: FastifyInstance, db: Database, config: 
   app.patch<{ Params: { id: string } }>('/api/admin/artists/:id', { preHandler }, async (request, reply) => {
     const parsed = createArtistSchema.partial().safeParse(request.body);
     if (!parsed.success) return reply.status(400).send({ error: 'Validation failed', details: parsed.error.flatten() });
+    const data = {
+      ...parsed.data,
+      ...(parsed.data.shortBio !== undefined ? { shortBio: sanitizeHtml(parsed.data.shortBio) } : {}),
+      ...(parsed.data.bio !== undefined ? { bio: sanitizeHtml(parsed.data.bio) } : {}),
+    };
     const [updated] = await db
       .update(artists)
-      .set({ ...parsed.data, updatedAt: new Date() })
+      .set({ ...data, updatedAt: new Date() })
       .where(eq(artists.id, request.params.id))
       .returning();
     if (!updated) return reply.status(404).send({ error: 'Artist not found' });

@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <title>3D Art Gallery — Open-Source Self-Hostable Virtual Exhibition Platform</title>
+  <meta name="description" content="A free, open-source, self-hostable 3D Art Gallery powered by Babylon.js, Fastify, and PostgreSQL. Includes a 3D Viewer, Curatorial Backoffice, and Artist Portal.">
+  <meta property="og:title" content="3D Art Gallery — Open-Source Virtual Exhibition Platform">
+  <meta property="og:description" content="Host interactive 3D exhibitions with Babylon.js, a curatorial Backoffice, and an Artist Portal. Deploy in minutes via Docker or Node.js.">
+  <meta property="og:image" content="assets/og-image.png">
+  <meta property="og:type" content="website">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="assets/favicon.ico" sizes="any">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="index.html">
+        <img src="assets/icon-192.png" alt="" width="28" height="28">
+        <span>3D Art Gallery</span>
+      </a>
+      <nav aria-label="Primary">
+        <ul class="nav-links">
+          <li><a href="#features">Features</a></li>
+          <li><a href="#quickstart">Quickstart</a></li>
+          <li><a href="docs.html">Documentation</a></li>
+          <li><a href="https://github.com/peer2p/art-gallery" rel="noopener">GitHub</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero">
+      <div class="container hero-grid">
+        <div>
+          <span class="kicker">Open-Source &middot; Apache-2.0 &middot; Self-Hostable</span>
+          <h1>Curate &amp; host interactive 3D art exhibitions on your own server.</h1>
+          <p class="hero-lead">
+            <strong>3D Art Gallery</strong> is a complete virtual exhibition platform combining a real-time
+            Babylon.js 3D viewer, a curatorial backoffice, and a dedicated artist portal &mdash; packaged as a single
+            Docker container or standalone Node.js server.
+          </p>
+          <div class="btn-group">
+            <a class="btn btn--primary" href="docs.html">Read Documentation</a>
+            <a class="btn btn--secondary" href="#quickstart">Docker Quickstart</a>
+            <a class="btn btn--secondary" href="https://github.com/peer2p/art-gallery" rel="noopener">View on GitHub</a>
+          </div>
+        </div>
+
+        <figure class="hero-card">
+          <img src="assets/og-image.png" alt="3D Art Gallery platform preview" width="1200" height="630">
+          <figcaption class="hero-card-caption">
+            Single-container deployment serving the 3D Viewer (<code>/</code>), Backoffice (<code>/backoffice</code>),
+            and Artist Portal (<code>/artist</code>).
+          </figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="section" id="features">
+      <div class="container">
+        <div class="section-header">
+          <h2>Built for galleries, museums, and independent curators</h2>
+          <p>
+            Everything required to organize open calls, curate rooms in 3D, and welcome visitors in any modern
+            browser &mdash; with zero vendor lock-in.
+          </p>
+        </div>
+
+        <div class="grid-3">
+          <article class="card">
+            <span class="badge">Viewer</span>
+            <h3>Real-Time 3D Exhibitions</h3>
+            <p>
+              Powered by Babylon.js with customizable rooms, lighting, guided camera tours, ambient audio tracks,
+              artwork inspection modals, and WebXR/VR support.
+            </p>
+          </article>
+
+          <article class="card">
+            <span class="badge">Backoffice</span>
+            <h3>Curatorial Management</h3>
+            <p>
+              Manage exhibitions, artworks, 3D placements, decorations, themes, open calls, user roles, and
+              mail/auth settings from an intuitive web interface.
+            </p>
+          </article>
+
+          <article class="card">
+            <span class="badge">Artist Portal</span>
+            <h3>Open Calls &amp; Submissions</h3>
+            <p>
+              Invite artists to register, manage their profiles, upload artworks, and submit works directly to
+              curated exhibition open calls.
+            </p>
+          </article>
+
+          <article class="card">
+            <span class="badge">Authentication</span>
+            <h3>Local, Google &amp; OIDC</h3>
+            <p>
+              Supports email/password login, first-run owner setup wizard, Google OAuth, and generic OpenID Connect
+              (OIDC) providers configurable via env or UI.
+            </p>
+          </article>
+
+          <article class="card">
+            <span class="badge">Storage &amp; Mail</span>
+            <h3>On-Premise or Cloud</h3>
+            <p>
+              Store uploaded media on local disk or any S3-compatible bucket. Automatic image optimization with
+              Sharp and transactional SMTP emails via Nodemailer.
+            </p>
+          </article>
+
+          <article class="card">
+            <span class="badge">Multilingual</span>
+            <h3>English &amp; German Built-In</h3>
+            <p>
+              All human-facing UI strings and email templates are internationalized out of the box with English
+              and German locales and automatic browser detection.
+            </p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="architecture">
+      <div class="container">
+        <div class="section-header">
+          <h2>Simple, self-contained architecture</h2>
+          <p>
+            One Node.js 22 Fastify server paired with PostgreSQL serves the entire platform &mdash; no complex
+            microservices required.
+          </p>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <h3>Docker Container (Recommended)</h3>
+            <p>
+              Official multi-architecture images (<code>linux/amd64</code> &amp; <code>linux/arm64</code>) are
+              published to GitHub Container Registry on every release. Run the full stack with Docker Compose and
+              PostgreSQL 17.
+            </p>
+          </div>
+          <div class="card">
+            <h3>Node.js Server (From Source)</h3>
+            <p>
+              Prefer bare-metal or custom hosting? Build the TypeScript monorepo directly on Node.js 22+ and connect
+              it to your existing PostgreSQL database and reverse proxy.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="quickstart">
+      <div class="container">
+        <div class="section-header">
+          <h2>Start in under a minute</h2>
+          <p>Pull the pre-built image from GHCR and launch with Docker Compose.</p>
+        </div>
+
+        <pre><code># 1. Pull the latest container image
+docker pull ghcr.io/peer2p/art-gallery:latest
+
+# 2. Clone the repository (or download docker-compose.yml &amp; .env.example from a GitHub Release)
+git clone https://github.com/peer2p/art-gallery.git
+cd art-gallery
+
+# 3. Configure environment variables and start PostgreSQL + Art Gallery
+cp .env.example .env
+docker compose up -d</code></pre>
+
+        <p>
+          Once started, open <code>http://localhost:3000</code> for the 3D Gallery,
+          <code>http://localhost:3000/backoffice</code> for administration, and
+          <code>http://localhost:3000/artist</code> for the Artist Portal.
+        </p>
+
+        <div class="btn-group">
+          <a class="btn btn--primary" href="docs.html">Full Installation &amp; Configuration Guide</a>
+          <a class="btn btn--secondary" href="https://github.com/peer2p/art-gallery/releases" rel="noopener">Browse Releases</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span>3D Art Gallery &mdash; Licensed under Apache-2.0.</span>
+      <div class="footer-links">
+        <a href="docs.html">Documentation</a>
+        <a href="https://github.com/peer2p/art-gallery" rel="noopener">GitHub</a>
+        <a href="https://github.com/peer2p/art-gallery/issues" rel="noopener">Issues</a>
+        <a href="https://github.com/peer2p/art-gallery/pkgs/container/art-gallery" rel="noopener">Container Registry</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

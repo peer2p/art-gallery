@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { sanitizeHtml } from './html.js';
+import { sanitizeHtml, stripHtmlTags } from './html.js';
 
 describe('sanitizeHtml', () => {
   it('preserves safe formatting markup', () => {
@@ -16,5 +16,16 @@ describe('sanitizeHtml', () => {
     expect(clean).not.toContain('onclick');
     expect(clean).not.toContain('javascript:');
     expect(clean).toContain('<p>Hello</p>');
+  });
+});
+
+describe('stripHtmlTags', () => {
+  it('extracts normalized plain text from rich HTML', () => {
+    expect(stripHtmlTags('<p>Hello&nbsp;<strong>World</strong>!</p><p><br></p>')).toBe('Hello World !');
+  });
+
+  it('returns empty string for empty or tag-only HTML', () => {
+    expect(stripHtmlTags('')).toBe('');
+    expect(stripHtmlTags('<p><br></p>')).toBe('');
   });
 });

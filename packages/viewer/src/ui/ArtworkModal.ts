@@ -2,6 +2,7 @@ import { marked } from 'marked';
 import {
   renderIcon,
   renderPropertyIcon,
+  sanitizeHtml,
   type ExhibitionThemeConfig,
   type SupportedLocale,
   type TranslationKey,
@@ -88,6 +89,8 @@ export class ArtworkModal {
         : saleLabel;
 
     const descHtml = marked.parse(artwork.description || '', { async: false }) as string;
+    const artistShortBioHtml = artist?.shortBio ? sanitizeHtml(artist.shortBio).trim() : '';
+    const artistBioHtml = artist?.bio ? sanitizeHtml(artist.bio).trim() : '';
 
     this.dialog.innerHTML = `
       <div class="ag-modal-grid">
@@ -126,8 +129,8 @@ export class ArtworkModal {
           ${placement.curatorialNote ? `<blockquote class="ag-note">${escapeHtml(placement.curatorialNote)}</blockquote>` : ''}
           ${
             artist &&
-            (artist.shortBio ||
-              artist.bio ||
+            (artistShortBioHtml ||
+              artistBioHtml ||
               artist.location ||
               artist.website ||
               (artist.externalLinks && artist.externalLinks.length > 0))
@@ -139,7 +142,8 @@ export class ArtworkModal {
                       <strong>${escapeHtml(artist.name)}</strong>${artist.location ? ` · <span class="ag-artist-line">${escapeHtml(artist.location)}</span>` : ''}
                     </div>
                   </div>
-                  ${artist.shortBio || artist.bio ? `<p class="ag-artist-bio">${escapeHtml(artist.bio || artist.shortBio)}</p>` : ''}
+                  ${artistShortBioHtml ? `<div class="ag-artist-short-bio ag-prose">${artistShortBioHtml}</div>` : ''}
+                  ${artistBioHtml ? `<div class="ag-artist-bio ag-prose">${artistBioHtml}</div>` : ''}
                   <div class="ag-artist-links">
                     ${
                       artist.website

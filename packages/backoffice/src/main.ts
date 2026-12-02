@@ -15,8 +15,14 @@ import {
   type ProceduralGalleryConfig,
   type TourOrderMode,
   type TranslationKey,
+  type UserRole,
 } from '@art-gallery/shared';
 import { api, type ApiEntity } from './api.js';
+import { renderBackofficeAuthScreen } from './authViews.js';
+import { mountUsersPanel } from './usersPanel.js';
+import { mountEmailTemplatesPanel } from './emailTemplatesPanel.js';
+import { mountAuthMailSettingsPanel } from './authMailSettingsPanel.js';
+import { mountExhibitionCallsPanel } from './exhibitionCallsPanel.js';
 import { ActivityTracker, mountActivityBanner, setButtonBusy } from './activityIndicator.js';
 import {
   bindAudioPlaylistFieldset,
@@ -28,7 +34,7 @@ import type { DecorationSpec } from '@art-gallery/viewer/types';
 import { bindDecorationFormControls } from './decorationForm.js';
 import { PlacementEditor3D, sortArtistsByName } from './editor3d.js';
 import { ListController } from './listController.js';
-import { getGalleryUrl } from './urls.js';
+import { getArtistPortalUrl, getGalleryUrl } from './urls.js';
 import { stripFileExtension } from './filenameUtils.js';
 import { bindArtworkFormControls } from './artworkForm.js';
 import { mountArtworkImageEditor } from './artworkImageEditor.js';
@@ -75,7 +81,7 @@ const t = createTranslator(locale);
 document.documentElement.lang = locale;
 document.title = t('backoffice.title');
 
-const NAV_ITEMS: { id: SectionId; labelKey: TranslationKey }[] = [
+const NAV_ITEMS: { id: SectionId; labelKey: TranslationKey; ownerOnly?: boolean }[] = [
   { id: 'gallerists', labelKey: 'backoffice.nav.gallerists' },
   { id: 'exhibitions', labelKey: 'backoffice.nav.exhibitions' },
   { id: 'galleries', labelKey: 'backoffice.nav.galleries' },
@@ -87,6 +93,9 @@ const NAV_ITEMS: { id: SectionId; labelKey: TranslationKey }[] = [
   { id: 'textures', labelKey: 'backoffice.nav.textures' },
   { id: 'inquiries', labelKey: 'backoffice.nav.inquiries' },
   { id: 'subscribers', labelKey: 'backoffice.nav.subscribers' },
+  { id: 'users', labelKey: 'backoffice.nav.users' },
+  { id: 'emailTemplates', labelKey: 'backoffice.nav.emailTemplates' },
+  { id: 'authMailSettings', labelKey: 'backoffice.nav.authMailSettings', ownerOnly: true },
 ];
 
 const BASE_PATH = normalizeBasePath(
@@ -109,6 +118,7 @@ let activeDropzoneCleanup: (() => void) | null = null;
 let activeImageEditorCleanup: (() => void) | null = null;
 let activeFilterDebounceTimer: ReturnType<typeof setTimeout> | null = null;
 let adminEmail = '';
+let adminRole: UserRole = 'owner';
 let navigationToken = 0;
 
 function syncUrl(route: BackofficeRoute, mode: 'push' | 'replace' = 'push'): void {
@@ -163,8 +173,13 @@ async function boot(): Promise<void> {
   try {
     const session = await api.me();
     if (session.authenticated) {
+      if (session.user?.role === 'artist') {
+        window.location.href = '/artist/';
+        return;
+      }
       isAuthenticated = true;
-      adminEmail = session.email ?? '';
+      adminEmail = session.email ?? session.user?.email ?? '';
+      adminRole = session.user?.role ?? 'owner';
       await renderShell();
       return;
     }
@@ -176,49 +191,21 @@ async function boot(): Promise<void> {
 }
 
 function renderLogin(errorMsg = ''): void {
-  root.innerHTML = `
-    <div class="bo-login-wrap">
-      <form class="bo-card bo-login-card" novalidate>
-        <h1>${escapeHtml(t('backoffice.title'))}</h1>
-        <p class="bo-muted">${escapeHtml(t('backoffice.loginSubtitle'))}</p>
-        <div class="bo-field">
-          <label for="bo-email">${escapeHtml(t('backoffice.emailLabel'))}</label>
-          <input id="bo-email" name="email" type="email" required autocomplete="email" aria-invalid="false" />
-          <div class="error-msg"><span role="img" aria-label="${escapeHtml(t('common.errorPrefix'))}">❌</span> ${escapeHtml(t('backoffice.emailError'))}</div>
-        </div>
-        <div class="bo-field">
-          <label for="bo-password">${escapeHtml(t('backoffice.passwordLabel'))}</label>
-          <input id="bo-password" name="password" type="password" required autocomplete="current-password" aria-invalid="false" />
-          <div class="error-msg"><span role="img" aria-label="${escapeHtml(t('common.errorPrefix'))}">❌</span> ${escapeHtml(t('backoffice.passwordError'))}</div>
-        </div>
-        ${errorMsg ? `<p class="bo-error-banner">${escapeHtml(errorMsg)}</p>` : ''}
-        <button type="submit" class="bo-btn bo-btn--primary">${escapeHtml(t('backoffice.loginButton'))}</button>
-      </form>
-    </div>
-  `;
-
-  const form = root.querySelector<HTMLFormElement>('form');
-  form?.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    if (!form.checkValidity()) {
-      form.reportValidity();
-      return;
-    }
-    const fd = new FormData(form);
-    const submitBtn = form.querySelector<HTMLButtonElement>('button[type="submit"]');
-    const restoreBtn = setButtonBusy(submitBtn, t('backoffice.status.loading'));
-    try {
-      const res = await activityTracker.track(t('backoffice.status.loading'), () =>
-        api.login(String(fd.get('email') ?? ''), String(fd.get('password') ?? '')),
-      );
+  void renderBackofficeAuthScreen(
+    root,
+    t,
+    async (info) => {
+      if (info.role === 'artist') {
+        window.location.href = '/artist/';
+        return;
+      }
       isAuthenticated = true;
-      adminEmail = res.email;
+      adminEmail = info.email;
+      adminRole = info.role;
       await renderShell();
-    } catch {
-      restoreBtn();
-      renderLogin(t('backoffice.loginFailed'));
-    }
-  });
+    },
+    errorMsg,
+  );
 }
 
 async function renderShell(): Promise<void> {
@@ -237,18 +224,21 @@ async function renderShell(): Promise<void> {
         <h1>${escapeHtml(t('backoffice.title'))}</h1>
         <p class="bo-user">${escapeHtml(adminEmail)}</p>
         <nav class="bo-nav" aria-label="${escapeHtml(t('backoffice.title'))}">
-          ${NAV_ITEMS.map((item) => {
-            const isActive = item.id === activeRoute.section;
-            const href = buildBackofficeUrl({ section: item.id, entityId: null, view: 'list' }, BASE_PATH);
-            return `
+          ${NAV_ITEMS.filter((item) => !item.ownerOnly || adminRole === 'owner')
+            .map((item) => {
+              const isActive = item.id === activeRoute.section;
+              const href = buildBackofficeUrl({ section: item.id, entityId: null, view: 'list' }, BASE_PATH);
+              return `
             <a class="bo-nav-btn" href="${escapeHtml(href)}" data-section="${item.id}" data-active="${isActive}"${isActive ? ' aria-current="page"' : ''} title="${escapeHtml(t(item.labelKey))}">
               ${renderEntityIcon(item.id, { size: 16 })}
               <span>${escapeHtml(t(item.labelKey))}</span>
             </a>
           `;
-          }).join('')}
+            })
+            .join('')}
         </nav>
         <div class="bo-sidebar-footer">
+          <a class="bo-nav-btn" href="${escapeHtml(getArtistPortalUrl(window.location))}" title="${escapeHtml(t('backoffice.openArtistPortal'))}">${renderIcon('user', { size: 16 })}<span>${escapeHtml(t('backoffice.openArtistPortal'))}</span></a>
           <a class="bo-nav-btn" href="${escapeHtml(getGalleryUrl(window.location))}" title="${escapeHtml(t('backoffice.openGallery'))}">${renderIcon('external-link', { size: 16 })}<span>${escapeHtml(t('backoffice.openGallery'))}</span></a>
           <button type="button" class="bo-nav-btn" data-logout title="${escapeHtml(t('backoffice.logout'))}">${renderIcon('log-out', { size: 16 })}<span>${escapeHtml(t('backoffice.logout'))}</span></button>
         </div>
@@ -301,6 +291,19 @@ async function mountSection(main: HTMLElement, route: BackofficeRoute, token: nu
   main.innerHTML = `<div class="bo-card">${escapeHtml(t('common.loading'))}</div>`;
 
   try {
+    if (section === 'users') {
+      await mountUsersPanel(main, t, adminRole);
+      return;
+    }
+    if (section === 'emailTemplates') {
+      await mountEmailTemplatesPanel(main, t, locale);
+      return;
+    }
+    if (section === 'authMailSettings') {
+      await mountAuthMailSettingsPanel(main, t, locale);
+      return;
+    }
+
     if (section === 'gallerists') {
       let gallerist = await activityTracker.track(t('backoffice.status.loading'), () => api.getGallerist());
       if (token !== navigationToken) return;
@@ -535,9 +538,32 @@ async function mountSection(main: HTMLElement, route: BackofficeRoute, token: nu
             ${formHtml}
             ${detailPreviewHtml}
           </div>
+          ${section === 'exhibitions' && selected ? '<div data-exhibition-calls-host></div>' : ''}
           ${listHtml}
         </div>
       `;
+
+      if (section === 'exhibitions' && selected) {
+        const callsHost = main.querySelector<HTMLElement>('[data-exhibition-calls-host]');
+        if (callsHost) {
+          void mountExhibitionCallsPanel(callsHost, selected.id, t);
+        }
+      }
+
+      if (section === 'artists' && selected) {
+        main.querySelector<HTMLButtonElement>('[data-invite-artist-btn]')?.addEventListener('click', async (ev) => {
+          const btn = ev.currentTarget as HTMLButtonElement;
+          const restore = setButtonBusy(btn, t('backoffice.status.saving'));
+          try {
+            const res = await api.inviteArtistById(selected.id);
+            alert(t('backoffice.users.inviteSent', { email: String(res.user.email ?? selected.email ?? '') }));
+          } catch (err) {
+            alert(t('backoffice.status.actionError', { details: String(err) }));
+          } finally {
+            restore();
+          }
+        });
+      }
 
       if (section === 'artworks' && selected && selected.kind !== 'sculpture' && typeof selected.primaryAssetUrl === 'string' && selected.primaryAssetUrl) {
         const previewMedia = main.querySelector<HTMLElement>('[data-preview-media-static]');
@@ -968,6 +994,8 @@ function getColumnsForSection(section: SectionId): ColumnDef[] {
           render: (row) => renderStatusBadge('subscriber', row.status, t),
         },
       ];
+    default:
+      return [];
   }
 }
 
@@ -1721,8 +1749,18 @@ function renderMasterForm(
         <div class="bo-row">
           <div class="bo-field"><label>${escapeHtml(t('columns.name'))}</label><input name="name" required value="${escapeHtml(String(selected?.name ?? ''))}" /></div>
           <div class="bo-field"><label>${escapeHtml(t('columns.slug'))}</label><input name="slug" required value="${escapeHtml(String(selected?.slug ?? ''))}" /></div>
+          <div class="bo-field"><label>${escapeHtml(t('columns.email'))}</label><input name="email" type="email" placeholder="artist@example.com" value="${escapeHtml(String(selected?.email ?? ''))}" /></div>
           <div class="bo-field"><label>${escapeHtml(t('backoffice.artists.location'))}</label><input name="location" value="${escapeHtml(String(selected?.location ?? ''))}" /></div>
         </div>
+        ${
+          isEdit && selected?.email
+            ? `<div class="bo-inline-actions" style="margin-bottom: 12px;">
+                <button type="button" class="bo-btn bo-btn--secondary bo-btn--sm" data-invite-artist-btn>
+                  ${renderIcon('send', { size: 14 })} ${escapeHtml(t('backoffice.users.inviteArtist'))}
+                </button>
+              </div>`
+            : ''
+        }
         <div class="bo-row">
           <div class="bo-field"><label>${escapeHtml(t('backoffice.artists.website'))}</label><input name="website" type="url" placeholder="https://…" value="${escapeHtml(String(selected?.website ?? ''))}" /></div>
           <div class="bo-field">
@@ -1737,7 +1775,8 @@ function renderMasterForm(
             })}
           </div>
         </div>
-        <div class="bo-field"><label>${escapeHtml(t('backoffice.artists.shortBio'))}</label><textarea name="shortBio" rows="2">${escapeHtml(String(selected?.shortBio ?? ''))}</textarea></div>
+        <div class="bo-field"><label>${escapeHtml(t('backoffice.artists.shortBio'))}</label>${renderHtmlEditorField('shortBio', String(selected?.shortBio ?? ''), t)}</div>
+        <div class="bo-field"><label>${escapeHtml(t('backoffice.artists.bio'))}</label>${renderHtmlEditorField('bio', String(selected?.bio ?? ''), t)}</div>
         <fieldset class="bo-fieldset">
           <legend>${escapeHtml(t('backoffice.artists.externalLinks'))}</legend>
           <div class="bo-links-list" data-artist-links-list>
@@ -2762,9 +2801,11 @@ async function buildFormPayload(
     return {
       name: String(fd.get('name')),
       slug: String(fd.get('slug')),
+      email: String(fd.get('email') || '').trim() || null,
       location: String(fd.get('location') || '') || null,
       website: String(fd.get('website') || '').trim() || null,
       shortBio: String(fd.get('shortBio') || ''),
+      bio: String(fd.get('bio') || ''),
       externalLinks,
       avatarAssetId,
     };

@@ -17,7 +17,9 @@ import type {
   ExhibitionThemeConfig,
   GalleryModelMetadata,
   MaterialConfig,
+  OAuthConfig,
   ProceduralGalleryConfig,
+  SmtpConfig,
   SpotlightConfig,
   Vector3,
 } from '@art-gallery/shared';
@@ -53,6 +55,11 @@ export const placementTypeEnum = pgEnum('placement_type', ['wall', 'floor', 'ped
 export const inquiryTypeEnum = pgEnum('inquiry_type', ['purchase', 'info', 'viewing']);
 export const inquiryStatusEnum = pgEnum('inquiry_status', ['new', 'replied', 'closed', 'spam']);
 export const subscriberStatusEnum = pgEnum('subscriber_status', ['pending', 'confirmed', 'unsubscribed']);
+export const userRoleEnum = pgEnum('user_role', ['owner', 'staff', 'artist']);
+export const userStatusEnum = pgEnum('user_status', ['invited', 'active', 'disabled']);
+export const oauthProviderEnum = pgEnum('oauth_provider', ['google', 'oidc']);
+export const authTokenKindEnum = pgEnum('auth_token_kind', ['invite', 'magic_link', 'setup']);
+export const emailLogStatusEnum = pgEnum('email_log_status', ['sent', 'failed']);
 
 // --- Tables ---
 
@@ -329,6 +336,8 @@ export const instanceSettings = pgTable('instance_settings', {
   privacyPolicyUrl: text('privacy_policy_url'),
   defaultThemeConfig: jsonb('default_theme_config').$type<ExhibitionThemeConfig>(),
   webhookUrls: jsonb('webhook_urls').$type<string[]>().notNull().default([]),
+  smtpConfig: jsonb('smtp_config').$type<SmtpConfig>(),
+  oauthConfig: jsonb('oauth_config').$type<OAuthConfig>(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
 });
 
@@ -350,3 +359,121 @@ export const gallerists = pgTable('gallerists', {
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
 });
+
+// --- Multi-User, Auth, Mail & Artist Call Tables ---
+
+export const users = pgTable('users', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  email: text('email').notNull().unique(),
+  name: text('name').notNull().default(''),
+  role: userRoleEnum('role').notNull().default('staff'),
+  status: userStatusEnum('status').notNull().default('active'),
+  passwordHash: text('password_hash'),
+  artistId: uuid('artist_id')
+    .unique()
+    .references(() => artists.id, { onDelete: 'set null' }),
+  locale: text('locale').notNull().default('en'),
+  lastLoginAt: timestamp('last_login_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const oauthAccounts = pgTable(
+  'oauth_accounts',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    provider: oauthProviderEnum('provider').notNull(),
+    providerAccountId: text('provider_account_id').notNull(),
+    email: text('email').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [uniqueIndex('oauth_accounts_provider_account_uidx').on(table.provider, table.providerAccountId)],
+);
+
+export const sessions = pgTable('sessions', {
+  id: text('id').primaryKey(),
+  userId: uuid('user_id')
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  userAgent: text('user_agent'),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const authTokens = pgTable('auth_tokens', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  kind: authTokenKindEnum('kind').notNull(),
+  tokenHash: text('token_hash').notNull().unique(),
+  email: text('email').notNull(),
+  userId: uuid('user_id').references(() => users.id, { onDelete: 'cascade' }),
+  role: userRoleEnum('role'),
+  artistId: uuid('artist_id').references(() => artists.id, { onDelete: 'cascade' }),
+  invitedByUserId: uuid('invited_by_user_id').references(() => users.id, { onDelete: 'set null' }),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  usedAt: timestamp('used_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const emailTemplates = pgTable(
+  'email_templates',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    key: text('key').notNull(),
+    locale: text('locale').notNull(),
+    subject: text('subject').notNull(),
+    bodyHtml: text('body_html').notNull(),
+    updatedByUserId: uuid('updated_by_user_id').references(() => users.id, { onDelete: 'set null' }),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [uniqueIndex('email_templates_key_locale_uidx').on(table.key, table.locale)],
+);
+
+export const emailLogs = pgTable('email_logs', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  templateKey: text('template_key').notNull(),
+  recipientEmail: text('recipient_email').notNull(),
+  subject: text('subject').notNull(),
+  status: emailLogStatusEnum('status').notNull(),
+  errorMessage: text('error_message'),
+  payloadJson: jsonb('payload_json').$type<Record<string, unknown>>(),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const exhibitionArtistCalls = pgTable(
+  'exhibition_artist_calls',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    exhibitionId: uuid('exhibition_id')
+      .notNull()
+      .references(() => exhibitions.id, { onDelete: 'cascade' }),
+    artistId: uuid('artist_id')
+      .notNull()
+      .references(() => artists.id, { onDelete: 'cascade' }),
+    message: text('message').notNull().default(''),
+    maxWorks: integer('max_works'),
+    deadlineAt: timestamp('deadline_at', { withTimezone: true }),
+    allow3dPreview: boolean('allow_3d_preview').notNull().default(true),
+    invitedAt: timestamp('invited_at', { withTimezone: true }).defaultNow().notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [uniqueIndex('exhibition_artist_calls_exhibition_artist_uidx').on(table.exhibitionId, table.artistId)],
+);
+
+export const exhibitionCallSubmissions = pgTable(
+  'exhibition_call_submissions',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    callId: uuid('call_id')
+      .notNull()
+      .references(() => exhibitionArtistCalls.id, { onDelete: 'cascade' }),
+    artworkId: uuid('artwork_id')
+      .notNull()
+      .references(() => artworks.id, { onDelete: 'cascade' }),
+    artistNote: text('artist_note').notNull().default(''),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [uniqueIndex('exhibition_call_submissions_call_artwork_uidx').on(table.callId, table.artworkId)],
+);

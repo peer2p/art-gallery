@@ -440,9 +440,25 @@ art-gallery {
   opacity: 0.65;
 }
 
+.ag-artist-short-bio {
+  margin: 8px 0 6px;
+  line-height: 1.5;
+  font-weight: 500;
+}
+
 .ag-artist-bio {
   margin: 8px 0 6px;
   line-height: 1.5;
+}
+
+.ag-artist-short-bio > :first-child,
+.ag-artist-bio > :first-child {
+  margin-top: 0;
+}
+
+.ag-artist-short-bio > :last-child,
+.ag-artist-bio > :last-child {
+  margin-bottom: 0;
 }
 
 .ag-artist-links {

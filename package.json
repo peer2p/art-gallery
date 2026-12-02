@@ -20,11 +20,12 @@
     "node": ">=22.0.0"
   },
   "scripts": {
-    "dev": "concurrently -n server,viewer,backoffice -c blue,green,magenta \"npm run dev -w @art-gallery/server\" \"npm run dev -w @art-gallery/viewer\" \"npm run dev -w @art-gallery/backoffice\"",
+    "dev": "concurrently -n server,viewer,backoffice,artist -c blue,green,magenta,yellow \"npm run dev -w @art-gallery/server\" \"npm run dev -w @art-gallery/viewer\" \"npm run dev -w @art-gallery/backoffice\" \"npm run dev -w @art-gallery/artist\"",
     "dev:server": "npm run dev -w @art-gallery/server",
     "dev:viewer": "npm run dev -w @art-gallery/viewer",
     "dev:backoffice": "npm run dev -w @art-gallery/backoffice",
-    "build": "npm run build -w @art-gallery/shared && npm run build -w @art-gallery/viewer && npm run build -w @art-gallery/backoffice && npm run build -w @art-gallery/server",
+    "dev:artist": "npm run dev -w @art-gallery/artist",
+    "build": "npm run build -w @art-gallery/shared && npm run build -w @art-gallery/viewer && npm run build -w @art-gallery/backoffice && npm run build -w @art-gallery/artist && npm run build -w @art-gallery/server",
     "build:lib": "npm run build -w @art-gallery/shared && npm run build:lib -w @art-gallery/viewer",
     "type-check": "npm run type-check --workspaces --if-present",
     "db:generate": "npm run db:generate -w @art-gallery/server",

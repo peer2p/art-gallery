@@ -177,7 +177,10 @@ export type EntityIconKey =
   | 'decorations'
   | 'textures'
   | 'inquiries'
-  | 'subscribers';
+  | 'subscribers'
+  | 'users'
+  | 'emailTemplates'
+  | 'authMailSettings';
 
 /**
  * Consistent Lucide icon mapping for every backoffice entity (used in nav, form headers, and list titles).
@@ -194,6 +197,9 @@ export const ENTITY_ICON_MAP: Record<EntityIconKey, AppIconName> = {
   textures: 'layers',
   inquiries: 'message-square',
   subscribers: 'bell',
+  users: 'user',
+  emailTemplates: 'mail',
+  authMailSettings: 'sliders',
 };
 
 /**

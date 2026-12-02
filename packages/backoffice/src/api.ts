@@ -57,13 +57,50 @@ export interface UploadedAssetResponse {
 }
 
 export const api = {
-  me: () => request<{ authenticated: boolean; email?: string }>('/api/admin/me'),
+  me: () =>
+    request<{
+      authenticated: boolean;
+      email?: string;
+      user?: { id: string; email: string; name: string; role: 'owner' | 'staff' | 'artist'; artistId: string | null };
+    }>('/api/auth/me'),
+  authProviders: () =>
+    request<{
+      password: boolean;
+      magicLink: boolean;
+      google: boolean;
+      oidc: boolean;
+      oidcDisplayName: string;
+      setupRequired: boolean;
+    }>('/api/auth/providers'),
   login: (email: string, password: string) =>
-    request<{ authenticated: boolean; email: string }>('/api/admin/login', {
+    request<{
+      authenticated: boolean;
+      email: string;
+      user?: { id: string; email: string; name: string; role: 'owner' | 'staff' | 'artist'; artistId: string | null };
+    }>('/api/auth/login', {
       method: 'POST',
       body: JSON.stringify({ email, password }),
     }),
-  logout: () => request<{ authenticated: false }>('/api/admin/logout', { method: 'POST', body: '{}' }),
+  requestMagicLink: (email: string, portal: 'backoffice' | 'artist' = 'backoffice') =>
+    request<{ ok: boolean }>('/api/auth/magic-link', {
+      method: 'POST',
+      body: JSON.stringify({ email, portal }),
+    }),
+  completeSetup: (payload: { token?: string; email: string; name: string; password: string }) =>
+    request<{ authenticated: boolean; user: { id: string; email: string; name: string; role: 'owner' } }>(
+      '/api/auth/setup',
+      { method: 'POST', body: JSON.stringify(payload) },
+    ),
+  inspectInvite: (token: string) =>
+    request<{ email: string; name: string; role: 'staff' | 'artist'; galleryTitle: string }>(
+      `/api/auth/invite/${encodeURIComponent(token)}`,
+    ),
+  acceptInvite: (token: string, payload: { name?: string; password: string }) =>
+    request<{ authenticated: boolean; user: { id: string; email: string; name: string; role: string } }>(
+      `/api/auth/invite/${encodeURIComponent(token)}/accept`,
+      { method: 'POST', body: JSON.stringify(payload) },
+    ),
+  logout: () => request<{ authenticated: false }>('/api/auth/logout', { method: 'POST', body: '{}' }),
 
   listPage: <T = ApiEntity>(resource: string, opts: ListQueryOptions = {}) => {
     const params = new URLSearchParams();
@@ -180,4 +217,154 @@ export const api = {
       body: fd,
     });
   },
+
+  // --- Users & Invitations ---
+  listUsers: () =>
+    request<{
+      items: Array<{
+        id: string;
+        email: string;
+        name: string;
+        role: 'owner' | 'staff' | 'artist';
+        status: 'invited' | 'active' | 'disabled';
+        artistId: string | null;
+        artistName: string | null;
+        lastLoginAt: string | null;
+        createdAt: string;
+      }>;
+    }>('/api/admin/users'),
+  inviteUser: (payload: { email: string; name?: string; role: 'staff' | 'artist'; artistId?: string }) =>
+    request<{ user: ApiEntity; mailSent: boolean; mailSimulated?: boolean; mailError?: string }>(
+      '/api/admin/users/invite',
+      { method: 'POST', body: JSON.stringify(payload) },
+    ),
+  inviteArtistById: (artistId: string) =>
+    request<{ user: ApiEntity; mailSent: boolean; mailSimulated?: boolean; mailError?: string }>(
+      `/api/admin/artists/${encodeURIComponent(artistId)}/invite`,
+      { method: 'POST', body: '{}' },
+    ),
+  updateUser: (id: string, payload: { name?: string; role?: string; status?: string }) =>
+    request<{ user: ApiEntity }>(`/api/admin/users/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+  deleteUser: (id: string) =>
+    request<{ deleted: boolean }>(`/api/admin/users/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+
+  // --- Email Templates & Logs ---
+  listEmailTemplates: (locale: 'en' | 'de') =>
+    request<{
+      locale: 'en' | 'de';
+      items: Array<{
+        key: string;
+        locale: 'en' | 'de';
+        subject: string;
+        bodyHtml: string;
+        isCustom: boolean;
+        placeholders: string[];
+      }>;
+    }>(`/api/admin/email-templates?locale=${locale}`),
+  saveEmailTemplate: (key: string, locale: 'en' | 'de', payload: { subject: string; bodyHtml: string }) =>
+    request<{ ok: boolean }>(`/api/admin/email-templates/${encodeURIComponent(key)}/${locale}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+  resetEmailTemplate: (key: string, locale: 'en' | 'de') =>
+    request<{ ok: boolean; subject: string; bodyHtml: string }>(
+      `/api/admin/email-templates/${encodeURIComponent(key)}/${locale}/reset`,
+      { method: 'POST', body: '{}' },
+    ),
+  previewEmailTemplate: (payload: { key: string; locale: 'en' | 'de'; subject?: string; bodyHtml?: string }) =>
+    request<{ subject: string; html: string; text: string }>('/api/admin/email-templates/preview', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  sendTestEmail: (payload: { to: string; templateKey?: string; locale: 'en' | 'de' }) =>
+    request<{ ok: boolean; simulated?: boolean }>('/api/admin/email/test', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  listEmailLogs: () =>
+    request<{
+      items: Array<{
+        id: string;
+        templateKey: string;
+        recipientEmail: string;
+        subject: string;
+        status: 'sent' | 'failed';
+        errorMessage: string | null;
+        createdAt: string;
+      }>;
+    }>('/api/admin/email-logs'),
+  retryEmailLog: (id: string) =>
+    request<{ ok: boolean }>(`/api/admin/email-logs/${encodeURIComponent(id)}/retry`, {
+      method: 'POST',
+      body: '{}',
+    }),
+
+  // --- Auth & Mail Settings ---
+  getAuthMailSettings: () =>
+    request<{
+      smtpConfig: { host: string; port: number; secure: boolean; user: string; hasPass: boolean; from: string };
+      oauthConfig: {
+        googleClientId: string;
+        hasGoogleClientSecret: boolean;
+        oidcIssuer: string;
+        oidcClientId: string;
+        hasOidcClientSecret: boolean;
+        oidcDisplayName: string;
+      };
+      callbackUrls: { google: string; oidc: string };
+    }>('/api/admin/settings/auth-mail'),
+  saveAuthMailSettings: (payload: unknown) =>
+    request<{ ok: boolean }>('/api/admin/settings/auth-mail', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+
+  // --- Exhibition Call for Works ---
+  listExhibitionCalls: (exhibitionId: string) =>
+    request<{
+      items: Array<{
+        id: string;
+        exhibitionId: string;
+        artistId: string;
+        artistName: string;
+        artistEmail: string | null;
+        message: string;
+        maxWorks: number | null;
+        deadlineAt: string | null;
+        allow3dPreview: boolean;
+        invitedAt: string;
+        submissions: Array<{
+          id: string;
+          artworkId: string;
+          artworkTitle: string;
+          primaryAssetId: string;
+          widthCm: number;
+          heightCm: number;
+          artistNote: string;
+        }>;
+      }>;
+    }>(`/api/admin/exhibitions/${encodeURIComponent(exhibitionId)}/calls`),
+  createExhibitionCall: (
+    exhibitionId: string,
+    payload: {
+      artistId: string;
+      message?: string;
+      maxWorks?: number | null;
+      deadlineAt?: string | null;
+      allow3dPreview?: boolean;
+      sendEmail?: boolean;
+    },
+  ) =>
+    request<{ call: ApiEntity; mailSent: boolean }>(
+      `/api/admin/exhibitions/${encodeURIComponent(exhibitionId)}/calls`,
+      { method: 'POST', body: JSON.stringify(payload) },
+    ),
+  deleteExhibitionCall: (exhibitionId: string, callId: string) =>
+    request<{ deleted: boolean }>(
+      `/api/admin/exhibitions/${encodeURIComponent(exhibitionId)}/calls/${encodeURIComponent(callId)}`,
+      { method: 'DELETE' },
+    ),
 };

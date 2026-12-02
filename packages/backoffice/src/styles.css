@@ -2385,3 +2385,134 @@ progress.bo-spinner[hidden] {
   border-top: 1px solid #e4e4e7;
   background: #fafafa;
 }
+
+/* --- Multi-User Auth, Email Templates & Calls --- */
+.bo-oauth-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.bo-oauth-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  text-decoration: none;
+  width: 100%;
+}
+
+.bo-auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 14px 0;
+  color: var(--bo-muted, #6b7280);
+  font-size: 0.85rem;
+}
+
+.bo-auth-divider::before,
+.bo-auth-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--bo-border, #e5e7eb);
+}
+
+.bo-auth-tabs {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.bo-success-banner {
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #ecfdf5;
+  color: #065f46;
+  border: 1px solid #a7f3d0;
+  margin: 10px 0;
+}
+
+.bo-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 16px;
+}
+
+.bo-section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.bo-inline-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.bo-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.bo-code-textarea {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.85rem;
+  width: 100%;
+}
+
+.bo-email-preview-wrap {
+  border: 1px solid var(--bo-border, #e5e7eb);
+  border-radius: 8px;
+  overflow: hidden;
+  background: #f4f3ef;
+  transition: max-width 0.2s ease;
+  margin: 0 auto;
+  width: 100%;
+}
+
+.bo-email-preview-wrap--mobile {
+  max-width: 390px;
+}
+
+.bo-email-preview-frame {
+  width: 100%;
+  height: 520px;
+  border: 0;
+  display: block;
+}
+
+.bo-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  background: #e5e7eb;
+  color: #1f2937;
+}
+
+.bo-badge--active,
+.bo-badge--sent {
+  background: #d1fae5;
+  color: #065f46;
+}
+
+.bo-badge--invited {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.bo-badge--disabled,
+.bo-badge--failed {
+  background: #fee2e2;
+  color: #991b1b;
+}

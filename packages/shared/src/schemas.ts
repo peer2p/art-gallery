@@ -313,8 +313,8 @@ export const artistLinkSchema = z.object({
 export const createArtistSchema = z.object({
   name: z.string().min(1).max(160),
   slug: slugSchema,
-  shortBio: z.string().max(500).default(''),
-  bio: z.string().max(20000).default(''),
+  shortBio: z.string().max(5000).default(''),
+  bio: z.string().max(50000).default(''),
   avatarAssetId: uuidSchema.nullable().optional(),
   website: z.string().url().nullable().optional(),
   email: z.string().email().nullable().optional(),
@@ -583,3 +583,137 @@ export type CreateInquiryInput = z.infer<typeof createInquirySchema>;
 export type CreateGalleristInput = z.infer<typeof createGalleristSchema>;
 export type SubscribeNewsletterInput = z.infer<typeof subscribeNewsletterSchema>;
 export type CommerceAction = z.infer<typeof commerceActionSchema>;
+
+// --- Multi-User, Auth, Mail & Artist Portal Schemas ---
+
+export const userRoleSchema = z.enum(['owner', 'staff', 'artist']);
+export const userStatusSchema = z.enum(['invited', 'active', 'disabled']);
+export const oauthProviderSchema = z.enum(['google', 'oidc']);
+export const authTokenKindSchema = z.enum(['invite', 'magic_link', 'setup']);
+
+export const emailTemplateKeySchema = z.enum([
+  'master_layout',
+  'artist_invite',
+  'staff_invite',
+  'magic_link',
+  'inquiry_notification',
+  'inquiry_confirmation',
+  'newsletter_confirm',
+  'call_for_works',
+]);
+
+export const emailLogStatusSchema = z.enum(['sent', 'failed']);
+
+export const smtpConfigSchema = z.object({
+  host: z.string().trim().default(''),
+  port: z.coerce.number().int().min(1).max(65535).default(587),
+  secure: z.boolean().default(false),
+  user: z.string().trim().default(''),
+  pass: z.string().default(''),
+  from: z.string().trim().default(''),
+});
+
+export const oauthConfigSchema = z.object({
+  googleClientId: z.string().trim().default(''),
+  googleClientSecret: z.string().default(''),
+  oidcIssuer: z.string().trim().default(''),
+  oidcClientId: z.string().trim().default(''),
+  oidcClientSecret: z.string().default(''),
+  oidcDisplayName: z.string().trim().default('SSO'),
+});
+
+export const inviteUserSchema = z.object({
+  email: z.string().trim().email(),
+  name: z.string().trim().max(200).optional(),
+  role: z.enum(['staff', 'artist']),
+  artistId: z.string().uuid().optional(),
+  locale: z.enum(['en', 'de']).optional(),
+});
+
+export const updateUserSchema = z.object({
+  name: z.string().trim().min(1).max(200).optional(),
+  role: userRoleSchema.optional(),
+  status: userStatusSchema.optional(),
+});
+
+export const magicLinkRequestSchema = z.object({
+  email: z.string().trim().email(),
+  portal: z.enum(['backoffice', 'artist']).default('backoffice'),
+});
+
+export const acceptInviteSchema = z.object({
+  name: z.string().trim().min(1).max(200).optional(),
+  password: z.string().min(8).max(200),
+});
+
+export const firstRunSetupSchema = z.object({
+  token: z.string().min(16).optional(),
+  email: z.string().trim().email(),
+  name: z.string().trim().min(1).max(200),
+  password: z.string().min(8).max(200),
+});
+
+export const updateEmailTemplateSchema = z.object({
+  subject: z.string().trim().min(1).max(300),
+  bodyHtml: z.string().min(1).max(100_000),
+});
+
+export const previewEmailTemplateSchema = z.object({
+  key: emailTemplateKeySchema,
+  locale: z.enum(['en', 'de']).default('en'),
+  subject: z.string().optional(),
+  bodyHtml: z.string().optional(),
+});
+
+export const sendTestEmailSchema = z.object({
+  to: z.string().trim().email(),
+  templateKey: emailTemplateKeySchema.optional(),
+  locale: z.enum(['en', 'de']).default('en'),
+});
+
+export const createExhibitionCallSchema = z.object({
+  artistId: z.string().uuid(),
+  message: z.string().max(4000).default(''),
+  maxWorks: z.coerce.number().int().positive().max(200).nullable().optional(),
+  deadlineAt: z.string().datetime().nullable().optional(),
+  allow3dPreview: z.boolean().default(true),
+  sendEmail: z.boolean().default(true),
+});
+
+export const submitArtworkToCallSchema = z.object({
+  artworkId: z.string().uuid(),
+  artistNote: z.string().max(2000).default(''),
+});
+
+export const updateArtistSelfProfileSchema = z.object({
+  name: z.string().trim().min(1).max(200).optional(),
+  shortBio: z.string().max(5000).optional(),
+  bio: z.string().max(50000).optional(),
+  avatarAssetId: z.string().uuid().nullable().optional(),
+  website: z.string().url().nullable().or(z.literal('')).optional(),
+  socialLinks: z.record(z.string()).optional(),
+  externalLinks: z
+    .array(
+      z.object({
+        label: z.string().min(1).max(100),
+        url: z.string().url(),
+      }),
+    )
+    .optional(),
+  location: z.string().max(200).nullable().optional(),
+  birthYear: z.number().int().min(1000).max(2100).nullable().optional(),
+});
+
+export type UserRole = z.infer<typeof userRoleSchema>;
+export type UserStatus = z.infer<typeof userStatusSchema>;
+export type OAuthProvider = z.infer<typeof oauthProviderSchema>;
+export type AuthTokenKind = z.infer<typeof authTokenKindSchema>;
+export type EmailTemplateKey = z.infer<typeof emailTemplateKeySchema>;
+export type EmailLogStatus = z.infer<typeof emailLogStatusSchema>;
+export type SmtpConfig = z.infer<typeof smtpConfigSchema>;
+export type OAuthConfig = z.infer<typeof oauthConfigSchema>;
+export type InviteUserInput = z.infer<typeof inviteUserSchema>;
+export type UpdateUserInput = z.infer<typeof updateUserSchema>;
+export type CreateExhibitionCallInput = z.infer<typeof createExhibitionCallSchema>;
+export type SubmitArtworkToCallInput = z.infer<typeof submitArtworkToCallSchema>;
+export type UpdateArtistSelfProfileInput = z.infer<typeof updateArtistSelfProfileSchema>;

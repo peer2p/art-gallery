@@ -25,21 +25,38 @@ const envSchema = z.object({
     .min(1)
     .default('postgres://artgallery:artgallery@localhost:5432/artgallery'),
   ADMIN_EMAIL: z.string().email().default('admin@example.com'),
-  ADMIN_PASSWORD: z.string().min(1).default('change-me-in-production'),
+  ADMIN_PASSWORD: z.string().default(''),
   SESSION_SECRET: z.string().min(16).default('dev-session-secret-change-me'),
   CMS_API_KEY: z.string().optional(),
   STORAGE_DRIVER: z.enum(['local', 's3']).default('local'),
   STORAGE_LOCAL_DIR: z.string().default('./data/uploads'),
   MAX_UPLOAD_SIZE_MB: z.coerce.number().int().positive().max(2048).default(200),
+  // Optional SMTP defaults (overridable in Backoffice instance_settings)
+  SMTP_HOST: z.string().optional(),
+  SMTP_PORT: z.coerce.number().int().min(1).max(65535).optional(),
+  SMTP_SECURE: z
+    .string()
+    .optional()
+    .transform((v) => v === 'true' || v === '1'),
+  SMTP_USER: z.string().optional(),
+  SMTP_PASS: z.string().optional(),
+  SMTP_FROM: z.string().optional(),
+  // Optional OAuth / OIDC defaults (overridable in Backoffice instance_settings)
+  GOOGLE_CLIENT_ID: z.string().optional(),
+  GOOGLE_CLIENT_SECRET: z.string().optional(),
+  OIDC_ISSUER: z.string().optional(),
+  OIDC_CLIENT_ID: z.string().optional(),
+  OIDC_CLIENT_SECRET: z.string().optional(),
+  OIDC_DISPLAY_NAME: z.string().optional(),
 }).superRefine((data, ctx) => {
-  if (data.NODE_ENV === 'production' && data.ADMIN_PASSWORD.length < 8) {
+  if (data.NODE_ENV === 'production' && data.ADMIN_PASSWORD.length > 0 && data.ADMIN_PASSWORD.length < 8) {
     ctx.addIssue({
       code: z.ZodIssueCode.too_small,
       minimum: 8,
       type: 'string',
       inclusive: true,
       path: ['ADMIN_PASSWORD'],
-      message: 'ADMIN_PASSWORD must be at least 8 characters in production',
+      message: 'ADMIN_PASSWORD must be at least 8 characters in production when set',
     });
   }
 });
