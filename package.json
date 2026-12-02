@@ -27,7 +27,7 @@
     "dev:artist": "npm run dev -w @art-gallery/artist",
     "build": "npm run build -w @art-gallery/shared && npm run build -w @art-gallery/viewer && npm run build -w @art-gallery/backoffice && npm run build -w @art-gallery/artist && npm run build -w @art-gallery/server",
     "build:lib": "npm run build -w @art-gallery/shared && npm run build:lib -w @art-gallery/viewer",
-    "type-check": "npm run type-check --workspaces --if-present",
+    "type-check": "npm run build -w @art-gallery/shared && npm run type-check --workspaces --if-present",
     "db:generate": "npm run db:generate -w @art-gallery/server",
     "db:migrate": "npm run db:migrate -w @art-gallery/server",
     "db:seed": "npm run db:seed -w @art-gallery/server",
@@ -35,7 +35,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
-    "clean": "rm -rf packages/*/dist packages/*/dist-lib"
+    "clean": "rm -rf packages/*/dist packages/*/dist-lib packages/*/*.tsbuildinfo"
   },
   "devDependencies": {
     "@playwright/test": "^1.52.0",
