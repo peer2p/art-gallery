@@ -3,8 +3,11 @@ import {
   buildArtworkPreviewSpec,
   filterArtworksByArtist,
   formatAngleDeg,
+  getArtworkThumbnailUrl,
   isInheritedDecorationPlacement,
+  partitionArtworksByPlacement,
   pickInitialArtistId,
+  resolveNextArtworkSelection,
   sortArtistsByName,
 } from './editor3d.js';
 
@@ -99,5 +102,90 @@ describe('@art-gallery/backoffice PlacementEditor3D helpers', () => {
     expect(isInheritedDecorationPlacement(false, {})).toBe(false);
     expect(isInheritedDecorationPlacement(true, { source: 'gallery' })).toBe(false);
     expect(isInheritedDecorationPlacement(false, null)).toBe(false);
+  });
+
+  it('resolves artwork thumbnail URLs and excludes sculptures', () => {
+    expect(
+      getArtworkThumbnailUrl({
+        id: 'w-1',
+        kind: 'painting',
+        thumbnailUrl: '/api/assets/a1/thumbnail',
+        primaryAssetId: 'a1',
+      }),
+    ).toBe('/api/assets/a1/thumbnail');
+
+    expect(
+      getArtworkThumbnailUrl({
+        id: 'w-2',
+        kind: 'painting',
+        primaryAssetId: 'a2',
+      }),
+    ).toBe('/api/assets/a2/thumbnail');
+
+    expect(
+      getArtworkThumbnailUrl({
+        id: 'w-3',
+        kind: 'painting',
+        primaryAssetUrl: '/api/assets/a3/file',
+      }),
+    ).toBe('/api/assets/a3/file');
+
+    expect(
+      getArtworkThumbnailUrl({
+        id: 'w-4',
+        kind: 'sculpture',
+        primaryAssetId: 'a4',
+      }),
+    ).toBeNull();
+
+    expect(getArtworkThumbnailUrl({ id: 'w-5', kind: 'painting' })).toBeNull();
+  });
+
+  it('partitions artworks into unhung and hung lists preserving order', () => {
+    const counts = new Map<string, number>([
+      ['w-2', 1],
+      ['w-3', 2],
+    ]);
+    const list = [
+      { id: 'w-1', title: 'First' },
+      { id: 'w-2', title: 'Second' },
+      { id: 'w-3', title: 'Third' },
+      { id: 'w-4', title: 'Fourth' },
+    ];
+
+    const partitioned = partitionArtworksByPlacement(list, (id) => counts.get(id) ?? 0);
+    expect(partitioned.unhung.map((a) => a.id)).toEqual(['w-1', 'w-4']);
+    expect(partitioned.hung.map((a) => a.id)).toEqual(['w-2', 'w-3']);
+  });
+
+  it('resolves next artwork selection and auto-advances to unhung after placing full edition', () => {
+    const unhung = [{ id: 'w-2', editionSize: 1 }];
+    const hung = [
+      { id: 'w-1', editionSize: 1 },
+      { id: 'w-3', editionSize: 3 },
+    ];
+    const counts = new Map<string, number>([
+      ['w-1', 1],
+      ['w-3', 1],
+    ]);
+    const getCount = (id: string) => counts.get(id) ?? 0;
+
+    // Auto-advances when just-placed single-edition artwork is now full
+    expect(resolveNextArtworkSelection({ unhung, hung }, 'w-1', true, getCount)).toBe('w-2');
+
+    // Keeps selection when multi-edition artwork still has remaining capacity
+    expect(resolveNextArtworkSelection({ unhung, hung }, 'w-3', true, getCount)).toBe('w-3');
+
+    // Keeps explicitly selected hung artwork when not advancing after place
+    expect(resolveNextArtworkSelection({ unhung, hung }, 'w-1', false, getCount)).toBe('w-1');
+
+    // Falls back to first unhung artwork when current selection is missing
+    expect(resolveNextArtworkSelection({ unhung, hung }, 'missing', false, getCount)).toBe('w-2');
+
+    // Falls back to first hung artwork when all artworks are hung
+    expect(resolveNextArtworkSelection({ unhung: [], hung }, 'missing', false, getCount)).toBe('w-1');
+
+    // Returns empty string when artist has no artworks
+    expect(resolveNextArtworkSelection({ unhung: [], hung: [] }, 'w-1', false, getCount)).toBe('');
   });
 });

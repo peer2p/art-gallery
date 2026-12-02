@@ -78,6 +78,64 @@ export function buildArtworkPreviewSpec(
   };
 }
 
+export interface PartitionedArtworks {
+  unhung: ApiEntity[];
+  hung: ApiEntity[];
+}
+
+export function getArtworkThumbnailUrl(artwork: ApiEntity): string | null {
+  if (artwork.kind === 'sculpture') return null;
+  if (typeof artwork.thumbnailUrl === 'string' && artwork.thumbnailUrl) {
+    return artwork.thumbnailUrl;
+  }
+  if (typeof artwork.primaryAssetId === 'string' && artwork.primaryAssetId) {
+    return `/api/assets/${artwork.primaryAssetId}/thumbnail`;
+  }
+  if (typeof artwork.primaryAssetUrl === 'string' && artwork.primaryAssetUrl) {
+    return artwork.primaryAssetUrl;
+  }
+  return null;
+}
+
+export function partitionArtworksByPlacement(
+  artworks: ApiEntity[],
+  getPlacedCount: (artworkId: string) => number,
+): PartitionedArtworks {
+  const unhung: ApiEntity[] = [];
+  const hung: ApiEntity[] = [];
+  for (const artwork of artworks) {
+    if (getPlacedCount(artwork.id) > 0) {
+      hung.push(artwork);
+    } else {
+      unhung.push(artwork);
+    }
+  }
+  return { unhung, hung };
+}
+
+export function resolveNextArtworkSelection(
+  partitioned: PartitionedArtworks,
+  currentSelectedId: string,
+  preferUnhungAfterPlace: boolean,
+  getPlacedCount: (artworkId: string) => number,
+): string {
+  const all = [...partitioned.unhung, ...partitioned.hung];
+  if (all.length === 0) return '';
+
+  const current = currentSelectedId ? (all.find((a) => a.id === currentSelectedId) ?? null) : null;
+
+  if (preferUnhungAfterPlace && current) {
+    const editionSize = Math.max(1, Number(current.editionSize ?? 1));
+    if (getPlacedCount(current.id) >= editionSize && partitioned.unhung.length > 0) {
+      return partitioned.unhung[0].id;
+    }
+    return current.id;
+  }
+
+  if (current) return current.id;
+  return partitioned.unhung[0]?.id ?? partitioned.hung[0]?.id ?? '';
+}
+
 export function isInheritedDecorationPlacement(
   isGalleryMode: boolean,
   placement: Pick<ResolvedDecorationPlacement, 'source'> | null | undefined,
@@ -91,6 +149,7 @@ export class PlacementEditor3D {
   private mode: EditCategory = 'artworks';
   private selectedArtistId = '';
   private selectedArtworkId = '';
+  private artworkDrawerOpen = true;
   private selectedDecorationId = '';
   private decorationRotationDeg = 0;
   private selectedDecorationPlacement: ResolvedDecorationPlacement | null = null;
@@ -168,13 +227,18 @@ export class PlacementEditor3D {
         <div class="bo-editor-toolbar">
           <div class="bo-editor-panel" data-panel="artworks"${this.isGalleryMode ? ' hidden' : ''}>
             <div class="bo-toolbar-group">
-              <label class="bo-inline-label">
+              <button
+                type="button"
+                class="bo-btn bo-btn--secondary bo-btn--sm"
+                data-artwork-drawer-toggle
+                aria-expanded="true"
+                aria-controls="bo-editor-artwork-sidebar"
+              >
+                ${escapeHtml(this.t('backoffice.editor.toggleArtworkList'))}
+              </button>
+              <label class="bo-inline-label" for="bo-editor-artist-select">
                 ${escapeHtml(this.t('backoffice.editor.selectArtist'))}
-                <select data-artist-select></select>
-              </label>
-              <label class="bo-inline-label">
-                ${escapeHtml(this.t('backoffice.editor.selectArtwork'))}
-                <select data-artwork-select></select>
+                <select id="bo-editor-artist-select" data-artist-select></select>
               </label>
               <button type="button" class="bo-btn bo-btn--danger bo-btn--sm" data-clear-artwork disabled>${escapeHtml(this.t('backoffice.editor.clearArtwork'))}</button>
             </div>
@@ -229,9 +293,31 @@ export class PlacementEditor3D {
           </div>
         </div>
 
-        <div class="bo-editor-stage">
-          <canvas class="bo-editor-canvas"></canvas>
-          <p class="bo-editor-status" aria-live="polite" hidden></p>
+        <div class="bo-editor-workspace">
+          ${
+            this.isGalleryMode
+              ? ''
+              : `<aside id="bo-editor-artwork-sidebar" class="bo-editor-artwork-sidebar" data-artwork-sidebar aria-label="${escapeHtml(this.t('backoffice.editor.artworkListLabel'))}">
+            <section class="bo-artwork-list-section bo-artwork-list-section--unhung" data-unhung-section>
+              <div class="bo-artwork-list-header">
+                <h2 id="bo-editor-unhung-heading" class="bo-artwork-list-title">${escapeHtml(this.t('backoffice.editor.unhungHeading'))}</h2>
+                <span class="bo-artwork-list-count" data-unhung-count>0</span>
+              </div>
+              <ul class="bo-artwork-list" role="list" aria-labelledby="bo-editor-unhung-heading" data-artwork-list-unhung></ul>
+            </section>
+            <section class="bo-artwork-list-section bo-artwork-list-section--hung" data-hung-section>
+              <div class="bo-artwork-list-header">
+                <h2 id="bo-editor-hung-heading" class="bo-artwork-list-title">${escapeHtml(this.t('backoffice.editor.hungHeading'))}</h2>
+                <span class="bo-artwork-list-count bo-artwork-list-count--hung" data-hung-count>0</span>
+              </div>
+              <ul class="bo-artwork-list" role="list" aria-labelledby="bo-editor-hung-heading" data-artwork-list-hung></ul>
+            </section>
+          </aside>`
+          }
+          <div class="bo-editor-stage">
+            <canvas class="bo-editor-canvas"></canvas>
+            <p class="bo-editor-status" aria-live="polite" hidden></p>
+          </div>
         </div>
       </div>
     `;
@@ -266,7 +352,19 @@ export class PlacementEditor3D {
     const modeButtons = dialog.querySelectorAll<HTMLButtonElement>('[data-mode]');
     const artworksPanel = dialog.querySelector<HTMLElement>('[data-panel="artworks"]');
     const decorationsPanel = dialog.querySelector<HTMLElement>('[data-panel="decorations"]');
+    const artworkSidebar = dialog.querySelector<HTMLElement>('[data-artwork-sidebar]');
+    const drawerToggleBtn = dialog.querySelector<HTMLButtonElement>('[data-artwork-drawer-toggle]');
     const hintEl = dialog.querySelector<HTMLElement>('[data-editor-hint]');
+
+    const syncArtworkSidebarVisibility = () => {
+      if (!artworkSidebar) return;
+      const shouldShow = this.mode === 'artworks' && this.artworkDrawerOpen;
+      artworkSidebar.hidden = !shouldShow;
+      if (drawerToggleBtn) {
+        drawerToggleBtn.setAttribute('aria-expanded', String(this.artworkDrawerOpen));
+      }
+      requestAnimationFrame(() => this.engine?.resize());
+    };
 
     const applyMode = (nextMode: EditCategory) => {
       this.mode = nextMode;
@@ -276,6 +374,7 @@ export class PlacementEditor3D {
       const isArt = this.mode === 'artworks';
       if (artworksPanel) artworksPanel.hidden = !isArt;
       if (decorationsPanel) decorationsPanel.hidden = isArt;
+      syncArtworkSidebarVisibility();
       if (hintEl) {
         hintEl.textContent = isArt
           ? this.t('backoffice.editor.hintArtworks')
@@ -295,24 +394,46 @@ export class PlacementEditor3D {
       });
     });
 
+    drawerToggleBtn?.addEventListener('click', () => {
+      this.artworkDrawerOpen = !this.artworkDrawerOpen;
+      syncArtworkSidebarVisibility();
+    });
+
     // Artworks controls
     const artistSelect = dialog.querySelector<HTMLSelectElement>('[data-artist-select]');
     artistSelect?.addEventListener('change', () => {
       this.selectedArtistId = artistSelect.value;
-      const filtered = filterArtworksByArtist(this.artworks, this.selectedArtistId);
-      this.selectedArtworkId = filtered[0]?.id ?? '';
+      this.selectedArtworkId = '';
       this.refreshArtworkOptions();
     });
 
-    const artSelect = dialog.querySelector<HTMLSelectElement>('[data-artwork-select]');
-    artSelect?.addEventListener('change', () => {
-      this.selectedArtworkId = artSelect.value;
-      this.updateClearButton();
-      this.syncArtworkPreview();
+    artworkSidebar?.addEventListener('click', (evt) => {
+      const target = evt.target as HTMLElement | null;
+      if (!target) return;
+
+      const clearBtn = target.closest<HTMLButtonElement>('[data-clear-artwork-id]');
+      if (clearBtn) {
+        const artId = clearBtn.dataset.clearArtworkId ?? '';
+        if (artId) {
+          void this.handleClearArtwork(artId);
+        }
+        return;
+      }
+
+      const itemBtn = target.closest<HTMLButtonElement>('[data-artwork-item]');
+      if (itemBtn) {
+        const artId = itemBtn.dataset.artworkItem ?? '';
+        if (artId && artId !== this.selectedArtworkId) {
+          this.selectedArtworkId = artId;
+          this.updateSelectedArtworkItemState();
+          this.updateClearButton();
+          this.syncArtworkPreview();
+        }
+      }
     });
 
     dialog.querySelector<HTMLButtonElement>('[data-clear-artwork]')?.addEventListener('click', () => {
-      void this.handleClearSelectedArtwork();
+      void this.handleClearArtwork(this.selectedArtworkId);
     });
 
     // Guide Grid controls
@@ -662,32 +783,106 @@ export class PlacementEditor3D {
       .join('');
   }
 
-  private refreshArtworkOptions(): void {
-    const select = this.dialog?.querySelector<HTMLSelectElement>('[data-artwork-select]');
-    if (!select) return;
+  private updateSelectedArtworkItemState(): void {
+    const sidebar = this.dialog?.querySelector<HTMLElement>('[data-artwork-sidebar]');
+    if (!sidebar) return;
+    sidebar.querySelectorAll<HTMLButtonElement>('[data-artwork-item]').forEach((btn) => {
+      btn.setAttribute('aria-pressed', String(btn.dataset.artworkItem === this.selectedArtworkId));
+    });
+  }
+
+  private renderArtworkListItem(artwork: ApiEntity, isHung: boolean): string {
+    const count = this.getPlacedCount(artwork.id);
+    const editionSize = Math.max(1, Number(artwork.editionSize ?? 1));
+    const isSelected = artwork.id === this.selectedArtworkId;
+    const thumbUrl = getArtworkThumbnailUrl(artwork);
+    const workNo = artwork.workNumber ? `${String(artwork.workNumber)} · ` : '';
+    const title = String(artwork.title ?? '');
+    const dimensions = `${String(artwork.widthCm ?? '')}×${String(artwork.heightCm ?? '')} cm`;
+    const thumbMarkup = thumbUrl
+      ? `<img class="bo-artwork-item-img" src="${escapeHtml(thumbUrl)}" alt="" loading="lazy" decoding="async" />`
+      : artwork.kind === 'sculpture'
+        ? `<span class="bo-artwork-item-3d" aria-hidden="true">${escapeHtml(this.t('backoffice.editor.sculptureThumbBadge'))}</span>`
+        : `<span class="bo-artwork-item-placeholder" aria-hidden="true">—</span>`;
+    const badgeClass =
+      count >= editionSize
+        ? 'bo-artwork-item-badge bo-artwork-item-badge--full'
+        : count > 0
+          ? 'bo-artwork-item-badge bo-artwork-item-badge--partial'
+          : 'bo-artwork-item-badge';
+
+    return `
+      <li class="bo-artwork-list-item">
+        <button
+          type="button"
+          class="bo-artwork-item-btn"
+          data-artwork-item="${escapeHtml(artwork.id)}"
+          aria-pressed="${isSelected ? 'true' : 'false'}"
+        >
+          <span class="bo-artwork-item-thumb">${thumbMarkup}</span>
+          <span class="bo-artwork-item-body">
+            <span class="bo-artwork-item-title">${escapeHtml(workNo)}${escapeHtml(title)}</span>
+            <span class="bo-artwork-item-meta">
+              <span class="bo-artwork-item-dims">${escapeHtml(dimensions)}</span>
+              <span class="${badgeClass}">${count}/${editionSize}</span>
+            </span>
+          </span>
+        </button>
+        ${
+          isHung
+            ? `<button
+                type="button"
+                class="bo-artwork-item-clear"
+                data-clear-artwork-id="${escapeHtml(artwork.id)}"
+                aria-label="${escapeHtml(this.t('backoffice.editor.clearSingleArtworkAria', { title }))}"
+                title="${escapeHtml(this.t('backoffice.editor.clearArtwork'))}"
+              >×</button>`
+            : ''
+        }
+      </li>
+    `;
+  }
+
+  private refreshArtworkOptions(options: { preferUnhungAfterPlace?: boolean } = {}): void {
+    const unhungList = this.dialog?.querySelector<HTMLUListElement>('[data-artwork-list-unhung]');
+    const hungList = this.dialog?.querySelector<HTMLUListElement>('[data-artwork-list-hung]');
+    const unhungCountEl = this.dialog?.querySelector<HTMLElement>('[data-unhung-count]');
+    const hungCountEl = this.dialog?.querySelector<HTMLElement>('[data-hung-count]');
+    const unhungSection = this.dialog?.querySelector<HTMLElement>('[data-unhung-section]');
+    const hungSection = this.dialog?.querySelector<HTMLElement>('[data-hung-section]');
+    if (!unhungList || !hungList) return;
+
     const filtered = filterArtworksByArtist(this.artworks, this.selectedArtistId);
+    const partitioned = partitionArtworksByPlacement(filtered, (id) => this.getPlacedCount(id));
+
+    this.selectedArtworkId = resolveNextArtworkSelection(
+      partitioned,
+      this.selectedArtworkId,
+      Boolean(options.preferUnhungAfterPlace),
+      (id) => this.getPlacedCount(id),
+    );
+
+    if (unhungCountEl) unhungCountEl.textContent = String(partitioned.unhung.length);
+    if (hungCountEl) hungCountEl.textContent = String(partitioned.hung.length);
+
+    unhungSection?.classList.toggle('bo-artwork-list-section--empty', partitioned.unhung.length === 0);
+    hungSection?.classList.toggle('bo-artwork-list-section--empty', partitioned.hung.length === 0);
+
     if (filtered.length === 0) {
-      this.selectedArtworkId = '';
-      select.innerHTML = `<option value="" disabled selected>${escapeHtml(this.t('backoffice.editor.noArtworksForArtist'))}</option>`;
-      this.updateClearButton();
-      this.syncArtworkPreview();
-      return;
+      unhungList.innerHTML = `<li class="bo-artwork-list-empty">${escapeHtml(this.t('backoffice.editor.noArtworksForArtist'))}</li>`;
+      hungList.innerHTML = `<li class="bo-artwork-list-empty">${escapeHtml(this.t('backoffice.editor.noHungArtworks'))}</li>`;
+    } else {
+      unhungList.innerHTML =
+        partitioned.unhung.length > 0
+          ? partitioned.unhung.map((a) => this.renderArtworkListItem(a, false)).join('')
+          : `<li class="bo-artwork-list-empty">${escapeHtml(this.t('backoffice.editor.allArtworksHung'))}</li>`;
+
+      hungList.innerHTML =
+        partitioned.hung.length > 0
+          ? partitioned.hung.map((a) => this.renderArtworkListItem(a, true)).join('')
+          : `<li class="bo-artwork-list-empty">${escapeHtml(this.t('backoffice.editor.noHungArtworks'))}</li>`;
     }
 
-    if (!filtered.some((a) => a.id === this.selectedArtworkId)) {
-      this.selectedArtworkId = filtered[0].id;
-    }
-
-    const placedTag = this.t('backoffice.editor.placedTag');
-    select.innerHTML = filtered
-      .map((a) => {
-        const count = this.getPlacedCount(a.id);
-        const editionSize = Math.max(1, Number(a.editionSize ?? 1));
-        const prefix = count > 0 ? `[${count}/${editionSize} ${placedTag}] ` : `[0/${editionSize}] `;
-        const workNo = a.workNumber ? `${String(a.workNumber)} · ` : '';
-        return `<option value="${a.id}" ${a.id === this.selectedArtworkId ? 'selected' : ''}>${escapeHtml(prefix)}${escapeHtml(workNo)}${escapeHtml(String(a.title))} (${escapeHtml(String(a.kind))} · ${String(a.widthCm)}×${String(a.heightCm)} cm)</option>`;
-      })
-      .join('');
     this.updateClearButton();
     this.syncArtworkPreview();
   }
@@ -699,24 +894,24 @@ export class PlacementEditor3D {
     btn.disabled = placedCount === 0;
   }
 
-  private async handleClearSelectedArtwork(): Promise<void> {
-    if (!this.selectedArtworkId) return;
-    const placementIds = [...(this.placementsByArtwork.get(this.selectedArtworkId) ?? [])];
+  private async handleClearArtwork(artworkId: string): Promise<void> {
+    if (!artworkId) return;
+    const placementIds = [...(this.placementsByArtwork.get(artworkId) ?? [])];
     if (placementIds.length === 0) return;
 
-    const artwork = this.artworks.find((a) => a.id === this.selectedArtworkId);
+    const artwork = this.artworks.find((a) => a.id === artworkId);
     try {
       await Promise.all(placementIds.map((id) => api.deletePlacement(id)));
       for (const id of placementIds) {
         this.engine?.removePlacement(id);
       }
-      this.placementsByArtwork.delete(this.selectedArtworkId);
+      this.placementsByArtwork.delete(artworkId);
       this.refreshArtworkOptions();
 
       this.showStatus(
         this.t('backoffice.editor.clearedStatus', {
           count: placementIds.length,
-          title: String(artwork?.title ?? this.selectedArtworkId),
+          title: String(artwork?.title ?? artworkId),
         }),
       );
     } catch (err) {
@@ -970,7 +1165,7 @@ export class PlacementEditor3D {
       const list = this.placementsByArtwork.get(artwork.id) ?? [];
       list.push(created.id);
       this.placementsByArtwork.set(artwork.id, list);
-      this.refreshArtworkOptions();
+      this.refreshArtworkOptions({ preferUnhungAfterPlace: true });
 
       this.showStatus(
         this.t('backoffice.editor.placedStatus', {

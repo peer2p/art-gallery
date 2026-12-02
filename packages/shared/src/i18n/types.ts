@@ -607,6 +607,14 @@ export interface TranslationDictionary {
   'backoffice.editor.inheritedDecorationStatus': string;
   'backoffice.editor.selectArtist': string;
   'backoffice.editor.selectArtwork': string;
+  'backoffice.editor.artworkListLabel': string;
+  'backoffice.editor.toggleArtworkList': string;
+  'backoffice.editor.unhungHeading': string;
+  'backoffice.editor.hungHeading': string;
+  'backoffice.editor.allArtworksHung': string;
+  'backoffice.editor.noHungArtworks': string;
+  'backoffice.editor.sculptureThumbBadge': string;
+  'backoffice.editor.clearSingleArtworkAria': string;
   'backoffice.editor.noArtworksForArtist': string;
   'backoffice.editor.clearArtwork': string;
   'backoffice.editor.clearedStatus': string;
