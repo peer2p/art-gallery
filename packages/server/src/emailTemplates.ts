@@ -243,6 +243,34 @@ export const EMAIL_TEMPLATE_REGISTRY: Record<EmailTemplateKey, EmailTemplateDefi
       },
     },
   },
+  order_confirmation: {
+    key: 'order_confirmation',
+    placeholders: ['buyerName', 'saleNumber', 'artworkTitle', 'artistName', 'totalFormatted', 'galleryTitle'],
+    sampleData: {
+      buyerName: 'Clara Collector',
+      saleNumber: '2026-0042',
+      artworkTitle: 'Horizon No. 7',
+      artistName: 'Elena Vance',
+      totalFormatted: '€1,120.00',
+      galleryTitle: 'Atelier Modern Gallery',
+    },
+    defaults: {
+      en: {
+        subject: 'Order confirmation #{{saleNumber}} — {{artworkTitle}}',
+        bodyHtml: `<h2 style="margin-top:0;">Thank you for your purchase, {{buyerName}}!</h2>
+<p>We have received your payment for <strong>{{artworkTitle}}</strong> by {{artistName}} at <strong>{{galleryTitle}}</strong>.</p>
+<p><strong>Order Reference:</strong> {{saleNumber}}<br /><strong>Total Paid:</strong> {{totalFormatted}}</p>
+<p>Our gallery team will follow up shortly with insured shipping or pickup details.</p>`,
+      },
+      de: {
+        subject: 'Bestellbestätigung Nr. {{saleNumber}} — {{artworkTitle}}',
+        bodyHtml: `<h2 style="margin-top:0;">Vielen Dank für Ihren Kauf, {{buyerName}}!</h2>
+<p>Wir haben Ihre Zahlung für <strong>{{artworkTitle}}</strong> von {{artistName}} bei <strong>{{galleryTitle}}</strong> erhalten.</p>
+<p><strong>Bestellnummer:</strong> {{saleNumber}}<br /><strong>Gezahlter Gesamtbetrag:</strong> {{totalFormatted}}</p>
+<p>Unser Galerieteam meldet sich in Kürze mit den Details zum versicherten Versand oder zur Abholung.</p>`,
+      },
+    },
+  },
 };
 
 export const ALL_EMAIL_TEMPLATE_KEYS = Object.keys(EMAIL_TEMPLATE_REGISTRY) as EmailTemplateKey[];

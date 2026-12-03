@@ -160,6 +160,9 @@ export function registerPublicRoutes(
           ...placement,
           artwork: {
             ...artwork,
+            isSoftReserved: Boolean(
+              artwork.softReservedUntil && new Date(artwork.softReservedUntil).getTime() > Date.now(),
+            ),
             primaryAssetUrl: `/api/assets/${artwork.primaryAssetId}/file`,
             thumbnailUrl: `/api/assets/${artwork.primaryAssetId}/thumbnail`,
             galleryAssetUrls: artwork.galleryAssetIds.map((id) => `/api/assets/${id}/file`),
@@ -285,6 +288,8 @@ export function registerPublicRoutes(
         withdrawalPolicyUrl: commerceDefaults?.withdrawalPolicyUrl || null,
         utmSource: commerceDefaults?.utmSource || 'art-gallery',
         utmMedium: commerceDefaults?.utmMedium || '3d-exhibition',
+        stripeEnabled: Boolean(commerceDefaults?.stripeEnabled && commerceDefaults?.stripeSecretKey),
+        defaultShippingCents: commerceDefaults?.defaultShippingCents ?? 0,
         themeConfig: exhibition.themeConfig,
         sceneConfig: exhibition.sceneConfig,
         ambientAudioTracks,

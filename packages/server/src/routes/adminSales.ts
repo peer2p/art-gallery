@@ -46,6 +46,11 @@ export const DEFAULT_COMMERCE_SETTINGS: CommerceSettings = {
   webhookSecret: '',
   utmSource: 'art-gallery',
   utmMedium: '3d-exhibition',
+  stripeEnabled: false,
+  stripeSecretKey: '',
+  stripeWebhookSecret: '',
+  defaultShippingCents: 0,
+  reservationMinutes: 20,
 };
 
 async function getEffectiveCommerceSettings(db: Database): Promise<CommerceSettings> {
@@ -175,7 +180,14 @@ export function registerAdminSalesRoutes(app: FastifyInstance, db: Database, con
 
   // --- Commerce Settings ---
   app.get('/api/admin/commerce/settings', { preHandler }, async () => {
-    return getEffectiveCommerceSettings(db);
+    const settings = await getEffectiveCommerceSettings(db);
+    return {
+      ...settings,
+      stripeSecretKey: '',
+      stripeWebhookSecret: '',
+      hasStripeSecretKey: Boolean(settings.stripeSecretKey),
+      hasStripeWebhookSecret: Boolean(settings.stripeWebhookSecret),
+    };
   });
 
   app.put('/api/admin/commerce/settings', { preHandler }, async (request, reply) => {
@@ -183,10 +195,13 @@ export function registerAdminSalesRoutes(app: FastifyInstance, db: Database, con
     if (!parsed.success) {
       return reply.status(400).send({ error: 'Validation failed', details: parsed.error.flatten() });
     }
+    const current = await getEffectiveCommerceSettings(db);
     const normalized: CommerceSettings = {
       ...parsed.data,
       termsUrl: parsed.data.termsUrl || null,
       withdrawalPolicyUrl: parsed.data.withdrawalPolicyUrl || null,
+      stripeSecretKey: parsed.data.stripeSecretKey?.trim() || current.stripeSecretKey || '',
+      stripeWebhookSecret: parsed.data.stripeWebhookSecret?.trim() || current.stripeWebhookSecret || '',
     };
 
     const [existing] = await db.select({ id: instanceSettings.id }).from(instanceSettings).where(eq(instanceSettings.id, 1)).limit(1);
@@ -199,7 +214,13 @@ export function registerAdminSalesRoutes(app: FastifyInstance, db: Database, con
         .where(eq(instanceSettings.id, 1));
     }
 
-    return normalized;
+    return {
+      ...normalized,
+      stripeSecretKey: '',
+      stripeWebhookSecret: '',
+      hasStripeSecretKey: Boolean(normalized.stripeSecretKey),
+      hasStripeWebhookSecret: Boolean(normalized.stripeWebhookSecret),
+    };
   });
 
   // --- Sales Ledger ---

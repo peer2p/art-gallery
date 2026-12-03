@@ -1965,7 +1965,16 @@ function renderMasterForm(
             </select>
           </div>
           <div class="bo-field"><label>${escapeHtml(t('backoffice.artworks.priceEur'))}</label><input name="priceEur" type="number" step="1" value="${escapeHtml(priceEur)}" /></div>
+          <div class="bo-field"><label>${escapeHtml(t('backoffice.artworks.shippingCostEur'))}</label><input name="shippingCostEur" type="number" min="0" step="0.01" value="${typeof selected?.shippingCostCents === 'number' ? escapeHtml(String(selected.shippingCostCents / 100)) : ''}" /></div>
           <div class="bo-field"><label>${escapeHtml(t('backoffice.artworks.externalBuyUrl'))}</label><input name="externalBuyUrl" type="url" value="${escapeHtml(String(selected?.externalBuyUrl ?? ''))}" /></div>
+        </div>
+        <div class="bo-row" data-artwork-for="any">
+          <div class="bo-field bo-field--checkbox">
+            <label>
+              <input name="directBuyEnabled" type="checkbox" ${selected?.directBuyEnabled ? 'checked' : ''} />
+              ${escapeHtml(t('backoffice.artworks.directBuyEnabled'))}
+            </label>
+          </div>
         </div>
         <div class="bo-field" data-artwork-for="any">
           <label>${escapeHtml(t(isEdit ? 'backoffice.artworks.assetFileOptionalOnEdit' : 'backoffice.artworks.assetFile'))}</label>
@@ -2017,10 +2026,24 @@ function renderMasterForm(
       : scene.guidedTourEnabled === false
         ? 0
         : 1.2;
+  const walkSpeed =
+    typeof scene.walkSpeed === 'number' && Number.isFinite(scene.walkSpeed)
+      ? scene.walkSpeed
+      : 1.3;
   const guidedTourDwellSeconds =
     typeof scene.guidedTourDwellSeconds === 'number' && Number.isFinite(scene.guidedTourDwellSeconds)
       ? scene.guidedTourDwellSeconds
       : 5;
+  const guidedTourTurnSpeedDegPerSec =
+    typeof scene.guidedTourTurnSpeedDegPerSec === 'number' &&
+    Number.isFinite(scene.guidedTourTurnSpeedDegPerSec)
+      ? scene.guidedTourTurnSpeedDegPerSec
+      : 32;
+  const guidedTourTurnArcMeters =
+    typeof scene.guidedTourTurnArcMeters === 'number' &&
+    Number.isFinite(scene.guidedTourTurnArcMeters)
+      ? scene.guidedTourTurnArcMeters
+      : 0.6;
   const tourOrderModes: readonly TourOrderMode[] = [
     'room_clockwise',
     'room_counterclockwise',
@@ -2074,8 +2097,11 @@ function renderMasterForm(
         <div class="bo-field"><label>${escapeHtml(t('backoffice.exhibitions.headingFont'))}</label><input name="fontFamilyHeading" value="${escapeHtml(String(theme.fontFamilyHeading ?? 'Georgia, serif'))}" /></div>
       </div>
       <div class="bo-row">
+        <div class="bo-field"><label>${escapeHtml(t('backoffice.exhibitions.walkSpeed'))}</label><input name="walkSpeed" type="number" min="0.3" max="5" step="0.1" value="${escapeHtml(String(walkSpeed))}" /></div>
         <div class="bo-field"><label>${escapeHtml(t('backoffice.exhibitions.guidedTourSpeed'))}</label><input name="guidedTourSpeed" type="number" min="0" max="5" step="0.1" value="${escapeHtml(String(guidedTourSpeed))}" /></div>
         <div class="bo-field"><label>${escapeHtml(t('backoffice.exhibitions.guidedTourDwellSeconds'))}</label><input name="guidedTourDwellSeconds" type="number" min="0" max="120" step="0.5" value="${escapeHtml(String(guidedTourDwellSeconds))}" /></div>
+        <div class="bo-field"><label>${escapeHtml(t('backoffice.exhibitions.guidedTourTurnSpeed'))}</label><input name="guidedTourTurnSpeedDegPerSec" type="number" min="10" max="120" step="1" value="${escapeHtml(String(guidedTourTurnSpeedDegPerSec))}" /></div>
+        <div class="bo-field"><label>${escapeHtml(t('backoffice.exhibitions.guidedTourTurnArc'))}</label><input name="guidedTourTurnArcMeters" type="number" min="0" max="2.5" step="0.1" value="${escapeHtml(String(guidedTourTurnArcMeters))}" /></div>
         <div class="bo-field"><label>${escapeHtml(t('backoffice.exhibitions.tourOrderMode'))}</label>
           <select name="tourOrderMode">
             ${tourOrderModes
@@ -2993,6 +3019,10 @@ async function buildFormPayload(
       defaultPedestalId: kind === 'sculpture' ? String(fd.get('defaultPedestalId') || '') || null : null,
       saleStatus: String(fd.get('saleStatus')),
       priceCents: priceEur ? Math.round(Number(priceEur) * 100) : null,
+      shippingCostCents: String(fd.get('shippingCostEur') || '').trim()
+        ? Math.max(0, Math.round(Number(fd.get('shippingCostEur')) * 100))
+        : null,
+      directBuyEnabled: fd.get('directBuyEnabled') === 'on',
       externalBuyUrl: String(fd.get('externalBuyUrl') || '') || null,
       description: String(fd.get('description') || ''),
     };
@@ -3009,8 +3039,18 @@ async function buildFormPayload(
   const prevScene = (selected?.sceneConfig ?? {}) as Record<string, unknown>;
   const rawSpeed = Number(fd.get('guidedTourSpeed'));
   const guidedTourSpeed = Number.isFinite(rawSpeed) ? Math.max(0, Math.min(5, rawSpeed)) : 1.2;
+  const rawWalkSpeed = Number(fd.get('walkSpeed'));
+  const walkSpeed = Number.isFinite(rawWalkSpeed) ? Math.max(0.3, Math.min(5, rawWalkSpeed)) : 1.3;
   const rawDwell = Number(fd.get('guidedTourDwellSeconds'));
   const guidedTourDwellSeconds = Number.isFinite(rawDwell) ? Math.max(0, Math.min(120, rawDwell)) : 5;
+  const rawTurnSpeed = Number(fd.get('guidedTourTurnSpeedDegPerSec'));
+  const guidedTourTurnSpeedDegPerSec = Number.isFinite(rawTurnSpeed)
+    ? Math.max(10, Math.min(120, rawTurnSpeed))
+    : 32;
+  const rawTurnArc = Number(fd.get('guidedTourTurnArcMeters'));
+  const guidedTourTurnArcMeters = Number.isFinite(rawTurnArc)
+    ? Math.max(0, Math.min(2.5, rawTurnArc))
+    : 0.6;
   const rawOrderMode = String(fd.get('tourOrderMode') || 'room_clockwise');
   const validOrderModes: readonly TourOrderMode[] = [
     'room_clockwise',
@@ -3059,8 +3099,11 @@ async function buildFormPayload(
       ambientAudioVolume,
       ambientAudioAssetId: ambientAudioPlaylist[0]?.assetId ?? null,
       guidedTourEnabled: guidedTourSpeed > 0,
+      walkSpeed,
       guidedTourSpeed,
       guidedTourDwellSeconds,
+      guidedTourTurnSpeedDegPerSec,
+      guidedTourTurnArcMeters,
       tourOrderMode,
     },
   };

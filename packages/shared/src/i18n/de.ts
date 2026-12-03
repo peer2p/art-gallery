@@ -544,7 +544,10 @@ export const de: TranslationDictionary = {
   'backoffice.exhibitions.headingFont': 'Überschriften-Schrift',
   'backoffice.exhibitions.posterFile': 'Plakat / Poster (optional)',
   'backoffice.exhibitions.guidedTourSpeed': 'Führung Tempo (m/s, 0 = deaktiviert)',
+  'backoffice.exhibitions.walkSpeed': 'Schritttempo (WASD, m/s)',
   'backoffice.exhibitions.guidedTourDwellSeconds': 'Führung Verweildauer (Sek.)',
+  'backoffice.exhibitions.guidedTourTurnSpeed': 'Führung Drehtempo (°/s)',
+  'backoffice.exhibitions.guidedTourTurnArc': 'Führung Kurvenbogen (m)',
   'backoffice.exhibitions.tourOrderMode': 'Reihenfolge der Werke',
   'backoffice.exhibitions.tourOrderMode.room_clockwise': 'Raumweise — Im Uhrzeigersinn (links herum)',
   'backoffice.exhibitions.tourOrderMode.room_counterclockwise': 'Raumweise — Gegen den Uhrzeigersinn (rechts herum)',
@@ -1210,4 +1213,37 @@ export const de: TranslationDictionary = {
   'backoffice.emailTemplates.layoutFooterBg': 'Fußzeilen-Hintergrund',
   'backoffice.emailTemplates.layoutSourceHint':
     'Das Master-Layout umschließt alle ausgehenden E-Mails mit Kopfzeile, Logo und Fußzeile. Passen Sie oben die Farben an oder bearbeiten Sie das HTML direkt darunter.',
+
+  // --- Phase 4: Stripe Direct Checkout ---
+  'backoffice.emailTemplates.keys.order_confirmation': 'Bestellbestätigung (Direktkauf)',
+  'email.orderConfirmationSubject': 'Bestellbestätigung Nr. {{saleNumber}} — {{artworkTitle}}',
+
+  'backoffice.settings.stripeHeading': 'Direktkauf (Stripe Checkout)',
+  'backoffice.settings.stripeHint':
+    'Aktiviere Stripe Checkout für den Direktkauf von Prints, Editionen oder ausgewählten Werken. Unikate werden während des Checkouts automatisch soft-reserviert, um Doppelverkäufe zu verhindern. Hinterlege die Webhook-URL unten in Stripe für checkout.session.completed und checkout.session.expired.',
+  'backoffice.settings.stripeEnabled': 'Stripe Direktkauf aktivieren',
+  'backoffice.settings.stripeSecretKey': 'Stripe Secret Key (sk_live_... / sk_test_...)',
+  'backoffice.settings.stripeWebhookSecret': 'Stripe Webhook Signing Secret (whsec_...)',
+  'backoffice.settings.stripeWebhookEndpoint': 'Stripe-Webhook-Endpunkt',
+  'backoffice.settings.defaultShippingEur': 'Standard-Versandkosten (EUR)',
+  'backoffice.settings.reservationMinutes': 'Soft-Reservierung (Minuten)',
+
+  'backoffice.artworks.directBuyEnabled': 'Direktkauf (Stripe Checkout) aktivieren',
+  'backoffice.artworks.shippingCostEur': 'Abweichende Versandkosten (EUR)',
+
+  'viewer.buyNow': 'Jetzt kaufen',
+  'viewer.directCheckoutHeading': 'Direktkauf über Stripe',
+  'viewer.shippingIncluded': 'Kostenloser Versand / Abholung',
+  'viewer.shippingCost': 'Zzgl. Versandkosten: {{amount}}',
+  'viewer.checkoutQuantity': 'Menge',
+  'viewer.checkoutEmailLabel': 'E-Mail für Bestellbestätigung (optional)',
+  'viewer.acceptTermsLabel': 'Ich habe die AGB gelesen und akzeptiere sie.',
+  'viewer.acceptWithdrawalLabel': 'Ich habe die Widerrufsbelehrung zur Kenntnis genommen.',
+  'viewer.legalConsentRequired': 'Bitte bestätige die AGB und die Widerrufsbelehrung, um fortzufahren.',
+  'viewer.payWithStripe': 'Zahlungspflichtig bestellen (Stripe)',
+  'viewer.checkoutRedirecting': 'Werk wird reserviert, Weiterleitung zu Stripe Checkout…',
+  'viewer.checkoutReservedError': 'Dieses Werk ist aktuell in einem anderen aktiven Checkout reserviert. Bitte versuche es in einigen Minuten erneut.',
+  'viewer.checkoutUnavailable': 'Der Direktkauf ist für dieses Werk derzeit nicht verfügbar.',
+  'viewer.checkoutSuccessBanner': 'Vielen Dank für deinen Kauf! Deine Bestellung ist eingegangen und du erhältst in Kürze eine Bestätigung per E-Mail.',
+  'viewer.checkoutCancelledBanner': 'Der Checkout wurde abgebrochen. Es wurde keine Zahlung ausgelöst.',
 };

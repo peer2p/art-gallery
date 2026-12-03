@@ -120,6 +120,13 @@
       "when": 1796254380868,
       "tag": "0016_easy_serpent_society",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796337624649,
+      "tag": "0017_oval_giant_girl",
+      "breakpoints": true
     }
   ]
 }

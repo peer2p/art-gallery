@@ -209,6 +209,39 @@ export async function mountSettingsPanel(
             </div>
           </div>
 
+          <hr />
+
+          <h4 class="bo-heading-icon">${renderIcon('shopping-bag', { size: 15 })} ${escapeHtml(t('backoffice.settings.stripeHeading'))}</h4>
+          ${renderAlert({
+            variant: 'info',
+            html: `${escapeHtml(t('backoffice.settings.stripeHint'))}<br /><strong>${escapeHtml(t('backoffice.settings.stripeWebhookEndpoint'))}:</strong> <code>POST ${escapeHtml(window.location.origin)}/api/webhooks/stripe</code>`,
+          })}
+
+          <div class="bo-grid-2">
+            <div class="bo-field bo-field--checkbox">
+              <label>
+                <input name="stripeEnabled" type="checkbox" ${commerce.stripeEnabled ? 'checked' : ''} />
+                ${escapeHtml(t('backoffice.settings.stripeEnabled'))}
+              </label>
+            </div>
+            <div class="bo-field">
+              <label>${escapeHtml(t('backoffice.settings.defaultShippingEur'))}</label>
+              <input name="defaultShippingEur" type="number" min="0" step="0.01" value="${escapeHtml(String((commerce.defaultShippingCents ?? 0) / 100))}" />
+            </div>
+            <div class="bo-field">
+              <label>${escapeHtml(t('backoffice.settings.stripeSecretKey'))}</label>
+              <input name="stripeSecretKey" type="password" placeholder="${commerce.hasStripeSecretKey ? '••••••••' : 'sk_live_...'}" autocomplete="new-password" />
+            </div>
+            <div class="bo-field">
+              <label>${escapeHtml(t('backoffice.settings.stripeWebhookSecret'))}</label>
+              <input name="stripeWebhookSecret" type="password" placeholder="${commerce.hasStripeWebhookSecret ? '••••••••' : 'whsec_...'}" autocomplete="new-password" />
+            </div>
+            <div class="bo-field">
+              <label>${escapeHtml(t('backoffice.settings.reservationMinutes'))}</label>
+              <input name="reservationMinutes" type="number" min="5" max="120" step="1" value="${escapeHtml(String(commerce.reservationMinutes ?? 20))}" />
+            </div>
+          </div>
+
           <div class="bo-inline-actions">
             <button type="submit" class="bo-btn bo-btn--primary">${renderIcon('save', { size: 15 })} ${escapeHtml(t('common.save'))}</button>
           </div>
@@ -275,6 +308,11 @@ export async function mountSettingsPanel(
           webhookSecret: String(fd.get('webhookSecret') ?? '').trim(),
           utmSource: String(fd.get('utmSource') ?? 'art-gallery').trim() || 'art-gallery',
           utmMedium: String(fd.get('utmMedium') ?? '3d-exhibition').trim() || '3d-exhibition',
+          stripeEnabled: fd.get('stripeEnabled') === 'on',
+          stripeSecretKey: String(fd.get('stripeSecretKey') ?? '').trim(),
+          stripeWebhookSecret: String(fd.get('stripeWebhookSecret') ?? '').trim(),
+          defaultShippingCents: Math.max(0, Math.round(Number(fd.get('defaultShippingEur') ?? 0) * 100)),
+          reservationMinutes: Math.max(5, Math.min(120, Math.round(Number(fd.get('reservationMinutes') ?? 20)))),
         });
         statusMsg = t('backoffice.settings.saved');
         statusIsError = false;

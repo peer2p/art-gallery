@@ -39,6 +39,10 @@ export interface GuidedTourConfig {
   speed: number;
   /** Viewing dwell time at each artwork in seconds */
   dwellSeconds: number;
+  /** Optional turning speed in degrees per second (10..120, default ~32) */
+  turnSpeedDegPerSec?: number;
+  /** Optional lateral curve arc radius in meters for tight turns (0 = turn in place, default 0.6) */
+  turnArcMeters?: number;
 }
 
 export interface ViewpointOptions {
@@ -657,6 +661,12 @@ export class CameraTourController {
     this.config = {
       speed: Math.max(0, config.speed),
       dwellSeconds: Math.max(0, config.dwellSeconds),
+      ...(typeof config.turnSpeedDegPerSec === 'number' && Number.isFinite(config.turnSpeedDegPerSec)
+        ? { turnSpeedDegPerSec: Math.max(10, Math.min(120, config.turnSpeedDegPerSec)) }
+        : {}),
+      ...(typeof config.turnArcMeters === 'number' && Number.isFinite(config.turnArcMeters)
+        ? { turnArcMeters: Math.max(0, Math.min(2.5, config.turnArcMeters)) }
+        : {}),
     };
     this.floorPlan = floorPlan;
     this.currentIndex = 0;
@@ -834,9 +844,77 @@ export class CameraTourController {
   }
 
   private getCalmTurnSpeedRadPerSec(): number {
+    if (
+      typeof this.config.turnSpeedDegPerSec === 'number' &&
+      Number.isFinite(this.config.turnSpeedDegPerSec) &&
+      this.config.turnSpeedDegPerSec > 0
+    ) {
+      const clampedDeg = Math.max(10, Math.min(120, this.config.turnSpeedDegPerSec));
+      return (clampedDeg * Math.PI) / 180;
+    }
     // Relaxed human turning rate (~32 deg/s at default 1.2 m/s walking pace -> ~2.8s for 90 deg)
     const speedFactor = Math.max(0.45, Math.min(2.0, this.config.speed / 1.2));
     return 0.56 * speedFactor;
+  }
+
+  private computeTurnArcMidpoint(
+    start: { x: number; z: number },
+    end: { x: number; z: number },
+    startYaw: number,
+    endYaw: number,
+    directLength: number,
+  ): { x: number; z: number } | null {
+    const rawArc = this.config.turnArcMeters;
+    const arcMeters =
+      typeof rawArc === 'number' && Number.isFinite(rawArc) ? Math.max(0, Math.min(2.5, rawArc)) : 0;
+    if (arcMeters <= 0.05) return null;
+
+    const deltaYaw = normalizeAngleDelta(endYaw - startYaw);
+    const angleMag = Math.abs(deltaYaw);
+    if (angleMag < 0.45) return null; // Less than ~26 deg -> straight line is already natural
+
+    const radius = arcMeters * Math.min(1, angleMag / Math.PI);
+    const midX = (start.x + end.x) * 0.5;
+    const midZ = (start.z + end.z) * 0.5;
+
+    let nx: number;
+    let nz: number;
+    if (directLength > 0.22) {
+      const dx = end.x - start.x;
+      const dz = end.z - start.z;
+      nx = -dz / directLength;
+      nz = dx / directLength;
+    } else {
+      // Stepping off into a gentle arc perpendicular/outward from the average viewing direction
+      const midYaw = startYaw + deltaYaw * 0.5;
+      nx = -Math.sin(midYaw);
+      nz = -Math.cos(midYaw);
+    }
+
+    const candA = { x: midX + nx * radius, z: midZ + nz * radius };
+    const candB = { x: midX - nx * radius, z: midZ - nz * radius };
+
+    let chosen = candA;
+    const rooms = this.floorPlan?.rooms ?? [];
+    if (rooms.length > 0) {
+      const room = findContainingOrNearestRoom(midX, midZ, rooms);
+      if (room) {
+        const distASq = (candA.x - room.centerX) ** 2 + (candA.z - room.centerZ) ** 2;
+        const distBSq = (candB.x - room.centerX) ** 2 + (candB.z - room.centerZ) ** 2;
+        chosen = distASq <= distBSq ? candA : candB;
+
+        const margin = 0.6;
+        const minX = room.centerX - room.width / 2 + margin;
+        const maxX = room.centerX + room.width / 2 - margin;
+        const minZ = room.centerZ - room.depth / 2 + margin;
+        const maxZ = room.centerZ + room.depth / 2 - margin;
+        if (minX < maxX) chosen.x = Math.max(minX, Math.min(maxX, chosen.x));
+        if (minZ < maxZ) chosen.z = Math.max(minZ, Math.min(maxZ, chosen.z));
+      }
+    }
+
+    const offsetDist = Math.hypot(chosen.x - midX, chosen.z - midZ);
+    return offsetDist >= 0.12 ? chosen : null;
   }
 
   private beginNavigationToCurrentArtwork(fromPose: CameraPose): void {
@@ -848,11 +926,18 @@ export class CameraTourController {
       { x: vp.viewPosition.x, z: vp.viewPosition.z },
       this.floorPlan,
     );
-    const poly: { x: number; z: number }[] = [
+    let poly: { x: number; z: number }[] = [
       { x: fromPose.position.x, z: fromPose.position.z },
       ...waypoints,
     ];
-    const path = buildSmoothPath2D(poly);
+    let path = buildSmoothPath2D(poly);
+    if (poly.length === 2 && path.totalLength <= 3.5) {
+      const arcPt = this.computeTurnArcMidpoint(poly[0], poly[1], fromPose.yaw, vp.viewYaw, path.totalLength);
+      if (arcPt) {
+        poly = [poly[0], arcPt, poly[1]];
+        path = buildSmoothPath2D(poly);
+      }
+    }
     const turnRate = this.getCalmTurnSpeedRadPerSec();
 
     // Already standing at the viewing position -> calm, smooth turn directly to the artwork
@@ -870,7 +955,7 @@ export class CameraTourController {
         return;
       }
 
-      const duration = Math.max(0.85, Math.min(3.5, angleMag / turnRate));
+      const duration = Math.max(0.85, Math.min(12.0, angleMag / turnRate));
       this.activeLeg = {
         inPlaceTurn: true,
         path,
@@ -908,11 +993,11 @@ export class CameraTourController {
     const freeTurnThreshold = 0.7; // ~40 deg
     const tWalkStart =
       startTurnMag > freeTurnThreshold
-        ? Math.min(1.5, ((startTurnMag - freeTurnThreshold) / turnRate) * 0.5)
+        ? Math.min(3.5, ((startTurnMag - freeTurnThreshold) / turnRate) * 0.5)
         : 0;
 
     // Ensure walk has enough time for both comfortable walking speed and calm departure/arrival turns
-    const minWalkForTurns = Math.min(4.5, (startTurnTime + endTurnTime) * 0.55);
+    const minWalkForTurns = Math.min(10.0, (startTurnTime + endTurnTime) * 0.55);
     const walkDuration = Math.max(1.1, path.totalLength / speed, minWalkForTurns);
     const tWalkEnd = tWalkStart + walkDuration;
 
@@ -927,7 +1012,7 @@ export class CameraTourController {
     const availableApproachWindow = walkDuration * 0.52;
     const tSettle =
       endTurnTime > availableApproachWindow
-        ? Math.min(1.6, (endTurnTime - availableApproachWindow) * 0.65)
+        ? Math.min(5.0, (endTurnTime - availableApproachWindow) * 0.65)
         : 0;
 
     const totalDuration = tWalkEnd + tSettle;

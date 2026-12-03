@@ -1,6 +1,7 @@
 import { marked } from 'marked';
 import {
   appendUtmParams,
+  formatCents,
   renderAlert,
   renderIcon,
   renderPropertyIcon,
@@ -113,6 +114,17 @@ export class ArtworkModal {
 
     const editionSize = artwork.editionSize ?? 1;
     const editionRemaining = Math.max(0, editionSize - (artwork.editionSoldCount ?? 0));
+    const canDirectBuy =
+      !isShowcase &&
+      (commerceMode === 'direct_stripe' || commerceMode === 'mixed') &&
+      Boolean(this.commerce?.stripeEnabled) &&
+      Boolean(artwork.directBuyEnabled) &&
+      artwork.saleStatus === 'for_sale' &&
+      typeof artwork.priceCents === 'number' &&
+      artwork.priceCents > 0 &&
+      editionRemaining > 0;
+    const isBlockedBySoftReserve = canDirectBuy && Boolean(artwork.isSoftReserved) && editionRemaining <= 1;
+    const effectiveShippingCents = artwork.shippingCostCents ?? this.commerce?.defaultShippingCents ?? 0;
     const showExternalBuy =
       !isShowcase &&
       artwork.saleStatus === 'for_sale' &&
@@ -231,6 +243,11 @@ export class ArtworkModal {
               ${renderIcon('heart', { size: 15 })} <span data-like-count>${artwork.likesCount}</span>
             </button>
             ${
+              canDirectBuy && !isBlockedBySoftReserve
+                ? `<button type="button" class="ag-btn ag-btn--primary" data-toggle-checkout>${renderIcon('shopping-bag', { size: 15 })} ${escapeHtml(this.t('viewer.buyNow'))}</button>`
+                : ''
+            }
+            ${
               resolvedExternalBuyUrl
                 ? `<a class="ag-btn ag-btn--primary ag-btn--icon" data-external-buy href="${escapeHtml(resolvedExternalBuyUrl)}" target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(this.t('viewer.buyExternal'))}" title="${escapeHtml(this.t('viewer.buyExternal'))}">${renderIcon('shopping-bag', { size: 16 })}</a>`
                 : ''
@@ -241,6 +258,70 @@ export class ArtworkModal {
                 : ''
             }
           </div>
+
+          ${
+            isBlockedBySoftReserve
+              ? renderAlert({
+                  variant: 'warning',
+                  compact: true,
+                  className: 'ag-soft-reserved-alert',
+                  message: this.t('viewer.checkoutReservedError'),
+                })
+              : ''
+          }
+
+          ${
+            canDirectBuy && !isBlockedBySoftReserve
+              ? `
+                <form class="ag-checkout-form" hidden novalidate style="margin-top:12px;padding:12px;border-radius:8px;border:1px solid rgba(127,127,127,0.25);">
+                  <h3 style="margin-top:0;">${escapeHtml(this.t('viewer.directCheckoutHeading'))}</h3>
+                  <p style="margin:0 0 10px;font-size:0.9rem;">
+                    <strong>${escapeHtml(priceLabel)}</strong> · ${
+                      effectiveShippingCents > 0
+                        ? escapeHtml(
+                            this.t('viewer.shippingCost', {
+                              amount: formatCents(effectiveShippingCents, artwork.currency, this.locale),
+                            }),
+                          )
+                        : escapeHtml(this.t('viewer.shippingIncluded'))
+                    }
+                  </p>
+                  ${
+                    editionRemaining > 1
+                      ? `<div class="ag-field">
+                          <label for="chk-qty">${escapeHtml(this.t('viewer.checkoutQuantity'))}</label>
+                          <input id="chk-qty" name="quantity" type="number" min="1" max="${editionRemaining}" value="1" />
+                        </div>`
+                      : `<input type="hidden" name="quantity" value="1" />`
+                  }
+                  <div class="ag-field">
+                    <label for="chk-email">${escapeHtml(this.t('viewer.checkoutEmailLabel'))}</label>
+                    <input id="chk-email" name="buyerEmail" type="email" autocomplete="email" />
+                  </div>
+                  <div class="ag-field">
+                    <label style="display:flex;align-items:flex-start;gap:8px;cursor:pointer;font-size:0.875rem;">
+                      <input type="checkbox" name="acceptedTerms" required />
+                      <span>
+                        ${escapeHtml(this.t('viewer.acceptTermsLabel'))}
+                        ${this.commerce?.termsUrl ? ` <a href="${escapeHtml(this.commerce.termsUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(this.t('viewer.legalTermsLink'))}</a>` : ''}
+                      </span>
+                    </label>
+                  </div>
+                  <div class="ag-field">
+                    <label style="display:flex;align-items:flex-start;gap:8px;cursor:pointer;font-size:0.875rem;">
+                      <input type="checkbox" name="acceptedWithdrawal" required />
+                      <span>
+                        ${escapeHtml(this.t('viewer.acceptWithdrawalLabel'))}
+                        ${this.commerce?.withdrawalPolicyUrl ? ` <a href="${escapeHtml(this.commerce.withdrawalPolicyUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(this.t('viewer.legalWithdrawalLink'))}</a>` : ''}
+                      </span>
+                    </label>
+                  </div>
+                  <button type="submit" class="ag-btn ag-btn--primary" data-checkout-submit>${escapeHtml(this.t('viewer.payWithStripe'))}</button>
+                  <div class="ag-checkout-status" aria-live="polite" style="margin-top:8px;"></div>
+                </form>
+              `
+              : ''
+          }
 
           <section class="ag-commerce-modalities" style="margin-top:12px;">
             ${renderAlert({
@@ -348,6 +429,93 @@ export class ArtworkModal {
 
     this.dialog.querySelector('[data-external-buy]')?.addEventListener('click', () => {
       this.trackEvent('external_buy_click', placement.exhibitionId, artwork.id);
+    });
+
+    const checkoutForm = this.dialog.querySelector<HTMLFormElement>('.ag-checkout-form');
+    this.dialog.querySelector('[data-toggle-checkout]')?.addEventListener('click', () => {
+      if (checkoutForm) {
+        checkoutForm.hidden = !checkoutForm.hidden;
+      }
+    });
+
+    checkoutForm?.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const statusHost = checkoutForm.querySelector<HTMLElement>('.ag-checkout-status');
+      const submitBtn = checkoutForm.querySelector<HTMLButtonElement>('[data-checkout-submit]');
+      const fd = new FormData(checkoutForm);
+      const acceptedTerms = fd.get('acceptedTerms') === 'on';
+      const acceptedWithdrawal = fd.get('acceptedWithdrawal') === 'on';
+
+      if (!acceptedTerms || !acceptedWithdrawal) {
+        if (statusHost) {
+          statusHost.innerHTML = renderAlert({
+            variant: 'danger',
+            compact: true,
+            message: this.t('viewer.legalConsentRequired'),
+          });
+        }
+        return;
+      }
+
+      if (submitBtn) submitBtn.disabled = true;
+      if (statusHost) {
+        statusHost.innerHTML = renderAlert({
+          variant: 'info',
+          compact: true,
+          message: this.t('viewer.checkoutRedirecting'),
+        });
+      }
+
+      try {
+        const res = await fetch(`${this.apiBase}/api/public/checkout/stripe`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            exhibitionId: placement.exhibitionId,
+            artworkId: artwork.id,
+            quantity: Math.max(1, Number(fd.get('quantity') ?? 1) || 1),
+            buyerEmail: String(fd.get('buyerEmail') ?? '').trim(),
+            acceptedTerms: true,
+            acceptedWithdrawal: true,
+            locale: this.locale,
+          }),
+        });
+        if (res.status === 409) {
+          if (statusHost) {
+            statusHost.innerHTML = renderAlert({
+              variant: 'warning',
+              compact: true,
+              message: this.t('viewer.checkoutReservedError'),
+            });
+          }
+          if (submitBtn) submitBtn.disabled = false;
+          return;
+        }
+        if (!res.ok) {
+          if (statusHost) {
+            statusHost.innerHTML = renderAlert({
+              variant: 'danger',
+              compact: true,
+              message: this.t('viewer.checkoutUnavailable'),
+            });
+          }
+          if (submitBtn) submitBtn.disabled = false;
+          return;
+        }
+        const data = (await res.json()) as { checkoutUrl?: string };
+        if (data.checkoutUrl) {
+          window.location.assign(data.checkoutUrl);
+        }
+      } catch {
+        if (statusHost) {
+          statusHost.innerHTML = renderAlert({
+            variant: 'danger',
+            compact: true,
+            message: this.t('viewer.checkoutUnavailable'),
+          });
+        }
+        if (submitBtn) submitBtn.disabled = false;
+      }
     });
 
     const inquiryForm = this.dialog.querySelector<HTMLFormElement>('.ag-inquiry-form');

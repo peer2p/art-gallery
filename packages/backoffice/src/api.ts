@@ -389,6 +389,11 @@ export const api = {
       webhookSecret: string;
       utmSource: string;
       utmMedium: string;
+      stripeEnabled?: boolean;
+      hasStripeSecretKey?: boolean;
+      hasStripeWebhookSecret?: boolean;
+      defaultShippingCents?: number;
+      reservationMinutes?: number;
     }>('/api/admin/commerce/settings'),
   saveCommerceSettings: (payload: unknown) =>
     request<Record<string, unknown>>('/api/admin/commerce/settings', {

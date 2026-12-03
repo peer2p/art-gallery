@@ -190,6 +190,8 @@ export class ArtGalleryElement extends HTMLElement {
       utmSource: this.payload.exhibition.utmSource,
       utmMedium: this.payload.exhibition.utmMedium,
       exhibitionSlug: this.payload.exhibition.slug,
+      stripeEnabled: this.payload.exhibition.stripeEnabled,
+      defaultShippingCents: this.payload.exhibition.defaultShippingCents,
     });
 
     if (apiBase && this.payload.exhibition.id && typeof fetch === 'function') {

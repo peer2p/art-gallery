@@ -237,6 +237,8 @@ export const artworks = pgTable('artworks', {
   inquiryEnabled: boolean('inquiry_enabled').notNull().default(true),
   shippingCostCents: integer('shipping_cost_cents'),
   directBuyEnabled: boolean('direct_buy_enabled').notNull().default(false),
+  softReservedUntil: timestamp('soft_reserved_until', { withTimezone: true }),
+  softReservedSessionId: text('soft_reserved_session_id'),
   likesCount: integer('likes_count').notNull().default(0),
   externalId: text('external_id'),
   externalSource: text('external_source'),

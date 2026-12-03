@@ -365,4 +365,108 @@ describe('ArtworkModal theming', () => {
     expect(url.searchParams.get('utm_campaign')).toBe('winter-salon');
     expect(url.searchParams.get('utm_content')).toBe('winter-study');
   });
+
+  it('shows soft-reservation warning and enforces legal checkboxes for Stripe Direct Checkout', () => {
+    const basePlacement = {
+      id: 'pl-6',
+      exhibitionId: 'ex-6',
+      artworkId: 'art-6',
+      surfaceMeshName: null,
+      placementType: 'wall' as const,
+      position: { x: 0, y: 1.5, z: 0 },
+      rotation: { x: 0, y: 0, z: 0 },
+      scaleOverride: 1,
+      spotlightConfig: null,
+      tourOrder: 1,
+      curatorialNote: null,
+      artist: null,
+      frame: null,
+      pedestal: null,
+    };
+
+    const modal = new ArtworkModal('', 'de', createTranslator('de'), undefined, {
+      commerceMode: 'direct_stripe',
+      stripeEnabled: true,
+      defaultShippingCents: 3500,
+      termsUrl: 'https://gallery.test/agb',
+      withdrawalPolicyUrl: 'https://gallery.test/widerruf',
+    });
+
+    // Soft-reserved unique work shows warning alert and hides Buy button
+    modal.open({
+      ...basePlacement,
+      artwork: {
+        id: 'art-6',
+        artistId: 'artist-1',
+        title: 'Unique Canvas',
+        slug: 'unique-canvas',
+        workNumber: null,
+        kind: 'painting',
+        description: '',
+        year: '2026',
+        medium: 'Oil',
+        edition: null,
+        editionSize: 1,
+        tags: [],
+        widthCm: 80,
+        heightCm: 60,
+        depthCm: 3,
+        primaryAssetUrl: null,
+        galleryAssetUrls: [],
+        saleStatus: 'for_sale',
+        priceCents: 120000,
+        currency: 'EUR',
+        showPrice: true,
+        externalBuyUrl: null,
+        inquiryEnabled: true,
+        directBuyEnabled: true,
+        isSoftReserved: true,
+        likesCount: 0,
+      },
+    });
+    expect(document.body.querySelector('.ag-soft-reserved-alert')).not.toBeNull();
+    expect(document.body.querySelector('[data-toggle-checkout]')).toBeNull();
+
+    // Available work shows Buy button & validates legal checkboxes on submit
+    modal.open({
+      ...basePlacement,
+      artwork: {
+        id: 'art-6',
+        artistId: 'artist-1',
+        title: 'Unique Canvas',
+        slug: 'unique-canvas',
+        workNumber: null,
+        kind: 'painting',
+        description: '',
+        year: '2026',
+        medium: 'Oil',
+        edition: null,
+        editionSize: 1,
+        tags: [],
+        widthCm: 80,
+        heightCm: 60,
+        depthCm: 3,
+        primaryAssetUrl: null,
+        galleryAssetUrls: [],
+        saleStatus: 'for_sale',
+        priceCents: 120000,
+        currency: 'EUR',
+        showPrice: true,
+        externalBuyUrl: null,
+        inquiryEnabled: true,
+        directBuyEnabled: true,
+        isSoftReserved: false,
+        likesCount: 0,
+      },
+    });
+
+    const toggleBtn = document.body.querySelector<HTMLButtonElement>('[data-toggle-checkout]');
+    expect(toggleBtn).not.toBeNull();
+    toggleBtn!.click();
+
+    const form = document.body.querySelector<HTMLFormElement>('.ag-checkout-form')!;
+    expect(form.hidden).toBe(false);
+    form.dispatchEvent(new Event('submit', { cancelable: true }));
+    expect(form.querySelector('.ag-checkout-status')?.textContent).toContain('AGB');
+  });
 });

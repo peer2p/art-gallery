@@ -106,6 +106,9 @@ export interface ArtworkSpec {
   showPrice: boolean;
   externalBuyUrl: string | null;
   inquiryEnabled: boolean;
+  shippingCostCents?: number | null;
+  directBuyEnabled?: boolean;
+  isSoftReserved?: boolean;
   likesCount: number;
   /** Optional procedural demo color palette when no uploaded asset URL exists */
   demoPalette?: [string, string, string];
@@ -187,6 +190,8 @@ export interface ExhibitionCommerceContext {
   utmSource?: string;
   utmMedium?: string;
   exhibitionSlug?: string;
+  stripeEnabled?: boolean;
+  defaultShippingCents?: number;
 }
 
 export interface ExhibitionPayload {
@@ -208,6 +213,8 @@ export interface ExhibitionPayload {
     withdrawalPolicyUrl?: string | null;
     utmSource?: string;
     utmMedium?: string;
+    stripeEnabled?: boolean;
+    defaultShippingCents?: number;
     themeConfig: ExhibitionThemeConfig;
     sceneConfig: ExhibitionSceneConfig;
     ambientAudioTracks?: AmbientAudioTrackSpec[];

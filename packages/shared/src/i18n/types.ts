@@ -549,8 +549,11 @@ export interface TranslationDictionary {
   'backoffice.exhibitions.buttonTextColor': string;
   'backoffice.exhibitions.headingFont': string;
   'backoffice.exhibitions.posterFile': string;
+  'backoffice.exhibitions.walkSpeed': string;
   'backoffice.exhibitions.guidedTourSpeed': string;
   'backoffice.exhibitions.guidedTourDwellSeconds': string;
+  'backoffice.exhibitions.guidedTourTurnSpeed': string;
+  'backoffice.exhibitions.guidedTourTurnArc': string;
   'backoffice.exhibitions.tourOrderMode': string;
   'backoffice.exhibitions.tourOrderMode.room_clockwise': string;
   'backoffice.exhibitions.tourOrderMode.room_counterclockwise': string;
@@ -1213,6 +1216,38 @@ export interface TranslationDictionary {
   'backoffice.emailTemplates.layoutTextColor': string;
   'backoffice.emailTemplates.layoutFooterBg': string;
   'backoffice.emailTemplates.layoutSourceHint': string;
+
+  // --- Phase 4: Stripe Direct Checkout ---
+  'backoffice.emailTemplates.keys.order_confirmation': string;
+  'email.orderConfirmationSubject': string;
+
+  'backoffice.settings.stripeHeading': string;
+  'backoffice.settings.stripeHint': string;
+  'backoffice.settings.stripeEnabled': string;
+  'backoffice.settings.stripeSecretKey': string;
+  'backoffice.settings.stripeWebhookSecret': string;
+  'backoffice.settings.stripeWebhookEndpoint': string;
+  'backoffice.settings.defaultShippingEur': string;
+  'backoffice.settings.reservationMinutes': string;
+
+  'backoffice.artworks.directBuyEnabled': string;
+  'backoffice.artworks.shippingCostEur': string;
+
+  'viewer.buyNow': string;
+  'viewer.directCheckoutHeading': string;
+  'viewer.shippingIncluded': string;
+  'viewer.shippingCost': string;
+  'viewer.checkoutQuantity': string;
+  'viewer.checkoutEmailLabel': string;
+  'viewer.acceptTermsLabel': string;
+  'viewer.acceptWithdrawalLabel': string;
+  'viewer.legalConsentRequired': string;
+  'viewer.payWithStripe': string;
+  'viewer.checkoutRedirecting': string;
+  'viewer.checkoutReservedError': string;
+  'viewer.checkoutUnavailable': string;
+  'viewer.checkoutSuccessBanner': string;
+  'viewer.checkoutCancelledBanner': string;
 }
 
 export type TranslationKey = keyof TranslationDictionary;

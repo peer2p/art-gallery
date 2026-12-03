@@ -280,9 +280,18 @@ NODE_ENV=production node packages/server/dist/index.js</code></pre>
         <li>
           <strong>Exhibition Commerce Modes &amp; Purchase Modalities:</strong> Configure each exhibition as
           <code>showcase</code> (non-commercial, hides prices and buy buttons), <code>inquiry</code> (personal gallery
-          consultation), <code>external</code> (partner shop redirect), or <code>mixed</code>. Default purchase,
-          shipping, and pickup terms (<code>de</code>/<code>en</code>) are set under
-          <strong>Backoffice &gt; Settings &gt; Commerce Settings</strong> and can be overridden per exhibition.
+          consultation), <code>external</code> (partner shop redirect), <code>direct_stripe</code> (Stripe Direct
+          Checkout), or <code>mixed</code>. Default purchase, shipping, and pickup terms (<code>de</code>/<code>en</code>)
+          are set under <strong>Backoffice &gt; Settings &gt; Commerce Settings</strong> and can be overridden per exhibition.
+        </li>
+        <li>
+          <strong>Stripe Direct Checkout &amp; Soft-Reservation:</strong> Enable Stripe under
+          <strong>Backoffice &gt; Settings</strong>, opt-in artworks/editions for direct purchase, and register
+          <code>POST &lt;PUBLIC_URL&gt;/api/webhooks/stripe</code> in Stripe for
+          <code>checkout.session.completed</code> and <code>checkout.session.expired</code>. Unique works are
+          soft-reserved during checkout to prevent double-selling, mandatory EU/DE Terms &amp; Withdrawal checkboxes
+          are enforced before redirecting to Stripe, and completed orders automatically create an immutable
+          <code>direct_stripe</code> ledger entry and send a localized order confirmation email.
         </li>
         <li>
           <strong>Commission Splits &amp; Sales Ledger:</strong> Gallery/artist commission rates resolve via

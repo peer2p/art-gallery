@@ -432,4 +432,85 @@ describe('@art-gallery/viewer CameraTourController', () => {
     expect(pose.position.z).toBeCloseTo(viewpoints[1].viewPosition.z, 3);
     expect(Math.abs(normalizeAngleDelta(pose.yaw - viewpoints[1].viewYaw))).toBeLessThan(1e-3);
   });
+
+  it('respects configurable turnSpeedDegPerSec and curved turnArcMeters on tight turns', () => {
+    // Two artworks on opposite walls sharing the same viewing position -> 180 deg turn
+    const p1 = makePlacement({
+      id: 'a1',
+      tourOrder: 1,
+      position: { x: 0, y: 1.7, z: -2.0 },
+      rotation: { x: 0, y: 0, z: 0 },
+    });
+    const p2 = makePlacement({
+      id: 'a2',
+      tourOrder: 2,
+      position: { x: 0, y: 1.7, z: 2.0 },
+      rotation: { x: 0, y: Math.PI, z: 0 },
+    });
+    const room = { id: 'room-0', centerX: 0, centerZ: 0, width: 10, depth: 10, height: 4.4, kind: 'hall' as const };
+    const floorPlan = {
+      layoutType: 'single_hall' as const,
+      rooms: [room],
+      connections: [],
+      corridors: [],
+      portals: [],
+      walls: [],
+      spawnPosition: { x: 0, y: 1.65, z: 0 },
+      spawnRotationY: 0,
+    };
+    const viewpoints = [computeArtworkViewpoint(p1), computeArtworkViewpoint(p2)];
+
+    const measureInPlaceTurnTime = (turnSpeedDegPerSec: number): number => {
+      const c = new CameraTourController();
+      c.configure(
+        viewpoints,
+        { speed: 1.2, dwellSeconds: 0.1, turnSpeedDegPerSec, turnArcMeters: 0 },
+        floorPlan,
+      );
+      let pose: CameraPose = {
+        position: { ...viewpoints[0].viewPosition },
+        yaw: viewpoints[0].viewYaw,
+        pitch: viewpoints[0].viewPitch,
+      };
+      c.startTour(pose, 1);
+      let elapsed = 0;
+      const dt = 0.05;
+      while (elapsed < 20) {
+        pose = c.step(dt, pose) ?? pose;
+        elapsed += dt;
+        if (c.getPhase() === 'dwell') break;
+      }
+      return elapsed;
+    };
+
+    const slowTime = measureInPlaceTurnTime(15);
+    const fastTime = measureInPlaceTurnTime(90);
+    expect(slowTime).toBeGreaterThan(fastTime * 2);
+
+    // Enable turnArcMeters: 0.8 and verify the camera curves laterally instead of spinning on the spot
+    const arcController = new CameraTourController();
+    arcController.configure(
+      viewpoints,
+      { speed: 1.2, dwellSeconds: 0.1, turnSpeedDegPerSec: 32, turnArcMeters: 0.8 },
+      floorPlan,
+    );
+    let arcPose: CameraPose = {
+      position: { ...viewpoints[0].viewPosition },
+      yaw: viewpoints[0].viewYaw,
+      pitch: viewpoints[0].viewPitch,
+    };
+    arcController.startTour(arcPose, 1);
+    let maxLateralDeviation = 0;
+    for (let i = 0; i < 400; i++) {
+      arcPose = arcController.step(0.05, arcPose) ?? arcPose;
+      const distFromStart = Math.hypot(
+        arcPose.position.x - viewpoints[0].viewPosition.x,
+        arcPose.position.z - viewpoints[0].viewPosition.z,
+      );
+      if (distFromStart > maxLateralDeviation) maxLateralDeviation = distFromStart;
+      if (arcController.getPhase() === 'dwell') break;
+    }
+    expect(arcController.getPhase()).toBe('dwell');
+    expect(maxLateralDeviation).toBeGreaterThan(0.2);
+  });
 });

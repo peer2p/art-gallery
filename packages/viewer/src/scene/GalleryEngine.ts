@@ -257,7 +257,7 @@ export class GalleryEngine {
       mouseInput.buttons = [2];
     }
     this.camera.attachControl(this.canvas, false);
-    this.camera.speed = 0.22;
+    this.camera.speed = 0.13;
     this.camera.angularSensibility = 3500;
     this.camera.minZ = 0.1;
     this.camera.maxZ = 250;
@@ -572,6 +572,13 @@ export class GalleryEngine {
       this.decorationPlacements.map((decPlacement) => this.addOrUpdateDecorationPlacement(decPlacement)),
     );
 
+    const rawWalkSpeed = exhibition.sceneConfig.walkSpeed;
+    const walkSpeedMps =
+      typeof rawWalkSpeed === 'number' && Number.isFinite(rawWalkSpeed)
+        ? Math.max(0.3, Math.min(5, rawWalkSpeed))
+        : 1.3;
+    this.camera.speed = walkSpeedMps * 0.1;
+
     const rawSpeed = exhibition.sceneConfig.guidedTourSpeed;
     const tourSpeed =
       typeof rawSpeed === 'number' && Number.isFinite(rawSpeed)
@@ -582,7 +589,17 @@ export class GalleryEngine {
     const rawDwell = exhibition.sceneConfig.guidedTourDwellSeconds;
     const dwellSeconds =
       typeof rawDwell === 'number' && Number.isFinite(rawDwell) ? Math.max(0, rawDwell) : 5;
-    this.guidedTourConfig = { speed: tourSpeed, dwellSeconds };
+    const rawTurnSpeed = exhibition.sceneConfig.guidedTourTurnSpeedDegPerSec;
+    const turnSpeedDegPerSec =
+      typeof rawTurnSpeed === 'number' && Number.isFinite(rawTurnSpeed)
+        ? Math.max(10, Math.min(120, rawTurnSpeed))
+        : 32;
+    const rawTurnArc = exhibition.sceneConfig.guidedTourTurnArcMeters;
+    const turnArcMeters =
+      typeof rawTurnArc === 'number' && Number.isFinite(rawTurnArc)
+        ? Math.max(0, Math.min(2.5, rawTurnArc))
+        : 0.6;
+    this.guidedTourConfig = { speed: tourSpeed, dwellSeconds, turnSpeedDegPerSec, turnArcMeters };
     this.rebuildTourViewpoints();
 
     if (this.guideGridOptions.enabled) {

@@ -19,6 +19,7 @@ import { registerAdminCallRoutes } from './routes/adminCalls.js';
 import { registerAdminSalesRoutes } from './routes/adminSales.js';
 import { registerAnalyticsRoutes } from './routes/analytics.js';
 import { registerInboundWebhookRoutes } from './routes/webhooksInbound.js';
+import { registerStripeCheckoutRoutes } from './routes/stripeCheckout.js';
 import { registerArtistRoutes } from './routes/artist.js';
 import { registerPublicRoutes } from './routes/public.js';
 
@@ -73,6 +74,7 @@ export async function buildApp(config: AppConfig, options: BuildAppOptions = {})
   registerAdminSalesRoutes(app, db, config);
   registerAnalyticsRoutes(app, db, config);
   registerInboundWebhookRoutes(app, db, config);
+  registerStripeCheckoutRoutes(app, db, config, mailer);
   registerArtistRoutes(app, db, storage, config);
   registerPublicRoutes(app, db, config, mailer);
 

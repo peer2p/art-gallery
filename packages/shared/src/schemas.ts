@@ -437,6 +437,21 @@ export const commerceSettingsSchema = z.object({
   webhookSecret: z.string().max(200).optional().default(''),
   utmSource: z.string().trim().max(80).default('art-gallery'),
   utmMedium: z.string().trim().max(80).default('3d-exhibition'),
+  stripeEnabled: z.boolean().default(false),
+  stripeSecretKey: z.string().max(300).optional().default(''),
+  stripeWebhookSecret: z.string().max(300).optional().default(''),
+  defaultShippingCents: z.coerce.number().int().nonnegative().default(0),
+  reservationMinutes: z.coerce.number().int().min(5).max(120).default(20),
+});
+
+export const createStripeCheckoutSchema = z.object({
+  exhibitionId: uuidSchema,
+  artworkId: uuidSchema,
+  quantity: z.coerce.number().int().min(1).max(100).default(1),
+  buyerEmail: z.string().trim().email().optional().or(z.literal('')),
+  acceptedTerms: z.literal(true),
+  acceptedWithdrawal: z.literal(true),
+  locale: z.enum(['en', 'de']).default('en'),
 });
 
 // --- Privacy-First Analytics & Webhooks ---
@@ -523,11 +538,17 @@ export const exhibitionSceneConfigSchema = z.object({
   ambientAudioPlaylist: z.array(ambientAudioTrackSchema).max(50).default([]),
   /** Default background music volume (0..1, where 0 starts paused) */
   ambientAudioVolume: z.number().min(0).max(1).default(0.35),
+  /** Manual visitor walking speed (WASD) in meters per second */
+  walkSpeed: z.number().min(0.3).max(5).optional(),
   guidedTourEnabled: z.boolean().default(true),
   /** Guided tour walking speed in meters per second (0 = guided tour disabled / not offered) */
   guidedTourSpeed: z.number().min(0).max(5).default(1.2),
   /** Guided tour dwell duration in seconds per artwork */
   guidedTourDwellSeconds: z.number().min(0).max(120).default(5),
+  /** Guided tour rotation speed in degrees per second */
+  guidedTourTurnSpeedDegPerSec: z.number().min(10).max(120).optional(),
+  /** Lateral curve arc radius in meters for tight turns (0 = turn strictly in place) */
+  guidedTourTurnArcMeters: z.number().min(0).max(2.5).optional(),
   /** Artwork ordering strategy for previous/next navigation and guided tour */
   tourOrderMode: tourOrderModeSchema.default('room_clockwise'),
 });
@@ -733,6 +754,7 @@ export const emailTemplateKeySchema = z.enum([
   'inquiry_confirmation',
   'newsletter_confirm',
   'call_for_works',
+  'order_confirmation',
 ]);
 
 export const emailLogStatusSchema = z.enum(['sent', 'failed']);
@@ -867,3 +889,4 @@ export type AnalyticsEventType = z.infer<typeof analyticsEventTypeSchema>;
 export type TrackAnalyticsEventInput = z.infer<typeof trackAnalyticsEventSchema>;
 export type WebhookEventType = z.infer<typeof webhookEventTypeSchema>;
 export type InboundExternalSaleInput = z.infer<typeof inboundExternalSaleSchema>;
+export type CreateStripeCheckoutInput = z.infer<typeof createStripeCheckoutSchema>;

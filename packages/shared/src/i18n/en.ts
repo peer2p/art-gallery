@@ -544,7 +544,10 @@ export const en: TranslationDictionary = {
   'backoffice.exhibitions.headingFont': 'Heading Font',
   'backoffice.exhibitions.posterFile': 'Poster Image (optional)',
   'backoffice.exhibitions.guidedTourSpeed': 'Guided Tour Speed (m/s, 0 = disabled)',
+  'backoffice.exhibitions.walkSpeed': 'Visitor Walk Speed (WASD, m/s)',
   'backoffice.exhibitions.guidedTourDwellSeconds': 'Guided Tour Dwell Time (s)',
+  'backoffice.exhibitions.guidedTourTurnSpeed': 'Guided Tour Turn Speed (°/s)',
+  'backoffice.exhibitions.guidedTourTurnArc': 'Guided Tour Turn Arc (m)',
   'backoffice.exhibitions.tourOrderMode': 'Artwork Tour Order',
   'backoffice.exhibitions.tourOrderMode.room_clockwise': 'By Room — Clockwise (Left Wall First)',
   'backoffice.exhibitions.tourOrderMode.room_counterclockwise': 'By Room — Counterclockwise (Right Wall First)',
@@ -1210,4 +1213,37 @@ export const en: TranslationDictionary = {
   'backoffice.emailTemplates.layoutFooterBg': 'Footer background',
   'backoffice.emailTemplates.layoutSourceHint':
     'The master layout wraps all outgoing emails with your header, logo, and footer. Adjust colors above or edit the HTML structure directly below.',
+
+  // --- Phase 4: Stripe Direct Checkout ---
+  'backoffice.emailTemplates.keys.order_confirmation': 'Order Confirmation (Direct Checkout)',
+  'email.orderConfirmationSubject': 'Order confirmation #{{saleNumber}} — {{artworkTitle}}',
+
+  'backoffice.settings.stripeHeading': 'Direct Checkout (Stripe)',
+  'backoffice.settings.stripeHint':
+    'Enable Stripe Checkout for direct purchases of prints, editions, or selected artworks. Unique works are automatically soft-reserved during checkout to prevent double-selling. Register the webhook URL below in Stripe for checkout.session.completed and checkout.session.expired.',
+  'backoffice.settings.stripeEnabled': 'Enable Stripe Direct Checkout',
+  'backoffice.settings.stripeSecretKey': 'Stripe Secret Key (sk_live_... / sk_test_...)',
+  'backoffice.settings.stripeWebhookSecret': 'Stripe Webhook Signing Secret (whsec_...)',
+  'backoffice.settings.stripeWebhookEndpoint': 'Stripe webhook endpoint',
+  'backoffice.settings.defaultShippingEur': 'Default shipping cost (EUR)',
+  'backoffice.settings.reservationMinutes': 'Soft-reservation window (minutes)',
+
+  'backoffice.artworks.directBuyEnabled': 'Enable direct purchase (Stripe Checkout)',
+  'backoffice.artworks.shippingCostEur': 'Shipping cost override (EUR)',
+
+  'viewer.buyNow': 'Buy now',
+  'viewer.directCheckoutHeading': 'Direct Purchase via Stripe',
+  'viewer.shippingIncluded': 'Free shipping / pickup',
+  'viewer.shippingCost': 'Plus shipping: {{amount}}',
+  'viewer.checkoutQuantity': 'Quantity',
+  'viewer.checkoutEmailLabel': 'Email for receipt (optional)',
+  'viewer.acceptTermsLabel': 'I have read and accept the Terms & Conditions.',
+  'viewer.acceptWithdrawalLabel': 'I acknowledge the 14-day statutory withdrawal / return policy.',
+  'viewer.legalConsentRequired': 'Please accept both the Terms & Conditions and the withdrawal notice before proceeding.',
+  'viewer.payWithStripe': 'Order with obligation to pay (Stripe)',
+  'viewer.checkoutRedirecting': 'Reserving artwork and redirecting to Stripe Checkout…',
+  'viewer.checkoutReservedError': 'This artwork is currently reserved in another active checkout. Please try again in a few minutes.',
+  'viewer.checkoutUnavailable': 'Direct checkout is currently unavailable for this artwork.',
+  'viewer.checkoutSuccessBanner': 'Thank you for your purchase! Your order has been received and a confirmation email will follow shortly.',
+  'viewer.checkoutCancelledBanner': 'Checkout was cancelled. No payment was charged.',
 };
