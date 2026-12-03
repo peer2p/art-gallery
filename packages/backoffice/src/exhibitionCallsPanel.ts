@@ -1,4 +1,4 @@
-import type { Translator } from '@art-gallery/shared';
+import { renderAlert, type Translator } from '@art-gallery/shared';
 import { api } from './api.js';
 
 function escapeHtml(input: string): string {
@@ -27,7 +27,7 @@ export async function mountExhibitionCallsPanel(
     container.innerHTML = `
       <div class="bo-card" style="margin-top: 16px;">
         <h3>${escapeHtml(t('backoffice.calls.title'))}</h3>
-        ${statusMsg ? `<p class="${statusIsError ? 'bo-error-banner' : 'bo-success-banner'}">${escapeHtml(statusMsg)}</p>` : ''}
+        ${statusMsg ? renderAlert({ variant: statusIsError ? 'danger' : 'success', message: statusMsg }) : ''}
 
         <form data-call-form class="bo-grid-2">
           <div class="bo-field">

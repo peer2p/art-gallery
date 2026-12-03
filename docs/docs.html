@@ -41,6 +41,7 @@
         <li><a href="#onboarding">First-Run Setup</a></li>
         <li><a href="#configuration">Environment Variables</a></li>
         <li><a href="#storage-mail-auth">Storage, Auth &amp; Mail</a></li>
+        <li><a href="#commerce-analytics-webhooks">Commerce, Telemetry &amp; Webhooks</a></li>
         <li><a href="#development">Local Development</a></li>
       </ul>
     </aside>
@@ -74,12 +75,12 @@
             <tr>
               <td><code>/backoffice</code></td>
               <td>Backoffice</td>
-              <td>Curator &amp; admin interface for exhibitions, artworks, placements, open calls, users, and settings.</td>
+              <td>Dashboard, exhibitions, artworks, 3D placements, open calls, inquiry pipeline, sales ledger, users, and settings.</td>
             </tr>
             <tr>
               <td><code>/artist</code></td>
               <td>Artist Portal</td>
-              <td>Self-service portal for artists to upload works and submit to open calls.</td>
+              <td>Self-service portal for artists to upload works, submit to open calls, and review their own stats &amp; payouts (<code>/artist/sales</code>).</td>
             </tr>
             <tr>
               <td><code>/api/health</code></td>
@@ -235,7 +236,7 @@ NODE_ENV=production node packages/server/dist/index.js</code></pre>
             <tr>
               <td><code>GOOGLE_CLIENT_ID</code> / <code>GOOGLE_CLIENT_SECRET</code></td>
               <td>&mdash;</td>
-              <td>Optional Google OAuth credentials (also configurable in Backoffice &gt; Mail &amp; Auth).</td>
+              <td>Optional Google OAuth credentials (also configurable in Backoffice &gt; Settings).</td>
             </tr>
             <tr>
               <td><code>OIDC_ISSUER</code>, <code>OIDC_CLIENT_ID</code>, <code>OIDC_CLIENT_SECRET</code>, <code>OIDC_DISPLAY_NAME</code></td>
@@ -265,7 +266,7 @@ NODE_ENV=production node packages/server/dist/index.js</code></pre>
         </li>
         <li>
           <strong>Authentication &amp; SMTP:</strong> Both OAuth/OIDC and SMTP settings can be provided via
-          environment variables or configured and tested directly inside <strong>Backoffice &gt; Mail &amp; Auth</strong>.
+          environment variables or configured and tested directly inside <strong>Backoffice &gt; Settings</strong>.
         </li>
         <li>
           <strong>Local Email Testing:</strong> Start the optional Mailpit container via
@@ -273,6 +274,62 @@ NODE_ENV=production node packages/server/dist/index.js</code></pre>
           <code>http://localhost:8025</code>.
         </li>
       </ul>
+
+      <h2 id="commerce-analytics-webhooks">Commerce, Telemetry &amp; External Shop Webhooks</h2>
+      <ul>
+        <li>
+          <strong>Exhibition Commerce Modes &amp; Purchase Modalities:</strong> Configure each exhibition as
+          <code>showcase</code> (non-commercial, hides prices and buy buttons), <code>inquiry</code> (personal gallery
+          consultation), <code>external</code> (partner shop redirect), or <code>mixed</code>. Default purchase,
+          shipping, and pickup terms (<code>de</code>/<code>en</code>) are set under
+          <strong>Backoffice &gt; Settings &gt; Commerce Settings</strong> and can be overridden per exhibition.
+        </li>
+        <li>
+          <strong>Commission Splits &amp; Sales Ledger:</strong> Gallery/artist commission rates resolve via
+          <code>exhibition call override &rarr; artist default &rarr; gallery default</code> and support
+          <code>gross</code>, <code>net_after_tax</code>, and <code>net_after_fees</code> bases. Every recorded sale
+          freezes an immutable accounting snapshot, updates edition inventory, and can be exported as a UTF-8 BOM CSV
+          file for your accountant (<code>/api/admin/sales/export.csv</code>).
+        </li>
+        <li>
+          <strong>Privacy-First Telemetry &amp; Dashboards:</strong> The 3D Viewer sends cookie-free engagement events
+          (<code>exhibition_view</code>, <code>artwork_inspect</code>, <code>inquiry_start</code>,
+          <code>inquiry_submit</code>, <code>external_buy_click</code>) hashed with a daily rotating server secret.
+          View aggregated metrics, opportunities, and finances in <strong>Backoffice &gt; Dashboard</strong>; artists
+          see their own GDPR-safe performance and payout overview in <strong>Artist Portal &gt; Stats &amp; Sales</strong>
+          (without buyer PII).
+        </li>
+        <li>
+          <strong>WordPress / WooCommerce &amp; Webhooks:</strong> External shop links automatically receive
+          <code>utm_source</code>, <code>utm_medium</code>, <code>utm_campaign</code> (exhibition slug), and
+          <code>utm_content</code> (artwork slug). Configure outbound webhook URLs and an HMAC-SHA256 signing secret
+          to receive signed <code>inquiry.created</code>, <code>sale.created</code>, and <code>sale.updated</code>
+          events (headers <code>X-ArtGallery-Event</code>, <code>X-ArtGallery-Timestamp</code>,
+          <code>X-ArtGallery-Signature</code>).
+        </li>
+      </ul>
+
+      <h3>Inbound External Sale Sync</h3>
+      <p>
+        Push completed orders from WordPress/WooCommerce or any external shop to
+        <code>POST /api/webhooks/external-sale</code> using either HMAC headers
+        (<code>X-ArtGallery-Timestamp</code> + <code>X-ArtGallery-Signature</code>) or <code>x-api-key</code>
+        (<code>CMS_API_KEY</code>). Match artworks by <code>artworkId</code>, <code>artworkSlug</code>, or
+        <code>artworkExternalId</code>; retries with the same <code>externalOrderId</code> are idempotent:
+      </p>
+      <pre><code>curl -X POST https://gallery.example.com/api/webhooks/external-sale \
+  -H "Content-Type: application/json" \
+  -H "x-api-key: $CMS_API_KEY" \
+  -d '{
+    "externalOrderId": "WC-2026-1042",
+    "artworkSlug": "horizon-no-7",
+    "quantity": 1,
+    "currency": "EUR",
+    "grossAmountCents": 107000,
+    "buyerName": "Clara Collector",
+    "buyerEmail": "clara@example.com",
+    "markArtworkSold": true
+  }'</code></pre>
 
       <h2 id="development">Local Development</h2>
       <p>

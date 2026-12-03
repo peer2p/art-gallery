@@ -16,7 +16,7 @@ export const SECTION_IDS = [
   'subscribers',
   'users',
   'emailTemplates',
-  'authMailSettings',
+  'settings',
 ] as const;
 
 export type SectionId = (typeof SECTION_IDS)[number];

@@ -1,4 +1,10 @@
-import { renderEntityIcon, renderIcon, type SupportedLocale, type Translator } from '@art-gallery/shared';
+import {
+  renderAlert,
+  renderEntityIcon,
+  renderIcon,
+  type SupportedLocale,
+  type Translator,
+} from '@art-gallery/shared';
 import { api } from './api.js';
 import { bindHelpTriggers, renderHelpButton } from './helpDialog.js';
 
@@ -11,7 +17,7 @@ function escapeHtml(input: string): string {
     .replaceAll("'", '&#39;');
 }
 
-export async function mountAuthMailSettingsPanel(
+export async function mountSettingsPanel(
   container: HTMLElement,
   t: Translator,
   locale: SupportedLocale,
@@ -27,16 +33,26 @@ export async function mountAuthMailSettingsPanel(
 
     container.innerHTML = `
       <div class="bo-grid">
-        ${statusMsg ? `<p class="${statusIsError ? 'bo-error-banner' : 'bo-success-banner'}">${escapeHtml(statusMsg)}</p>` : ''}
+        ${
+          statusMsg
+            ? renderAlert({
+                variant: statusIsError ? 'danger' : 'success',
+                message: statusMsg,
+              })
+            : ''
+        }
 
         <form class="bo-card" data-auth-mail-form>
           <div class="bo-form-header">
-            <h2 class="bo-heading-icon">${renderEntityIcon('authMailSettings', { size: 18 })} ${escapeHtml(t('backoffice.settings.authMailTitle'))}</h2>
-            ${renderHelpButton('authMailSettings', t)}
+            <h2 class="bo-heading-icon">${renderEntityIcon('settings', { size: 18 })} ${escapeHtml(t('backoffice.settings.title'))}</h2>
+            ${renderHelpButton('settings', t)}
           </div>
 
           <h3 class="bo-heading-icon">${renderIcon('mail', { size: 16 })} ${escapeHtml(t('backoffice.settings.smtpHeading'))}</h3>
-          <p class="bo-muted">${escapeHtml(t('backoffice.settings.gmailAppPasswordHint'))}</p>
+          ${renderAlert({
+            variant: 'info',
+            message: t('backoffice.settings.gmailAppPasswordHint'),
+          })}
 
           <div class="bo-grid-2">
             <div class="bo-field">
@@ -70,11 +86,10 @@ export async function mountAuthMailSettingsPanel(
           <hr />
 
           <h3 class="bo-heading-icon">${renderIcon('lock', { size: 16 })} ${escapeHtml(t('backoffice.settings.oauthHeading'))}</h3>
-          <p class="bo-muted">
-            ${escapeHtml(t('backoffice.settings.callbackHint'))}<br />
-            <code>${escapeHtml(data.callbackUrls.google)}</code><br />
-            <code>${escapeHtml(data.callbackUrls.oidc)}</code>
-          </p>
+          ${renderAlert({
+            variant: 'info',
+            html: `${escapeHtml(t('backoffice.settings.callbackHint'))}<br /><code>${escapeHtml(data.callbackUrls.google)}</code><br /><code>${escapeHtml(data.callbackUrls.oidc)}</code>`,
+          })}
 
           <div class="bo-grid-2">
             <div class="bo-field">
@@ -170,11 +185,10 @@ export async function mountAuthMailSettingsPanel(
           <hr />
 
           <h4 class="bo-heading-icon">${renderIcon('link', { size: 15 })} ${escapeHtml(t('backoffice.settings.webhooksHeading'))}</h4>
-          <p class="bo-muted">
-            ${escapeHtml(t('backoffice.settings.webhooksHint'))}<br />
-            <strong>${escapeHtml(t('backoffice.settings.inboundWebhookEndpoint'))}:</strong>
-            <code>POST ${escapeHtml(window.location.origin)}/api/webhooks/external-sale</code>
-          </p>
+          ${renderAlert({
+            variant: 'info',
+            html: `${escapeHtml(t('backoffice.settings.webhooksHint'))}<br /><strong>${escapeHtml(t('backoffice.settings.inboundWebhookEndpoint'))}:</strong> <code>POST ${escapeHtml(window.location.origin)}/api/webhooks/external-sale</code>`,
+          })}
 
           <div class="bo-grid-2">
             <div class="bo-field">

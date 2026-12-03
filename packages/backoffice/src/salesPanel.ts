@@ -2,6 +2,7 @@ import {
   calculateSaleSplit,
   formatBpsPercent,
   formatCents,
+  renderAlert,
   renderEntityIcon,
   renderIcon,
   type CommissionBase,
@@ -91,7 +92,7 @@ export async function mountSalesPanel(
 
     container.innerHTML = `
       <div class="bo-grid">
-        ${statusMsg ? `<p class="${statusIsError ? 'bo-error-banner' : 'bo-success-banner'}">${escapeHtml(statusMsg)}</p>` : ''}
+        ${statusMsg ? renderAlert({ variant: statusIsError ? 'danger' : 'success', message: statusMsg }) : ''}
 
         <div class="bo-card">
           <div class="bo-form-header">

@@ -6,6 +6,7 @@ import {
   GALLERY_ARCHITECTURAL_PRESETS,
   getGalleryArchitecturalPreset,
   initGlobalTooltips,
+  renderAlert,
   renderEntityIcon,
   renderIcon,
   renderPropertyIcon,
@@ -21,7 +22,7 @@ import { api, type ApiEntity } from './api.js';
 import { renderBackofficeAuthScreen } from './authViews.js';
 import { mountUsersPanel } from './usersPanel.js';
 import { mountEmailTemplatesPanel } from './emailTemplatesPanel.js';
-import { mountAuthMailSettingsPanel } from './authMailSettingsPanel.js';
+import { mountSettingsPanel } from './settingsPanel.js';
 import { mountDashboardPanel } from './dashboardPanel.js';
 import { mountSalesPanel, type SalePrefill } from './salesPanel.js';
 import { mountExhibitionCallsPanel } from './exhibitionCallsPanel.js';
@@ -99,7 +100,7 @@ const NAV_ITEMS: { id: SectionId; labelKey: TranslationKey; ownerOnly?: boolean 
   { id: 'subscribers', labelKey: 'backoffice.nav.subscribers' },
   { id: 'users', labelKey: 'backoffice.nav.users' },
   { id: 'emailTemplates', labelKey: 'backoffice.nav.emailTemplates' },
-  { id: 'authMailSettings', labelKey: 'backoffice.nav.authMailSettings', ownerOnly: true },
+  { id: 'settings', labelKey: 'backoffice.nav.settings', ownerOnly: true },
 ];
 
 const BASE_PATH = normalizeBasePath(
@@ -310,8 +311,8 @@ async function mountSection(main: HTMLElement, route: BackofficeRoute, token: nu
       await mountEmailTemplatesPanel(main, t, locale);
       return;
     }
-    if (section === 'authMailSettings') {
-      await mountAuthMailSettingsPanel(main, t, locale);
+    if (section === 'settings') {
+      await mountSettingsPanel(main, t, locale);
       return;
     }
     if (section === 'sales') {
@@ -1853,11 +1854,11 @@ function renderMasterForm(
         </fieldset>
         <fieldset class="bo-fieldset">
           <legend>${escapeHtml(t('backoffice.artists.commissionSection'))}</legend>
+          ${renderAlert({ variant: 'info', compact: true, message: t('backoffice.artists.defaultCommissionHint') })}
           <div class="bo-row">
             <div class="bo-field">
               <label>${escapeHtml(t('backoffice.artists.defaultCommissionPct'))}</label>
               <input name="defaultCommissionPct" type="number" min="0" max="100" step="0.1" value="${typeof selected?.defaultCommissionBps === 'number' ? escapeHtml(String(selected.defaultCommissionBps / 100)) : ''}" />
-              <small class="bo-muted">${escapeHtml(t('backoffice.artists.defaultCommissionHint'))}</small>
             </div>
             <div class="bo-field">
               <label>${escapeHtml(t('backoffice.artists.commissionBase'))}</label>

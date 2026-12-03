@@ -1,4 +1,5 @@
 import {
+  renderAlert,
   renderEntityIcon,
   renderIcon,
   renderPropertyIcon,
@@ -70,7 +71,7 @@ export async function mountUsersPanel(
 
     container.innerHTML = `
       <div class="bo-grid">
-        ${statusMsg ? `<p class="${statusIsError ? 'bo-error-banner' : 'bo-success-banner'}">${escapeHtml(statusMsg)}</p>` : ''}
+        ${statusMsg ? renderAlert({ variant: statusIsError ? 'danger' : 'success', message: statusMsg }) : ''}
 
         <div class="bo-grid-2">
           ${
@@ -121,7 +122,7 @@ export async function mountUsersPanel(
             <h2 class="bo-list-title bo-heading-icon">
               ${renderEntityIcon('users', { size: 18 })}
               ${escapeHtml(t('backoffice.users.title'))}
-              <span class="bo-count-badge">${sorted.length}</span>
+              <span class="bo-badge bo-badge--count">${sorted.length}</span>
             </h2>
             <div class="bo-list-controls">
               ${

@@ -32,12 +32,15 @@
 
 ## Key Features
 
-- **Real-Time 3D Viewer (`/`):** Interactive Babylon.js gallery spaces with customizable room layouts, lighting, guided camera tours, ambient audio, artwork detail modals, and WebXR/VR support.
-- **Curatorial Backoffice (`/backoffice`):** Manage exhibitions, artworks, 3D placements, decorations, themes, open calls, user roles, and mail/authentication settings.
-- **Artist Portal (`/artist`):** Dedicated workspace for artists to manage their portfolio, upload artworks, and submit works to open calls.
+- **Real-Time 3D Viewer (`/`):** Interactive Babylon.js gallery spaces with customizable room layouts, lighting, guided camera tours, ambient audio, artwork detail modals with localized purchase/shipping modalities, and WebXR/VR support.
+- **Curatorial Backoffice (`/backoffice`):** Unified Dashboard, exhibition & 3D placement editor, artwork inventory, decorations, themes, open calls, opportunity pipeline, sales ledger & artist payouts, user roles, and commerce/mail/auth settings.
+- **Artist Portal (`/artist`):** Dedicated workspace for artists to manage their portfolio, upload artworks, submit works to open calls, and review their own privacy-safe artwork telemetry, sales, and payout settlements (`/artist/sales`, strictly without buyer PII).
+- **Flexible Commerce Modes & Sales Ledger:** Configure exhibitions as non-commercial showcases (`showcase`), personal inquiry flows (`inquiry`), or external shop showcases (`external` / `mixed`). Define gallery/artist commission splits (`gross`, `net_after_tax`, `net_after_fees`) with cascade overrides, record immutable accounting snapshots per sale, track artist payouts, and export accountant-ready UTF-8 BOM CSV reports.
+- **Privacy-First Telemetry:** Cookie-free visitor analytics using daily rotating HMAC hashes (no cookies, no PII) measuring exhibition views, artwork inspections, external shop clicks, and inquiry conversions.
+- **WordPress / WooCommerce & Webhook Integration:** Automatic UTM tagging on external buy links, HMAC-SHA256 signed outbound webhooks (`inquiry.created`, `sale.created`, `sale.updated`), and an idempotent inbound endpoint (`POST /api/webhooks/external-sale`) to sync external shop orders and edition stock.
 - **Flexible Authentication:** Email/password login with automatic first-run owner setup, Google OAuth, and generic OpenID Connect (OIDC).
 - **Storage & Transactional Mail:** Local filesystem or S3-compatible object storage, automatic image processing with Sharp, and SMTP email delivery (configurable via `.env` or Backoffice).
-- **Built-In i18n:** Full English (`en`) and German (`de`) support across UI and email templates, with automatic browser locale detection and fallback to English.
+- **Built-In i18n:** Full English (`en`) and German (`de`) support across UI, purchase modalities, CSV exports, and email templates, with automatic browser locale detection and fallback to English.
 
 ## Quickstart with Docker (Recommended)
 
@@ -112,6 +115,14 @@ Key environment variables:
 | `STORAGE_DRIVER` | `local` (default) or `s3` (with `S3_*` variables) |
 | `GOOGLE_CLIENT_ID` / `OIDC_ISSUER` | Optional OAuth / OpenID Connect SSO (also configurable in Backoffice) |
 | `SMTP_HOST` / `SMTP_FROM` | Optional SMTP server for transactional emails (also configurable in Backoffice) |
+| `CMS_API_KEY` | Optional API key for CMS / external shop webhook authentication (`x-api-key`) |
+
+## Commerce, Telemetry & External Shop Webhooks
+
+- **Exhibition Commerce Modes:** Each exhibition can be configured in the Backoffice as `showcase` (hides prices & buy buttons), `inquiry` (personal gallery consultation), `external` (redirects to WordPress/WooCommerce with automatic `utm_source`/`utm_medium`/`utm_campaign`/`utm_content` tags), or `mixed`. Gallery-wide default purchase, shipping, and pickup terms (`de`/`en`) can be overridden per exhibition and are displayed transparently in the 3D artwork modal.
+- **Commission & Accounting Ledger:** Commission rates resolve via `exhibition call override → artist default → gallery default`. Recording a sale (manually, from an inquiry, or via external webhook) freezes an immutable snapshot (gross, net, VAT, fees, gallery share, artist share) and updates edition stock. Both Backoffice (`/api/admin/sales/export.csv`) and Artist Portal (`/api/artist/sales/export.csv`, without buyer PII) provide localized CSV exports.
+- **Inbound External Sale Webhook (`POST /api/webhooks/external-sale`):** Authenticate with either `X-ArtGallery-Signature` + `X-ArtGallery-Timestamp` (HMAC-SHA256 using the shared secret configured in Backoffice Settings) or `x-api-key` (`CMS_API_KEY`). Artworks can be matched by `artworkId`, `artworkSlug`, or `artworkExternalId`, and duplicate retries are safely deduplicated via `externalOrderId`.
+- **Outbound Webhooks:** Configure one or more target URLs and a shared HMAC secret in **Backoffice → Settings** to receive signed `POST` events for `inquiry.created`, `sale.created`, and `sale.updated`.
 
 ## Local Development
 

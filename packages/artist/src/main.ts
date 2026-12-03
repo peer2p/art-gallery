@@ -6,6 +6,7 @@ import {
   evaluateArtworkUploadQuality,
   formatBpsPercent,
   formatCents,
+  renderAlert,
   renderIcon,
   type ProfileCompletenessResult,
   type TranslationKey,
@@ -507,7 +508,7 @@ async function renderPortalShell(root: HTMLElement): Promise<void> {
 
         <section class="ap-card">
           <h3>${escapeHtml(t('artist.sales.settlementsSection'))}</h3>
-          <p class="ap-muted">${escapeHtml(t('artist.sales.privacyNote'))}</p>
+          ${renderAlert({ variant: 'info', compact: true, message: t('artist.sales.privacyNote') })}
           <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin:10px 0 16px;">
             <div class="bo-card" style="margin:0;padding:12px;">
               <div class="ap-muted" style="font-size:12px;">${escapeHtml(t('artist.sales.soldCount'))}</div>
@@ -570,7 +571,7 @@ async function renderPortalShell(root: HTMLElement): Promise<void> {
         </section>
       `;
     } catch (err) {
-      main.innerHTML = `<div class="ap-card"><p class="bo-error-banner">${escapeHtml(err instanceof Error ? err.message : String(err))}</p></div>`;
+      main.innerHTML = `<div class="ap-card">${renderAlert({ variant: 'danger', message: err instanceof Error ? err.message : String(err) })}</div>`;
     }
   };
 
@@ -578,7 +579,7 @@ async function renderPortalShell(root: HTMLElement): Promise<void> {
     const c = profileData.completeness;
     main.innerHTML = `
       <h2>${escapeHtml(t('artist.dashboard.welcome', { name: profileData.artist.name }))}</h2>
-      ${statusBanner ? `<div class="ap-banner ap-banner--success">${escapeHtml(statusBanner)}</div>` : ''}
+      ${statusBanner ? renderAlert({ variant: 'success', message: statusBanner }) : ''}
 
       <section class="ap-card">
         <h3>${escapeHtml(t('artist.dashboard.completenessTitle'))}</h3>

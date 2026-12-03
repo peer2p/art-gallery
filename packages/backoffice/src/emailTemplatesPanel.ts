@@ -1,4 +1,5 @@
 import {
+  renderAlert,
   renderEntityIcon,
   renderIcon,
   renderPropertyIcon,
@@ -8,6 +9,83 @@ import {
 } from '@art-gallery/shared';
 import { api } from './api.js';
 import { bindHelpTriggers, renderHelpButton } from './helpDialog.js';
+import { bindHtmlEditors, insertHtmlEditorText, renderHtmlEditorField } from './htmlEditor.js';
+
+export interface MasterLayoutColors {
+  headerBg: string;
+  pageBg: string;
+  cardBg: string;
+  textColor: string;
+  footerBg: string;
+}
+
+const DEFAULT_LAYOUT_COLORS: MasterLayoutColors = {
+  headerBg: '#1f2937',
+  pageBg: '#f4f3ef',
+  cardBg: '#ffffff',
+  textColor: '#1f2328',
+  footerBg: '#faf9f6',
+};
+
+/**
+ * Extracts inline style hex colors from the email master_layout HTML.
+ */
+export function extractMasterLayoutColors(html: string): MasterLayoutColors {
+  const pageMatch = html.match(/<body[^>]*background-color:\s*(#[0-9a-fA-F]{6})/i);
+  const cardMatch = html.match(/width="600"[^>]*background-color:\s*(#[0-9a-fA-F]{6})/i);
+  const headerMatch = html.match(/<td[^>]*style="[^"]*background-color:\s*(#[0-9a-fA-F]{6})[^"]*padding:\s*24px/i);
+  const textMatch = html.match(/<td[^>]*style="[^"]*padding:\s*32px[^"]*color:\s*(#[0-9a-fA-F]{6})/i);
+  const footerMatch = html.match(/<td[^>]*style="[^"]*padding:\s*20px 32px[^"]*background-color:\s*(#[0-9a-fA-F]{6})/i);
+
+  return {
+    headerBg: headerMatch?.[1] ?? DEFAULT_LAYOUT_COLORS.headerBg,
+    pageBg: pageMatch?.[1] ?? DEFAULT_LAYOUT_COLORS.pageBg,
+    cardBg: cardMatch?.[1] ?? DEFAULT_LAYOUT_COLORS.cardBg,
+    textColor: textMatch?.[1] ?? DEFAULT_LAYOUT_COLORS.textColor,
+    footerBg: footerMatch?.[1] ?? DEFAULT_LAYOUT_COLORS.footerBg,
+  };
+}
+
+/**
+ * Applies chosen layout colors to the email master_layout HTML while preserving its table structure and placeholders.
+ */
+export function applyMasterLayoutColors(html: string, colors: MasterLayoutColors): string {
+  let out = html;
+  // Page background on <body> and outer 100% wrapper table
+  out = out.replace(
+    /(<body[^>]*background-color:\s*)(#[0-9a-fA-F]{6})/i,
+    `$1${colors.pageBg}`,
+  );
+  out = out.replace(
+    /(width="100%"[^>]*background-color:\s*)(#[0-9a-fA-F]{6})/i,
+    `$1${colors.pageBg}`,
+  );
+  // Card background on 600px container table
+  out = out.replace(
+    /(width="600"[^>]*background-color:\s*)(#[0-9a-fA-F]{6})/i,
+    `$1${colors.cardBg}`,
+  );
+  // Header background (replaces either {{accentColor}} or a hex color in the 24px-padded header cell)
+  out = out.replace(
+    /(<td[^>]*style="[^"]*background-color:\s*)(?:\{\{accentColor\}\}|#[0-9a-fA-F]{6})([^"]*padding:\s*24px)/i,
+    `$1${colors.headerBg}$2`,
+  );
+  // Body text color on <body> and 32px-padded content cell
+  out = out.replace(
+    /(<body[^>]*;color:\s*)(#[0-9a-fA-F]{6})/i,
+    `$1${colors.textColor}`,
+  );
+  out = out.replace(
+    /(<td[^>]*style="[^"]*padding:\s*32px[^"]*color:\s*)(#[0-9a-fA-F]{6})/i,
+    `$1${colors.textColor}`,
+  );
+  // Footer background on 20px 32px footer cell
+  out = out.replace(
+    /(<td[^>]*style="[^"]*padding:\s*20px 32px[^"]*background-color:\s*)(#[0-9a-fA-F]{6})/i,
+    `$1${colors.footerBg}`,
+  );
+  return out;
+}
 
 function escapeHtml(input: string): string {
   return String(input ?? '')
@@ -88,7 +166,7 @@ export async function mountEmailTemplatesPanel(
 
     container.innerHTML = `
       <div class="bo-grid">
-        ${statusMsg ? `<p class="${statusIsError ? 'bo-error-banner' : 'bo-success-banner'}">${escapeHtml(statusMsg)}</p>` : ''}
+        ${statusMsg ? renderAlert({ variant: statusIsError ? 'danger' : 'success', message: statusMsg }) : ''}
 
         <div class="bo-grid-2">
           <form class="bo-card" data-tpl-form>
@@ -134,7 +212,46 @@ export async function mountEmailTemplatesPanel(
 
             <div class="bo-field">
               <label for="tpl-body">${renderIcon('file-text', { size: 14 })} ${escapeHtml(t('backoffice.emailTemplates.bodyLabel'))}</label>
-              <textarea id="tpl-body" name="bodyHtml" rows="14" class="bo-code-textarea" required>${escapeHtml(current.bodyHtml)}</textarea>
+              ${
+                current.key === 'master_layout'
+                  ? (() => {
+                      const colors = extractMasterLayoutColors(current.bodyHtml);
+                      return `
+                        ${renderAlert({
+                          variant: 'info',
+                          compact: true,
+                          message: t('backoffice.emailTemplates.layoutSourceHint'),
+                        })}
+                        <fieldset class="bo-fieldset" style="margin-bottom:12px;">
+                          <legend>${escapeHtml(t('backoffice.emailTemplates.layoutColorsHeading'))}</legend>
+                          <div class="bo-row">
+                            <div class="bo-field">
+                              <label>${escapeHtml(t('backoffice.emailTemplates.layoutHeaderBg'))}</label>
+                              <div class="bo-color-control"><input type="color" data-layout-color="headerBg" value="${escapeHtml(colors.headerBg)}" /></div>
+                            </div>
+                            <div class="bo-field">
+                              <label>${escapeHtml(t('backoffice.emailTemplates.layoutPageBg'))}</label>
+                              <div class="bo-color-control"><input type="color" data-layout-color="pageBg" value="${escapeHtml(colors.pageBg)}" /></div>
+                            </div>
+                            <div class="bo-field">
+                              <label>${escapeHtml(t('backoffice.emailTemplates.layoutCardBg'))}</label>
+                              <div class="bo-color-control"><input type="color" data-layout-color="cardBg" value="${escapeHtml(colors.cardBg)}" /></div>
+                            </div>
+                            <div class="bo-field">
+                              <label>${escapeHtml(t('backoffice.emailTemplates.layoutTextColor'))}</label>
+                              <div class="bo-color-control"><input type="color" data-layout-color="textColor" value="${escapeHtml(colors.textColor)}" /></div>
+                            </div>
+                            <div class="bo-field">
+                              <label>${escapeHtml(t('backoffice.emailTemplates.layoutFooterBg'))}</label>
+                              <div class="bo-color-control"><input type="color" data-layout-color="footerBg" value="${escapeHtml(colors.footerBg)}" /></div>
+                            </div>
+                          </div>
+                        </fieldset>
+                        <textarea id="tpl-body" name="bodyHtml" rows="14" class="bo-code-textarea" required>${escapeHtml(current.bodyHtml)}</textarea>
+                      `;
+                    })()
+                  : renderHtmlEditorField('bodyHtml', current.bodyHtml, t)
+              }
             </div>
 
             <div class="bo-inline-actions">
@@ -165,7 +282,7 @@ export async function mountEmailTemplatesPanel(
             <h2 class="bo-list-title bo-heading-icon">
               ${renderIcon('list', { size: 18 })}
               ${escapeHtml(t('backoffice.emailTemplates.logsTitle'))}
-              <span class="bo-count-badge">${sortedLogs.length}</span>
+              <span class="bo-badge bo-badge--count">${sortedLogs.length}</span>
             </h2>
             <div class="bo-list-controls">
               ${
@@ -242,6 +359,9 @@ export async function mountEmailTemplatesPanel(
     `;
 
     bindHelpTriggers(container, t);
+    if (current.key !== 'master_layout') {
+      bindHtmlEditors(container, t);
+    }
 
     const iframe = container.querySelector<HTMLIFrameElement>('[data-preview-iframe]');
     if (iframe) iframe.srcdoc = preview.html;
@@ -268,21 +388,10 @@ export async function mountEmailTemplatesPanel(
       });
     });
 
-    const textarea = container.querySelector<HTMLTextAreaElement>('#tpl-body');
+    const textarea = container.querySelector<HTMLTextAreaElement>('[name="bodyHtml"]');
     const subjectInput = container.querySelector<HTMLInputElement>('#tpl-subject');
 
-    container.querySelectorAll<HTMLButtonElement>('[data-insert-placeholder]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const token = btn.dataset.insertPlaceholder ?? '';
-        if (!textarea) return;
-        const start = textarea.selectionStart ?? textarea.value.length;
-        const end = textarea.selectionEnd ?? textarea.value.length;
-        textarea.value = `${textarea.value.slice(0, start)}${token}${textarea.value.slice(end)}`;
-        textarea.focus();
-      });
-    });
-
-    container.querySelector('[data-tpl-preview-btn]')?.addEventListener('click', async () => {
+    const refreshPreview = async () => {
       if (!textarea || !subjectInput) return;
       preview = await api.previewEmailTemplate({
         key: selectedKey,
@@ -293,6 +402,51 @@ export async function mountEmailTemplatesPanel(
       const subjEl = container.querySelector('[data-preview-subject]');
       if (subjEl) subjEl.textContent = preview.subject;
       if (iframe) iframe.srcdoc = preview.html;
+    };
+
+    if (current.key === 'master_layout' && textarea) {
+      const colorInputs = container.querySelectorAll<HTMLInputElement>('[data-layout-color]');
+      colorInputs.forEach((input) => {
+        input.addEventListener('input', () => {
+          const colors: MasterLayoutColors = {
+            headerBg:
+              container.querySelector<HTMLInputElement>('[data-layout-color="headerBg"]')?.value ??
+              DEFAULT_LAYOUT_COLORS.headerBg,
+            pageBg:
+              container.querySelector<HTMLInputElement>('[data-layout-color="pageBg"]')?.value ??
+              DEFAULT_LAYOUT_COLORS.pageBg,
+            cardBg:
+              container.querySelector<HTMLInputElement>('[data-layout-color="cardBg"]')?.value ??
+              DEFAULT_LAYOUT_COLORS.cardBg,
+            textColor:
+              container.querySelector<HTMLInputElement>('[data-layout-color="textColor"]')?.value ??
+              DEFAULT_LAYOUT_COLORS.textColor,
+            footerBg:
+              container.querySelector<HTMLInputElement>('[data-layout-color="footerBg"]')?.value ??
+              DEFAULT_LAYOUT_COLORS.footerBg,
+          };
+          textarea.value = applyMasterLayoutColors(textarea.value, colors);
+          void refreshPreview();
+        });
+      });
+    }
+
+    container.querySelectorAll<HTMLButtonElement>('[data-insert-placeholder]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const token = btn.dataset.insertPlaceholder ?? '';
+        if (current.key !== 'master_layout' && insertHtmlEditorText(container, 'bodyHtml', token)) {
+          return;
+        }
+        if (!textarea) return;
+        const start = textarea.selectionStart ?? textarea.value.length;
+        const end = textarea.selectionEnd ?? textarea.value.length;
+        textarea.value = `${textarea.value.slice(0, start)}${token}${textarea.value.slice(end)}`;
+        textarea.focus();
+      });
+    });
+
+    container.querySelector('[data-tpl-preview-btn]')?.addEventListener('click', () => {
+      void refreshPreview();
     });
 
     container.querySelector<HTMLFormElement>('[data-tpl-form]')?.addEventListener('submit', async (e) => {

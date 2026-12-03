@@ -48,14 +48,8 @@ body {
 
 .ap-layout {
   display: grid;
-  grid-template-columns: 240px 1fr;
+  grid-template-columns: 260px 1fr;
   min-height: 100vh;
-}
-
-@media (max-width: 820px) {
-  .ap-layout {
-    grid-template-columns: 1fr;
-  }
 }
 
 .ap-sidebar {
@@ -65,6 +59,20 @@ body {
   display: flex;
   flex-direction: column;
   gap: 16px;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  overflow-y: auto;
+}
+
+@media (max-width: 820px) {
+  .ap-layout {
+    grid-template-columns: 1fr;
+  }
+  .ap-sidebar {
+    position: static;
+    height: auto;
+  }
 }
 
 .ap-sidebar h1 {
@@ -91,6 +99,7 @@ body {
   font-size: 0.95rem;
   text-align: left;
   text-decoration: none;
+  white-space: nowrap;
 }
 
 .ap-nav-btn[data-active='true'],

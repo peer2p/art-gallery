@@ -855,7 +855,7 @@ export interface TranslationDictionary {
 
   'backoffice.nav.users': string;
   'backoffice.nav.emailTemplates': string;
-  'backoffice.nav.authMailSettings': string;
+  'backoffice.nav.settings': string;
 
   'backoffice.users.title': string;
   'backoffice.users.inviteStaff': string;
@@ -899,7 +899,7 @@ export interface TranslationDictionary {
   'backoffice.emailTemplates.keys.newsletter_confirm': string;
   'backoffice.emailTemplates.keys.call_for_works': string;
 
-  'backoffice.settings.authMailTitle': string;
+  'backoffice.settings.title': string;
   'backoffice.settings.smtpHeading': string;
   'backoffice.settings.smtpHost': string;
   'backoffice.settings.smtpPort': string;
@@ -936,9 +936,9 @@ export interface TranslationDictionary {
   'backoffice.help.emailTemplates.title': string;
   'backoffice.help.emailTemplates.intro': string;
   'backoffice.help.emailTemplates.tips': string;
-  'backoffice.help.authMailSettings.title': string;
-  'backoffice.help.authMailSettings.intro': string;
-  'backoffice.help.authMailSettings.tips': string;
+  'backoffice.help.settings.title': string;
+  'backoffice.help.settings.intro': string;
+  'backoffice.help.settings.tips': string;
 
   'artist.portalTitle': string;
   'artist.nav.dashboard': string;
@@ -1205,6 +1205,14 @@ export interface TranslationDictionary {
   'artist.sales.exportCsv': string;
   'artist.sales.empty': string;
   'artist.sales.privacyNote': string;
+
+  'backoffice.emailTemplates.layoutColorsHeading': string;
+  'backoffice.emailTemplates.layoutHeaderBg': string;
+  'backoffice.emailTemplates.layoutPageBg': string;
+  'backoffice.emailTemplates.layoutCardBg': string;
+  'backoffice.emailTemplates.layoutTextColor': string;
+  'backoffice.emailTemplates.layoutFooterBg': string;
+  'backoffice.emailTemplates.layoutSourceHint': string;
 }
 
 export type TranslationKey = keyof TranslationDictionary;

@@ -1,4 +1,6 @@
 import {
+  AlertCircle,
+  AlertTriangle,
   Armchair,
   ArrowDown,
   ArrowLeft,
@@ -97,6 +99,8 @@ export const APP_ICONS = {
   bell: Bell,
 
   // Cross-cutting properties
+  'alert-circle': AlertCircle,
+  'alert-triangle': AlertTriangle,
   type: Type,
   link: Link2,
   'file-text': FileText,
@@ -184,7 +188,7 @@ export type EntityIconKey =
   | 'subscribers'
   | 'users'
   | 'emailTemplates'
-  | 'authMailSettings';
+  | 'settings';
 
 /**
  * Consistent Lucide icon mapping for every backoffice entity (used in nav, form headers, and list titles).
@@ -205,7 +209,7 @@ export const ENTITY_ICON_MAP: Record<EntityIconKey, AppIconName> = {
   subscribers: 'bell',
   users: 'user',
   emailTemplates: 'mail',
-  authMailSettings: 'sliders',
+  settings: 'sliders',
 };
 
 /**

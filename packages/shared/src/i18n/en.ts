@@ -842,7 +842,7 @@ export const en: TranslationDictionary = {
 
   'backoffice.nav.users': 'Users',
   'backoffice.nav.emailTemplates': 'Email Templates',
-  'backoffice.nav.authMailSettings': 'Mail & Auth',
+  'backoffice.nav.settings': 'Settings',
 
   'backoffice.users.title': 'User Management',
   'backoffice.users.inviteStaff': 'Invite Staff Member',
@@ -886,7 +886,7 @@ export const en: TranslationDictionary = {
   'backoffice.emailTemplates.keys.newsletter_confirm': 'Newsletter Double Opt-In',
   'backoffice.emailTemplates.keys.call_for_works': 'Exhibition Call for Works (to Artist)',
 
-  'backoffice.settings.authMailTitle': 'SMTP Mail & OAuth / OIDC Settings',
+  'backoffice.settings.title': 'Settings',
   'backoffice.settings.smtpHeading': 'SMTP Server Configuration',
   'backoffice.settings.smtpHost': 'SMTP Host',
   'backoffice.settings.smtpPort': 'SMTP Port',
@@ -923,9 +923,11 @@ export const en: TranslationDictionary = {
   'backoffice.help.emailTemplates.title': 'Email Templates & Logs',
   'backoffice.help.emailTemplates.intro': 'Customize the shared HTML master layout and individual notification emails in English and German.',
   'backoffice.help.emailTemplates.tips': 'Edit the Master HTML Layout once to apply consistent branding across all outgoing emails.\nClick placeholder chips to insert dynamic fields safely without broken markup.\nUse the Desktop/Mobile preview and Test Email button to verify formatting before saving.',
-  'backoffice.help.authMailSettings.title': 'Mail & Auth Settings',
-  'backoffice.help.authMailSettings.intro': 'Configure SMTP delivery and Single Sign-On (Google OAuth / generic OpenID Connect) directly from the backoffice.',
-  'backoffice.help.authMailSettings.tips': 'Values saved here override environment variables from .env.\nLeave secret fields blank to keep already stored secrets unchanged.\nSend a test email after saving to verify your SMTP credentials.',
+  'backoffice.help.settings.title': 'Gallery Settings',
+  'backoffice.help.settings.intro':
+    'Central configuration for SMTP mail delivery, Single Sign-On (Google OAuth / OpenID Connect), default currency, tax and commission rates, localized purchase modalities, and external shop webhooks (WordPress / WooCommerce).',
+  'backoffice.help.settings.tips':
+    'Values saved here override environment variables from .env.\nLeave password or secret fields blank to keep existing secrets unchanged.\nConfigure default commission and tax rates once here — you can still override commission per artist or exhibition.\nUse the inbound webhook endpoint and shared HMAC secret to sync completed orders from WordPress/WooCommerce.',
 
   // --- Artist Portal (/artist) ---
   'artist.portalTitle': 'Artist Portal',
@@ -1199,4 +1201,13 @@ export const en: TranslationDictionary = {
   'artist.sales.exportCsv': 'Export My CSV',
   'artist.sales.empty': 'No sales recorded for your artworks yet.',
   'artist.sales.privacyNote': 'For data privacy reasons, buyer contact details are managed exclusively by the gallery.',
+
+  'backoffice.emailTemplates.layoutColorsHeading': 'Layout Colors',
+  'backoffice.emailTemplates.layoutHeaderBg': 'Header background',
+  'backoffice.emailTemplates.layoutPageBg': 'Page background',
+  'backoffice.emailTemplates.layoutCardBg': 'Card background',
+  'backoffice.emailTemplates.layoutTextColor': 'Body text color',
+  'backoffice.emailTemplates.layoutFooterBg': 'Footer background',
+  'backoffice.emailTemplates.layoutSourceHint':
+    'The master layout wraps all outgoing emails with your header, logo, and footer. Adjust colors above or edit the HTML structure directly below.',
 };

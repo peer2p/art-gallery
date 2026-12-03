@@ -842,7 +842,7 @@ export const de: TranslationDictionary = {
 
   'backoffice.nav.users': 'Benutzer',
   'backoffice.nav.emailTemplates': 'E-Mail-Vorlagen',
-  'backoffice.nav.authMailSettings': 'Mail & Auth',
+  'backoffice.nav.settings': 'Einstellungen',
 
   'backoffice.users.title': 'Benutzerverwaltung',
   'backoffice.users.inviteStaff': 'Mitarbeiter einladen',
@@ -886,7 +886,7 @@ export const de: TranslationDictionary = {
   'backoffice.emailTemplates.keys.newsletter_confirm': 'Newsletter Double-Opt-In',
   'backoffice.emailTemplates.keys.call_for_works': 'Werk-Einreichung für Ausstellung (an Künstler)',
 
-  'backoffice.settings.authMailTitle': 'SMTP-Mail & OAuth / OIDC-Einstellungen',
+  'backoffice.settings.title': 'Einstellungen',
   'backoffice.settings.smtpHeading': 'SMTP-Server-Konfiguration',
   'backoffice.settings.smtpHost': 'SMTP-Host',
   'backoffice.settings.smtpPort': 'SMTP-Port',
@@ -923,9 +923,11 @@ export const de: TranslationDictionary = {
   'backoffice.help.emailTemplates.title': 'E-Mail-Vorlagen & Protokolle',
   'backoffice.help.emailTemplates.intro': 'Gestalten Sie das gemeinsame HTML-Master-Layout und alle Benachrichtigungs-E-Mails auf Deutsch und Englisch.',
   'backoffice.help.emailTemplates.tips': 'Bearbeiten Sie das Master-HTML-Layout einmalig für ein einheitliches Branding aller E-Mails.\nKlicken Sie auf die Platzhalter-Chips, um dynamische Felder sicher einzufügen.\nPrüfen Sie das Ergebnis mit der Desktop-/Mobil-Vorschau und dem Test-E-Mail-Button.',
-  'backoffice.help.authMailSettings.title': 'Mail- & Auth-Einstellungen',
-  'backoffice.help.authMailSettings.intro': 'Konfigurieren Sie SMTP-Versand und Single Sign-On (Google OAuth / OpenID Connect) direkt im Backoffice.',
-  'backoffice.help.authMailSettings.tips': 'Hier gespeicherte Werte überschreiben die Umgebungsvariablen aus der .env-Datei.\nLassen Sie Passwort-/Secret-Felder leer, um bestehende Geheimnisse beizubehalten.\nSenden Sie nach dem Speichern eine Test-E-Mail, um die SMTP-Daten zu prüfen.',
+  'backoffice.help.settings.title': 'Galerie-Einstellungen',
+  'backoffice.help.settings.intro':
+    'Zentrale Konfiguration für SMTP-Mailversand, Single Sign-On (Google OAuth / OpenID Connect), Standard-Währung, USt.-Satz, Galerie-Provision, Standard-Kaufmodalitäten (DE/EN) sowie externe Shop-Webhooks (WordPress / WooCommerce).',
+  'backoffice.help.settings.tips':
+    'Hier gespeicherte Werte überschreiben die Umgebungsvariablen aus der .env-Datei.\nLassen Sie Passwort-/Secret-Felder leer, um bestehende Geheimnisse beizubehalten.\nStandard-Provision und USt. gelten als Vorgabe und können pro Künstler oder Ausstellung überschrieben werden.\nNutzen Sie den eingehenden Webhook-Endpunkt samt HMAC-Secret, um externe Shop-Bestellungen (z. B. WooCommerce) automatisch zu synchronisieren.',
 
   // --- Artist Portal (/artist) ---
   'artist.portalTitle': 'Künstlerportal',
@@ -1199,4 +1201,13 @@ export const de: TranslationDictionary = {
   'artist.sales.exportCsv': 'Meine CSV exportieren',
   'artist.sales.empty': 'Für deine Werke wurden noch keine Verkäufe erfasst.',
   'artist.sales.privacyNote': 'Aus Datenschutzgründen werden Käufer-Kontaktdaten ausschließlich von der Galerie verwaltet.',
+
+  'backoffice.emailTemplates.layoutColorsHeading': 'Layout-Farben',
+  'backoffice.emailTemplates.layoutHeaderBg': 'Kopfzeilen-Hintergrund',
+  'backoffice.emailTemplates.layoutPageBg': 'Seiten-Hintergrund',
+  'backoffice.emailTemplates.layoutCardBg': 'Karten-Hintergrund',
+  'backoffice.emailTemplates.layoutTextColor': 'Textfarbe',
+  'backoffice.emailTemplates.layoutFooterBg': 'Fußzeilen-Hintergrund',
+  'backoffice.emailTemplates.layoutSourceHint':
+    'Das Master-Layout umschließt alle ausgehenden E-Mails mit Kopfzeile, Logo und Fußzeile. Passen Sie oben die Farben an oder bearbeiten Sie das HTML direkt darunter.',
 };

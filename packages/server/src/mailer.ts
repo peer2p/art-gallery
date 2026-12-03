@@ -114,7 +114,7 @@ export class MailService {
             );
           }
           if (gallerist.logoAssetId) {
-            const logoUrl = `${this.config.PUBLIC_URL.replace(/\/+$/, '')}/api/assets/${gallerist.logoAssetId}/original`;
+            const logoUrl = `${this.config.PUBLIC_URL.replace(/\/+$/, '')}/api/assets/${gallerist.logoAssetId}/file`;
             logoHtml = `<img src="${escapeEmailHtml(logoUrl)}" alt="${escapeEmailHtml(galleryTitle)}" style="max-height:40px;max-width:180px;display:block;margin-bottom:8px;" />`;
           }
         }

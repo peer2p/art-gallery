@@ -44,6 +44,29 @@ export function normalizeQuillHtml(rawHtml: string): string {
   return sanitizeHtml(cleaned);
 }
 
+const editorInserters = new WeakMap<HTMLElement, (text: string) => void>();
+
+/**
+ * Inserts plain text (e.g. a template placeholder like `{{artistName}}`) at the current cursor
+ * position in either the visual Quill editor or the raw HTML source textarea.
+ */
+export function insertHtmlEditorText(root: ParentNode, fieldName: string, text: string): boolean {
+  const wrapper = root.querySelector<HTMLElement>(`[data-html-editor][data-field-name="${fieldName}"]`);
+  if (!wrapper) return false;
+  const inserter = editorInserters.get(wrapper);
+  if (inserter) {
+    inserter(text);
+    return true;
+  }
+  const textarea = wrapper.querySelector<HTMLTextAreaElement>('[data-html-textarea]');
+  if (!textarea) return false;
+  const start = textarea.selectionStart ?? textarea.value.length;
+  const end = textarea.selectionEnd ?? textarea.value.length;
+  textarea.value = `${textarea.value.slice(0, start)}${text}${textarea.value.slice(end)}`;
+  textarea.focus();
+  return true;
+}
+
 /**
  * Mounts Quill rich-text editors on all `[data-html-editor]` elements inside `root`
  * and keeps their hidden `<textarea>` elements synchronized for native `FormData` submission.
@@ -93,6 +116,22 @@ export function bindHtmlEditors(root: ParentNode, t: Translator): void {
     quill.on('text-change', syncFromQuill);
 
     let showingSource = false;
+
+    editorInserters.set(wrapper, (text: string) => {
+      if (showingSource || !quill) {
+        const start = textarea.selectionStart ?? textarea.value.length;
+        const end = textarea.selectionEnd ?? textarea.value.length;
+        textarea.value = `${textarea.value.slice(0, start)}${text}${textarea.value.slice(end)}`;
+        textarea.focus();
+      } else {
+        const sel = quill.getSelection(true);
+        const index = sel ? sel.index : Math.max(0, quill.getLength() - 1);
+        quill.insertText(index, text, 'user');
+        quill.setSelection(index + text.length, 0, 'silent');
+        syncFromQuill();
+      }
+    });
+
     toggleBtn?.addEventListener('click', () => {
       if (!quill) return;
       showingSource = !showingSource;

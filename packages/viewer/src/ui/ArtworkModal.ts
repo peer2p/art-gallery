@@ -1,6 +1,7 @@
 import { marked } from 'marked';
 import {
   appendUtmParams,
+  renderAlert,
   renderIcon,
   renderPropertyIcon,
   resolveLocalizedPurchaseTerms,
@@ -241,12 +242,17 @@ export class ArtworkModal {
             }
           </div>
 
-          <section class="ag-commerce-modalities" style="margin-top:12px;padding:10px 12px;border-radius:8px;background:rgba(127,127,127,0.08);font-size:0.9rem;">
-            <p class="ag-commerce-hint" style="margin:0;">${escapeHtml(this.t(commerceHintKey))}</p>
+          <section class="ag-commerce-modalities" style="margin-top:12px;">
+            ${renderAlert({
+              variant: 'info',
+              compact: true,
+              className: 'ag-commerce-hint',
+              message: this.t(commerceHintKey),
+            })}
             ${
               !isShowcase && hasDetailedTerms
                 ? `
-                  <details class="ag-purchase-terms" style="margin-top:8px;">
+                  <details class="ag-purchase-terms" style="margin-top:8px;padding:8px 12px;border-radius:8px;background:rgba(127,127,127,0.08);font-size:0.9rem;">
                     <summary style="cursor:pointer;font-weight:600;">${escapeHtml(this.t('viewer.purchaseTermsTitle'))}</summary>
                     <div style="margin-top:6px;display:flex;flex-direction:column;gap:6px;">
                       ${resolvedTerms.terms ? `<p style="margin:0;white-space:pre-line;">${escapeHtml(resolvedTerms.terms)}</p>` : ''}
