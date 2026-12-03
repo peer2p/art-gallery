@@ -179,7 +179,32 @@ export class ArtGalleryElement extends HTMLElement {
       </div>
     `;
 
-    this.modal = new ArtworkModal(apiBase, locale, t, this.payload.exhibition.themeConfig);
+    this.modal = new ArtworkModal(apiBase, locale, t, this.payload.exhibition.themeConfig, {
+      commerceMode: this.payload.exhibition.commerceMode,
+      hidePrices: this.payload.exhibition.hidePrices,
+      allowGeneralInquiries: this.payload.exhibition.allowGeneralInquiries,
+      purchaseTermsOverride: this.payload.exhibition.purchaseTermsOverride,
+      defaultPurchaseTerms: this.payload.exhibition.defaultPurchaseTerms,
+      termsUrl: this.payload.exhibition.termsUrl,
+      withdrawalPolicyUrl: this.payload.exhibition.withdrawalPolicyUrl,
+      utmSource: this.payload.exhibition.utmSource,
+      utmMedium: this.payload.exhibition.utmMedium,
+      exhibitionSlug: this.payload.exhibition.slug,
+    });
+
+    if (apiBase && this.payload.exhibition.id && typeof fetch === 'function') {
+      void fetch(`${apiBase}/api/public/analytics/event`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          eventType: 'exhibition_view',
+          exhibitionId: this.payload.exhibition.id,
+        }),
+        keepalive: true,
+      }).catch(() => {
+        // Best-effort privacy-first telemetry
+      });
+    }
 
     const guidedTourBtn = this.querySelector<HTMLButtonElement>('[data-guided-tour]');
     const updateGuidedTourButton = (state: GuidedTourState, currentIndex: number) => {

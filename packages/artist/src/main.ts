@@ -4,6 +4,8 @@ import {
   createTranslator,
   detectBrowserLocale,
   evaluateArtworkUploadQuality,
+  formatBpsPercent,
+  formatCents,
   renderIcon,
   type ProfileCompletenessResult,
   type TranslationKey,
@@ -379,9 +381,10 @@ async function renderPortalShell(root: HTMLElement): Promise<void> {
   const render = () => {
     cleanupEditors();
     const activeSection = activeRoute.section;
-    const navItems: Array<{ id: ArtistSectionId; icon: 'home' | 'image' | 'user'; labelKey: TranslationKey }> = [
+    const navItems: Array<{ id: ArtistSectionId; icon: 'home' | 'image' | 'bar-chart' | 'user'; labelKey: TranslationKey }> = [
       { id: 'dashboard', icon: 'home', labelKey: 'artist.nav.dashboard' },
       { id: 'artworks', icon: 'image', labelKey: 'artist.nav.artworks' },
+      { id: 'sales', icon: 'bar-chart', labelKey: 'artist.nav.sales' },
       { id: 'profile', icon: 'user', labelKey: 'artist.nav.profile' },
     ];
 
@@ -428,8 +431,146 @@ async function renderPortalShell(root: HTMLElement): Promise<void> {
       renderDashboard(main);
     } else if (activeSection === 'artworks') {
       renderArtworks(main, resolveEditingArtwork());
+    } else if (activeSection === 'sales') {
+      void renderStatsAndSales(main);
     } else {
       renderProfile(main);
+    }
+  };
+
+  const renderStatsAndSales = async (main: HTMLElement) => {
+    main.innerHTML = `<div class="ap-card">${escapeHtml(t('common.loading'))}</div>`;
+    try {
+      const data = await artistApi.getStatsAndSales();
+      const { telemetry, summary, sales } = data;
+      const csvUrl = artistApi.getSalesCsvExportUrl(locale);
+
+      main.innerHTML = `
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px;">
+          <h2 style="margin:0;">${escapeHtml(t('artist.sales.title'))}</h2>
+          <a class="bo-btn bo-btn--secondary" href="${escapeHtml(csvUrl)}" download>
+            ${renderIcon('file-text', { size: 15 })} ${escapeHtml(t('artist.sales.exportCsv'))}
+          </a>
+        </div>
+
+        <section class="ap-card">
+          <h3>${escapeHtml(t('artist.sales.telemetrySection'))}</h3>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin:10px 0 16px;">
+            <div class="bo-card" style="margin:0;padding:12px;">
+              <div class="ap-muted" style="font-size:12px;">${escapeHtml(t('artist.sales.totalInspects'))}</div>
+              <div style="font-size:20px;font-weight:700;">${telemetry.totalInspects}</div>
+            </div>
+            <div class="bo-card" style="margin:0;padding:12px;">
+              <div class="ap-muted" style="font-size:12px;">${escapeHtml(t('artist.sales.totalLikes'))}</div>
+              <div style="font-size:20px;font-weight:700;">${telemetry.totalLikes}</div>
+            </div>
+            <div class="bo-card" style="margin:0;padding:12px;">
+              <div class="ap-muted" style="font-size:12px;">${escapeHtml(t('artist.sales.totalInquiries'))}</div>
+              <div style="font-size:20px;font-weight:700;">${telemetry.totalInquiries}</div>
+            </div>
+          </div>
+
+          <h4>${escapeHtml(t('artist.sales.artworkPerformance'))}</h4>
+          ${
+            telemetry.artworkPerformance.length === 0
+              ? `<p class="ap-muted">${escapeHtml(t('artist.artworks.empty'))}</p>`
+              : `
+                <div style="overflow-x:auto;">
+                  <table class="bo-table">
+                    <thead>
+                      <tr>
+                        <th>${escapeHtml(t('backoffice.sales.colArtwork'))}</th>
+                        <th>${escapeHtml(t('backoffice.dashboard.colInspects'))}</th>
+                        <th>${escapeHtml(t('backoffice.dashboard.colLikes'))}</th>
+                        <th>${escapeHtml(t('backoffice.dashboard.colInquiries'))}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      ${telemetry.artworkPerformance
+                        .map(
+                          (row) => `
+                            <tr>
+                              <td><strong>${escapeHtml(row.title)}</strong></td>
+                              <td>${row.inspects}</td>
+                              <td>${row.likes}</td>
+                              <td>${row.inquiries}</td>
+                            </tr>
+                          `,
+                        )
+                        .join('')}
+                    </tbody>
+                  </table>
+                </div>
+              `
+          }
+        </section>
+
+        <section class="ap-card">
+          <h3>${escapeHtml(t('artist.sales.settlementsSection'))}</h3>
+          <p class="ap-muted">${escapeHtml(t('artist.sales.privacyNote'))}</p>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin:10px 0 16px;">
+            <div class="bo-card" style="margin:0;padding:12px;">
+              <div class="ap-muted" style="font-size:12px;">${escapeHtml(t('artist.sales.soldCount'))}</div>
+              <div style="font-size:20px;font-weight:700;">${summary.soldCount}</div>
+            </div>
+            <div class="bo-card" style="margin:0;padding:12px;">
+              <div class="ap-muted" style="font-size:12px;">${escapeHtml(t('artist.sales.totalEarned'))}</div>
+              <div style="font-size:20px;font-weight:700;">${escapeHtml(formatCents(summary.totalArtistShareCents, summary.currency, locale))}</div>
+            </div>
+            <div class="bo-card" style="margin:0;padding:12px;">
+              <div class="ap-muted" style="font-size:12px;">${escapeHtml(t('artist.sales.paidOut'))}</div>
+              <div style="font-size:20px;font-weight:700;color:#15803d;">${escapeHtml(formatCents(summary.paidOutCents, summary.currency, locale))}</div>
+            </div>
+            <div class="bo-card" style="margin:0;padding:12px;">
+              <div class="ap-muted" style="font-size:12px;">${escapeHtml(t('artist.sales.openPayouts'))}</div>
+              <div style="font-size:20px;font-weight:700;color:#b45309;">${escapeHtml(formatCents(summary.openPayoutsCents, summary.currency, locale))}</div>
+            </div>
+          </div>
+
+          ${
+            sales.length === 0
+              ? `<p class="ap-muted">${escapeHtml(t('artist.sales.empty'))}</p>`
+              : `
+                <div style="overflow-x:auto;">
+                  <table class="bo-table">
+                    <thead>
+                      <tr>
+                        <th>${escapeHtml(t('backoffice.sales.colSaleNumber'))}</th>
+                        <th>${escapeHtml(t('backoffice.sales.colDate'))}</th>
+                        <th>${escapeHtml(t('backoffice.sales.colArtwork'))}</th>
+                        <th>${escapeHtml(t('backoffice.sales.colChannel'))}</th>
+                        <th>${escapeHtml(t('backoffice.sales.colGross'))}</th>
+                        <th>${escapeHtml(t('backoffice.sales.colCommission'))}</th>
+                        <th>${escapeHtml(t('backoffice.sales.colArtistShare'))}</th>
+                        <th>${escapeHtml(t('backoffice.sales.colPayout'))}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      ${sales
+                        .map(
+                          (s) => `
+                            <tr>
+                              <td><code>${escapeHtml(s.saleNumber)}</code></td>
+                              <td>${escapeHtml(String(s.soldAt).slice(0, 10))}</td>
+                              <td>${escapeHtml(s.artworkTitle)}</td>
+                              <td>${escapeHtml(t(`saleChannel.${s.channel}` as TranslationKey))}</td>
+                              <td>${escapeHtml(formatCents(s.grossAmountCents, s.currency, locale))}</td>
+                              <td>${escapeHtml(formatBpsPercent(s.commissionBpsApplied, locale))}</td>
+                              <td><strong>${escapeHtml(formatCents(s.artistShareCents, s.currency, locale))}</strong></td>
+                              <td>${escapeHtml(t(`artistPayoutStatus.${s.artistPayoutStatus}` as TranslationKey))}${s.artistPayoutReference ? `<br /><small class="ap-muted">${escapeHtml(s.artistPayoutReference)}</small>` : ''}</td>
+                            </tr>
+                          `,
+                        )
+                        .join('')}
+                    </tbody>
+                  </table>
+                </div>
+              `
+          }
+        </section>
+      `;
+    } catch (err) {
+      main.innerHTML = `<div class="ap-card"><p class="bo-error-banner">${escapeHtml(err instanceof Error ? err.message : String(err))}</p></div>`;
     }
   };
 

@@ -1,10 +1,12 @@
 import type {
+  ExhibitionCommerceMode,
   ExhibitionSceneConfig,
   ExhibitionThemeConfig,
   GalleryModelMetadata,
   MaterialConfig,
   ProceduralDecorationKind,
   ProceduralGalleryConfig,
+  PurchaseTermsConfig,
   SpotlightConfig,
   Vector3,
 } from '@art-gallery/shared';
@@ -88,6 +90,7 @@ export interface ArtworkSpec {
   medium: string | null;
   edition: string | null;
   editionSize?: number;
+  editionSoldCount?: number;
   tags: string[];
   widthCm: number;
   heightCm: number;
@@ -173,6 +176,19 @@ export interface AmbientAudioTrackSpec {
   url: string;
 }
 
+export interface ExhibitionCommerceContext {
+  commerceMode?: ExhibitionCommerceMode;
+  hidePrices?: boolean;
+  allowGeneralInquiries?: boolean;
+  purchaseTermsOverride?: PurchaseTermsConfig | null;
+  defaultPurchaseTerms?: PurchaseTermsConfig | null;
+  termsUrl?: string | null;
+  withdrawalPolicyUrl?: string | null;
+  utmSource?: string;
+  utmMedium?: string;
+  exhibitionSlug?: string;
+}
+
 export interface ExhibitionPayload {
   exhibition: {
     id: string;
@@ -183,6 +199,15 @@ export interface ExhibitionPayload {
     startsAt: string | null;
     endsAt: string | null;
     posterUrl: string | null;
+    commerceMode?: ExhibitionCommerceMode;
+    hidePrices?: boolean;
+    allowGeneralInquiries?: boolean;
+    purchaseTermsOverride?: PurchaseTermsConfig | null;
+    defaultPurchaseTerms?: PurchaseTermsConfig | null;
+    termsUrl?: string | null;
+    withdrawalPolicyUrl?: string | null;
+    utmSource?: string;
+    utmMedium?: string;
     themeConfig: ExhibitionThemeConfig;
     sceneConfig: ExhibitionSceneConfig;
     ambientAudioTracks?: AmbientAudioTrackSpec[];

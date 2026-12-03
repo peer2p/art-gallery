@@ -5,6 +5,7 @@ import { createInquirySchema, resolveLocale, subscribeNewsletterSchema } from '@
 import { getOrCreateVisitorHash } from '../auth.js';
 import type { AppConfig } from '../config.js';
 import type { Database } from '../db/index.js';
+import { dispatchOutboundWebhooks } from '../webhooks.js';
 import {
   artists,
   artworkLikes,
@@ -18,6 +19,7 @@ import {
   galleryDecorationPlacements,
   gallerists,
   inquiries,
+  instanceSettings,
   newsletterSubscribers,
   pedestals,
 } from '../db/schema.js';
@@ -256,6 +258,14 @@ export function registerPublicRoutes(
             ]
           : [];
 
+    const [settingsRow] = await db
+      .select({ commerceSettings: instanceSettings.commerceSettings })
+      .from(instanceSettings)
+      .where(eq(instanceSettings.id, 1))
+      .limit(1);
+
+    const commerceDefaults = settingsRow?.commerceSettings ?? null;
+
     return {
       exhibition: {
         id: exhibition.id,
@@ -266,6 +276,15 @@ export function registerPublicRoutes(
         startsAt: exhibition.startsAt,
         endsAt: exhibition.endsAt,
         posterUrl: exhibition.posterAssetId ? `/api/assets/${exhibition.posterAssetId}/file` : null,
+        commerceMode: exhibition.commerceMode,
+        hidePrices: exhibition.hidePrices,
+        allowGeneralInquiries: exhibition.allowGeneralInquiries,
+        purchaseTermsOverride: exhibition.purchaseTermsOverride ?? null,
+        defaultPurchaseTerms: commerceDefaults?.defaultPurchaseTerms ?? null,
+        termsUrl: commerceDefaults?.termsUrl || null,
+        withdrawalPolicyUrl: commerceDefaults?.withdrawalPolicyUrl || null,
+        utmSource: commerceDefaults?.utmSource || 'art-gallery',
+        utmMedium: commerceDefaults?.utmMedium || '3d-exhibition',
         themeConfig: exhibition.themeConfig,
         sceneConfig: exhibition.sceneConfig,
         ambientAudioTracks,
@@ -331,6 +350,15 @@ export function registerPublicRoutes(
       return reply.status(400).send({ error: 'Validation failed', details: parsed.error.flatten() });
     }
     const [created] = await db.insert(inquiries).values(parsed.data).returning();
+
+    void dispatchOutboundWebhooks(db, 'inquiry.created', {
+      inquiryId: created.id,
+      exhibitionId: created.exhibitionId,
+      artworkId: created.artworkId,
+      type: created.type,
+      visitorName: created.visitorName,
+      visitorEmail: created.visitorEmail,
+    });
 
     if (mailer) {
       try {

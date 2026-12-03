@@ -991,6 +991,220 @@ export interface TranslationDictionary {
   'email.magicLinkSubject': string;
   'email.inquiryConfirmationSubject': string;
   'email.callForWorksSubject': string;
+
+  // --- Commerce, Commission, Purchase Modalities & Sales Ledger ---
+  'commerceMode.showcase': string;
+  'commerceMode.inquiry': string;
+  'commerceMode.external': string;
+  'commerceMode.direct_stripe': string;
+  'commerceMode.mixed': string;
+
+  'commissionBase.gross': string;
+  'commissionBase.net_after_tax': string;
+  'commissionBase.net_after_fees': string;
+
+  'inquiryStatus.contacted': string;
+  'inquiryStatus.reserved': string;
+  'inquiryStatus.won': string;
+  'inquiryStatus.lost': string;
+
+  'saleChannel.inquiry': string;
+  'saleChannel.direct_stripe': string;
+  'saleChannel.external': string;
+  'saleChannel.offline': string;
+
+  'salePaymentStatus.pending': string;
+  'salePaymentStatus.paid': string;
+  'salePaymentStatus.refunded': string;
+  'salePaymentStatus.cancelled': string;
+
+  'artistPayoutStatus.unpaid': string;
+  'artistPayoutStatus.scheduled': string;
+  'artistPayoutStatus.paid': string;
+
+  'backoffice.nav.sales': string;
+  'backoffice.help.sales.title': string;
+  'backoffice.help.sales.intro': string;
+  'backoffice.help.sales.tips': string;
+
+  'backoffice.artists.commissionSection': string;
+  'backoffice.artists.defaultCommissionPct': string;
+  'backoffice.artists.defaultCommissionHint': string;
+  'backoffice.artists.commissionBase': string;
+  'backoffice.artists.agreementNote': string;
+
+  'backoffice.exhibitions.commerceSection': string;
+  'backoffice.exhibitions.commerceMode': string;
+  'backoffice.exhibitions.hidePrices': string;
+  'backoffice.exhibitions.allowGeneralInquiries': string;
+  'backoffice.exhibitions.purchaseTermsDe': string;
+  'backoffice.exhibitions.purchaseTermsEn': string;
+  'backoffice.exhibitions.shippingNoteDe': string;
+  'backoffice.exhibitions.shippingNoteEn': string;
+  'backoffice.exhibitions.pickupInfoDe': string;
+  'backoffice.exhibitions.pickupInfoEn': string;
+
+  'backoffice.inquiries.offeredPrice': string;
+  'backoffice.inquiries.reservedUntil': string;
+  'backoffice.inquiries.recordSale': string;
+  'backoffice.inquiries.saleRecorded': string;
+
+  'backoffice.settings.commerceHeading': string;
+  'backoffice.settings.defaultCurrency': string;
+  'backoffice.settings.defaultTaxRatePct': string;
+  'backoffice.settings.defaultCommissionPct': string;
+  'backoffice.settings.defaultCommissionBase': string;
+  'backoffice.settings.termsUrl': string;
+  'backoffice.settings.withdrawalPolicyUrl': string;
+  'backoffice.settings.defaultPurchaseTermsDe': string;
+  'backoffice.settings.defaultPurchaseTermsEn': string;
+  'backoffice.settings.defaultShippingNoteDe': string;
+  'backoffice.settings.defaultShippingNoteEn': string;
+  'backoffice.settings.defaultPickupInfoDe': string;
+  'backoffice.settings.defaultPickupInfoEn': string;
+
+  'backoffice.sales.title': string;
+  'backoffice.sales.recordSale': string;
+  'backoffice.sales.exportCsv': string;
+  'backoffice.sales.empty': string;
+  'backoffice.sales.totalGross': string;
+  'backoffice.sales.totalGalleryShare': string;
+  'backoffice.sales.totalArtistShare': string;
+  'backoffice.sales.unpaidArtistShare': string;
+  'backoffice.sales.colSaleNumber': string;
+  'backoffice.sales.colDate': string;
+  'backoffice.sales.colArtwork': string;
+  'backoffice.sales.colArtist': string;
+  'backoffice.sales.colChannel': string;
+  'backoffice.sales.colGross': string;
+  'backoffice.sales.colCommission': string;
+  'backoffice.sales.colGalleryShare': string;
+  'backoffice.sales.colArtistShare': string;
+  'backoffice.sales.colPayment': string;
+  'backoffice.sales.colPayout': string;
+  'backoffice.sales.colActions': string;
+  'backoffice.sales.markArtistPaid': string;
+  'backoffice.sales.payoutReferencePrompt': string;
+  'backoffice.sales.formTitle': string;
+  'backoffice.sales.fieldArtwork': string;
+  'backoffice.sales.fieldExhibition': string;
+  'backoffice.sales.fieldExhibitionNone': string;
+  'backoffice.sales.fieldChannel': string;
+  'backoffice.sales.fieldQuantity': string;
+  'backoffice.sales.fieldGrossPrice': string;
+  'backoffice.sales.fieldShipping': string;
+  'backoffice.sales.fieldTaxRatePct': string;
+  'backoffice.sales.fieldPaymentFee': string;
+  'backoffice.sales.fieldCommissionPct': string;
+  'backoffice.sales.fieldCommissionBase': string;
+  'backoffice.sales.fieldBuyerName': string;
+  'backoffice.sales.fieldBuyerEmail': string;
+  'backoffice.sales.fieldBuyerCountry': string;
+  'backoffice.sales.fieldPaymentStatus': string;
+  'backoffice.sales.fieldNotes': string;
+  'backoffice.sales.fieldMarkArtworkSold': string;
+  'backoffice.sales.previewSplit': string;
+  'backoffice.sales.saved': string;
+  'backoffice.sales.updated': string;
+  'backoffice.sales.filterAllPayouts': string;
+  'backoffice.sales.filterAllChannels': string;
+
+  'viewer.purchaseTermsTitle': string;
+  'viewer.commerceHint.showcase': string;
+  'viewer.commerceHint.inquiry': string;
+  'viewer.commerceHint.external': string;
+  'viewer.commerceHint.direct_stripe': string;
+  'viewer.shippingInfoLabel': string;
+  'viewer.pickupInfoLabel': string;
+  'viewer.editionAvailable': string;
+  'viewer.legalTermsLink': string;
+  'viewer.legalWithdrawalLink': string;
+  'viewer.sendGeneralInquiry': string;
+
+  'csv.sales.saleNumber': string;
+  'csv.sales.soldAt': string;
+  'csv.sales.channel': string;
+  'csv.sales.exhibition': string;
+  'csv.sales.artwork': string;
+  'csv.sales.artist': string;
+  'csv.sales.quantity': string;
+  'csv.sales.currency': string;
+  'csv.sales.grossAmount': string;
+  'csv.sales.netAmount': string;
+  'csv.sales.taxRatePct': string;
+  'csv.sales.taxAmount': string;
+  'csv.sales.shipping': string;
+  'csv.sales.paymentFee': string;
+  'csv.sales.commissionPct': string;
+  'csv.sales.commissionBase': string;
+  'csv.sales.galleryShare': string;
+  'csv.sales.artistShare': string;
+  'csv.sales.buyerName': string;
+  'csv.sales.buyerEmail': string;
+  'csv.sales.paymentStatus': string;
+  'csv.sales.artistPayoutStatus': string;
+  'csv.sales.artistPaidAt': string;
+  'csv.sales.artistPayoutReference': string;
+  'csv.sales.externalOrderId': string;
+  'csv.sales.notes': string;
+
+  // --- Phase 2 & 3: Dashboard, Telemetry, Artist Stats/Sales & External Webhooks ---
+  'backoffice.nav.dashboard': string;
+  'backoffice.help.dashboard.title': string;
+  'backoffice.help.dashboard.intro': string;
+  'backoffice.help.dashboard.tips': string;
+
+  'backoffice.dashboard.title': string;
+  'backoffice.dashboard.period7d': string;
+  'backoffice.dashboard.period30d': string;
+  'backoffice.dashboard.period90d': string;
+  'backoffice.dashboard.periodAll': string;
+  'backoffice.dashboard.allExhibitions': string;
+  'backoffice.dashboard.visitorsSection': string;
+  'backoffice.dashboard.uniqueVisitors': string;
+  'backoffice.dashboard.exhibitionViews': string;
+  'backoffice.dashboard.artworkInspects': string;
+  'backoffice.dashboard.externalBuyClicks': string;
+  'backoffice.dashboard.inquirySubmits': string;
+  'backoffice.dashboard.conversionRate': string;
+  'backoffice.dashboard.topArtworks': string;
+  'backoffice.dashboard.topExhibitions': string;
+  'backoffice.dashboard.colInspects': string;
+  'backoffice.dashboard.colLikes': string;
+  'backoffice.dashboard.colInquiries': string;
+  'backoffice.dashboard.colViews': string;
+  'backoffice.dashboard.colUniqueVisitors': string;
+  'backoffice.dashboard.noTelemetryYet': string;
+  'backoffice.dashboard.opportunitiesSection': string;
+  'backoffice.dashboard.openOpportunities': string;
+  'backoffice.dashboard.pipelineValue': string;
+  'backoffice.dashboard.overdueReservations': string;
+  'backoffice.dashboard.financesSection': string;
+  'backoffice.dashboard.openSalesLedger': string;
+
+  'backoffice.settings.webhooksHeading': string;
+  'backoffice.settings.webhooksHint': string;
+  'backoffice.settings.outboundWebhookUrls': string;
+  'backoffice.settings.webhookSecret': string;
+  'backoffice.settings.inboundWebhookEndpoint': string;
+  'backoffice.settings.utmSource': string;
+  'backoffice.settings.utmMedium': string;
+
+  'artist.nav.sales': string;
+  'artist.sales.title': string;
+  'artist.sales.telemetrySection': string;
+  'artist.sales.totalInspects': string;
+  'artist.sales.totalLikes': string;
+  'artist.sales.totalInquiries': string;
+  'artist.sales.artworkPerformance': string;
+  'artist.sales.settlementsSection': string;
+  'artist.sales.soldCount': string;
+  'artist.sales.totalEarned': string;
+  'artist.sales.paidOut': string;
+  'artist.sales.openPayouts': string;
+  'artist.sales.exportCsv': string;
+  'artist.sales.empty': string;
+  'artist.sales.privacyNote': string;
 }
 
 export type TranslationKey = keyof TranslationDictionary;

@@ -1,6 +1,7 @@
 import type { SortDirection } from './api.js';
 
 export const SECTION_IDS = [
+  'dashboard',
   'gallerists',
   'exhibitions',
   'galleries',
@@ -11,6 +12,7 @@ export const SECTION_IDS = [
   'decorations',
   'textures',
   'inquiries',
+  'sales',
   'subscribers',
   'users',
   'emailTemplates',

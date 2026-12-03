@@ -13,12 +13,14 @@ import {
 import type {
   ArtistLink,
   AssetVariants,
+  CommerceSettings,
   ExhibitionSceneConfig,
   ExhibitionThemeConfig,
   GalleryModelMetadata,
   MaterialConfig,
   OAuthConfig,
   ProceduralGalleryConfig,
+  PurchaseTermsConfig,
   SmtpConfig,
   SpotlightConfig,
   Vector3,
@@ -51,9 +53,39 @@ export const artworkKindEnum = pgEnum('artwork_kind', ['painting', 'sculpture'])
 export const saleStatusEnum = pgEnum('sale_status', ['for_sale', 'not_for_sale', 'reserved', 'sold']);
 export const exhibitionStatusEnum = pgEnum('exhibition_status', ['draft', 'scheduled', 'published', 'archived']);
 export const exhibitionVisibilityEnum = pgEnum('exhibition_visibility', ['public', 'unlisted', 'password']);
+export const exhibitionCommerceModeEnum = pgEnum('exhibition_commerce_mode', [
+  'showcase',
+  'inquiry',
+  'external',
+  'direct_stripe',
+  'mixed',
+]);
+export const commissionBaseEnum = pgEnum('commission_base', ['gross', 'net_after_tax', 'net_after_fees']);
 export const placementTypeEnum = pgEnum('placement_type', ['wall', 'floor', 'pedestal']);
 export const inquiryTypeEnum = pgEnum('inquiry_type', ['purchase', 'info', 'viewing']);
-export const inquiryStatusEnum = pgEnum('inquiry_status', ['new', 'replied', 'closed', 'spam']);
+export const inquiryStatusEnum = pgEnum('inquiry_status', [
+  'new',
+  'contacted',
+  'replied',
+  'reserved',
+  'won',
+  'lost',
+  'closed',
+  'spam',
+]);
+export const saleChannelEnum = pgEnum('sale_channel', ['inquiry', 'direct_stripe', 'external', 'offline']);
+export const salePaymentStatusEnum = pgEnum('sale_payment_status', ['pending', 'paid', 'refunded', 'cancelled']);
+export const artistPayoutStatusEnum = pgEnum('artist_payout_status', ['unpaid', 'scheduled', 'paid']);
+export const analyticsEventTypeEnum = pgEnum('analytics_event_type', [
+  'exhibition_view',
+  'artwork_inspect',
+  'artwork_like',
+  'inquiry_start',
+  'inquiry_submit',
+  'external_buy_click',
+  'checkout_start',
+  'checkout_complete',
+]);
 export const subscriberStatusEnum = pgEnum('subscriber_status', ['pending', 'confirmed', 'unsubscribed']);
 export const userRoleEnum = pgEnum('user_role', ['owner', 'staff', 'artist']);
 export const userStatusEnum = pgEnum('user_status', ['invited', 'active', 'disabled']);
@@ -105,6 +137,10 @@ export const artists = pgTable('artists', {
   externalLinks: jsonb('external_links').$type<ArtistLink[]>().notNull().default([]),
   location: text('location'),
   birthYear: integer('birth_year'),
+  defaultCommissionBps: integer('default_commission_bps'),
+  commissionBase: commissionBaseEnum('commission_base'),
+  agreementNote: text('agreement_note').notNull().default(''),
+  agreementAssetId: uuid('agreement_asset_id').references(() => assets.id, { onDelete: 'set null' }),
   externalId: text('external_id'),
   externalSource: text('external_source'),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
@@ -179,6 +215,7 @@ export const artworks = pgTable('artworks', {
   medium: text('medium'),
   edition: text('edition'),
   editionSize: integer('edition_size').notNull().default(1),
+  editionSoldCount: integer('edition_sold_count').notNull().default(0),
   tags: jsonb('tags').$type<string[]>().notNull().default([]),
   widthCm: doublePrecision('width_cm').notNull(),
   heightCm: doublePrecision('height_cm').notNull(),
@@ -198,6 +235,8 @@ export const artworks = pgTable('artworks', {
   showPrice: boolean('show_price').notNull().default(true),
   externalBuyUrl: text('external_buy_url'),
   inquiryEnabled: boolean('inquiry_enabled').notNull().default(true),
+  shippingCostCents: integer('shipping_cost_cents'),
+  directBuyEnabled: boolean('direct_buy_enabled').notNull().default(false),
   likesCount: integer('likes_count').notNull().default(0),
   externalId: text('external_id'),
   externalSource: text('external_source'),
@@ -221,6 +260,10 @@ export const exhibitions = pgTable('exhibitions', {
   visibility: exhibitionVisibilityEnum('visibility').notNull().default('public'),
   accessCodeHash: text('access_code_hash'),
   isFeatured: boolean('is_featured').notNull().default(false),
+  commerceMode: exhibitionCommerceModeEnum('commerce_mode').notNull().default('inquiry'),
+  hidePrices: boolean('hide_prices').notNull().default(false),
+  allowGeneralInquiries: boolean('allow_general_inquiries').notNull().default(true),
+  purchaseTermsOverride: jsonb('purchase_terms_override').$type<PurchaseTermsConfig>(),
   themeConfig: jsonb('theme_config').$type<ExhibitionThemeConfig>().notNull(),
   sceneConfig: jsonb('scene_config').$type<ExhibitionSceneConfig>().notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
@@ -312,6 +355,9 @@ export const inquiries = pgTable('inquiries', {
   message: text('message').notNull(),
   status: inquiryStatusEnum('status').notNull().default('new'),
   internalNotes: text('internal_notes').notNull().default(''),
+  offeredPriceCents: integer('offered_price_cents'),
+  reservedUntil: timestamp('reserved_until', { withTimezone: true }),
+  assignedUserId: uuid('assigned_user_id'),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
 });
@@ -338,6 +384,7 @@ export const instanceSettings = pgTable('instance_settings', {
   webhookUrls: jsonb('webhook_urls').$type<string[]>().notNull().default([]),
   smtpConfig: jsonb('smtp_config').$type<SmtpConfig>(),
   oauthConfig: jsonb('oauth_config').$type<OAuthConfig>(),
+  commerceSettings: jsonb('commerce_settings').$type<CommerceSettings>(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
 });
 
@@ -456,6 +503,9 @@ export const exhibitionArtistCalls = pgTable(
     maxWorks: integer('max_works'),
     deadlineAt: timestamp('deadline_at', { withTimezone: true }),
     allow3dPreview: boolean('allow_3d_preview').notNull().default(true),
+    commissionBpsOverride: integer('commission_bps_override'),
+    participationFeeCents: integer('participation_fee_cents'),
+    termsAcceptedAt: timestamp('terms_accepted_at', { withTimezone: true }),
     invitedAt: timestamp('invited_at', { withTimezone: true }).defaultNow().notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   },
@@ -477,3 +527,57 @@ export const exhibitionCallSubmissions = pgTable(
   },
   (table) => [uniqueIndex('exhibition_call_submissions_call_artwork_uidx').on(table.callId, table.artworkId)],
 );
+
+// --- Sales Ledger (Immutable Accounting Snapshots) ---
+
+export const sales = pgTable('sales', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  saleNumber: text('sale_number').notNull().unique(),
+  channel: saleChannelEnum('channel').notNull().default('inquiry'),
+  exhibitionId: uuid('exhibition_id').references(() => exhibitions.id, { onDelete: 'set null' }),
+  artworkId: uuid('artwork_id')
+    .notNull()
+    .references(() => artworks.id, { onDelete: 'restrict' }),
+  artistId: uuid('artist_id')
+    .notNull()
+    .references(() => artists.id, { onDelete: 'restrict' }),
+  inquiryId: uuid('inquiry_id').references(() => inquiries.id, { onDelete: 'set null' }),
+  quantity: integer('quantity').notNull().default(1),
+  currency: text('currency').notNull().default('EUR'),
+  grossAmountCents: integer('gross_amount_cents').notNull(),
+  netAmountCents: integer('net_amount_cents').notNull(),
+  shippingCents: integer('shipping_cents').notNull().default(0),
+  taxRateBps: integer('tax_rate_bps').notNull().default(0),
+  taxAmountCents: integer('tax_amount_cents').notNull().default(0),
+  paymentFeeCents: integer('payment_fee_cents').notNull().default(0),
+  commissionBpsApplied: integer('commission_bps_applied').notNull(),
+  commissionBaseApplied: commissionBaseEnum('commission_base_applied').notNull().default('net_after_tax'),
+  galleryShareCents: integer('gallery_share_cents').notNull(),
+  artistShareCents: integer('artist_share_cents').notNull(),
+  buyerName: text('buyer_name').notNull(),
+  buyerEmail: text('buyer_email'),
+  buyerCountry: text('buyer_country'),
+  paymentStatus: salePaymentStatusEnum('payment_status').notNull().default('paid'),
+  artistPayoutStatus: artistPayoutStatusEnum('artist_payout_status').notNull().default('unpaid'),
+  artistPaidAt: timestamp('artist_paid_at', { withTimezone: true }),
+  artistPayoutReference: text('artist_payout_reference'),
+  externalOrderId: text('external_order_id'),
+  notes: text('notes').notNull().default(''),
+  soldAt: timestamp('sold_at', { withTimezone: true }).defaultNow().notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
+// --- Privacy-First Analytics Events (Cookie-Free Daily Hash) ---
+
+export const analyticsEvents = pgTable('analytics_events', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  eventType: analyticsEventTypeEnum('event_type').notNull(),
+  exhibitionId: uuid('exhibition_id').references(() => exhibitions.id, { onDelete: 'cascade' }),
+  artworkId: uuid('artwork_id').references(() => artworks.id, { onDelete: 'cascade' }),
+  artistId: uuid('artist_id').references(() => artists.id, { onDelete: 'set null' }),
+  visitorDailyHash: text('visitor_daily_hash').notNull(),
+  durationSec: integer('duration_sec'),
+  referrerDomain: text('referrer_domain'),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+});

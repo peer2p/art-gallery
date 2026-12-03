@@ -20,6 +20,7 @@ describe('artist portal router', () => {
   it('validates known artist section ids', () => {
     expect(isArtistSectionId('dashboard')).toBe(true);
     expect(isArtistSectionId('artworks')).toBe(true);
+    expect(isArtistSectionId('sales')).toBe(true);
     expect(isArtistSectionId('profile')).toBe(true);
     expect(isArtistSectionId('unknown')).toBe(false);
   });
@@ -36,6 +37,10 @@ describe('artist portal router', () => {
   it('parses canonical routes', () => {
     expect(parseArtistRoute('/artist/dashboard')).toEqual({
       route: { section: 'dashboard', artworkId: null },
+      canonical: true,
+    });
+    expect(parseArtistRoute('/artist/sales')).toEqual({
+      route: { section: 'sales', artworkId: null },
       canonical: true,
     });
     expect(parseArtistRoute('/artist/profile')).toEqual({

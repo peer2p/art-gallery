@@ -310,6 +310,8 @@ export const artistLinkSchema = z.object({
   url: z.string().url(),
 });
 
+export const commissionBaseSchema = z.enum(['gross', 'net_after_tax', 'net_after_fees']);
+
 export const createArtistSchema = z.object({
   name: z.string().min(1).max(160),
   slug: slugSchema,
@@ -322,6 +324,10 @@ export const createArtistSchema = z.object({
   externalLinks: z.array(artistLinkSchema).max(20).default([]),
   location: z.string().max(160).nullable().optional(),
   birthYear: z.number().int().min(1400).max(2100).nullable().optional(),
+  defaultCommissionBps: z.number().int().min(0).max(10000).nullable().optional(),
+  commissionBase: commissionBaseSchema.nullable().optional(),
+  agreementNote: z.string().max(4000).default(''),
+  agreementAssetId: uuidSchema.nullable().optional(),
   externalId: z.string().max(200).nullable().optional(),
   externalSource: z.string().max(100).nullable().optional(),
 });
@@ -380,6 +386,7 @@ export const createArtworkSchema = z.object({
   medium: z.string().max(200).nullable().optional(),
   edition: z.string().max(120).nullable().optional(),
   editionSize: z.number().int().min(1).max(100000).default(1),
+  editionSoldCount: z.number().int().min(0).max(100000).default(0),
   tags: z.array(z.string().max(60)).max(20).default([]),
   widthCm: z.number().positive().max(2000),
   heightCm: z.number().positive().max(2000),
@@ -397,6 +404,8 @@ export const createArtworkSchema = z.object({
   showPrice: z.boolean().default(true),
   externalBuyUrl: z.string().url().nullable().optional(),
   inquiryEnabled: z.boolean().default(true),
+  shippingCostCents: z.number().int().nonnegative().nullable().optional(),
+  directBuyEnabled: z.boolean().default(false),
   externalId: z.string().max(200).nullable().optional(),
   externalSource: z.string().max(100).nullable().optional(),
 });
@@ -405,6 +414,79 @@ export const createArtworkSchema = z.object({
 
 export const exhibitionStatusSchema = z.enum(['draft', 'scheduled', 'published', 'archived']);
 export const exhibitionVisibilitySchema = z.enum(['public', 'unlisted', 'password']);
+export const exhibitionCommerceModeSchema = z.enum(['showcase', 'inquiry', 'external', 'direct_stripe', 'mixed']);
+
+export const purchaseTermsConfigSchema = z.object({
+  termsDe: z.string().max(10000).default(''),
+  termsEn: z.string().max(10000).default(''),
+  shippingNoteDe: z.string().max(2000).default(''),
+  shippingNoteEn: z.string().max(2000).default(''),
+  pickupInfoDe: z.string().max(2000).default(''),
+  pickupInfoEn: z.string().max(2000).default(''),
+});
+
+export const commerceSettingsSchema = z.object({
+  defaultCurrency: z.string().trim().length(3).default('EUR'),
+  defaultTaxRateBps: z.coerce.number().int().min(0).max(10000).default(700),
+  defaultCommissionBps: z.coerce.number().int().min(0).max(10000).default(3000),
+  defaultCommissionBase: commissionBaseSchema.default('net_after_tax'),
+  termsUrl: z.string().url().nullable().or(z.literal('')).optional(),
+  withdrawalPolicyUrl: z.string().url().nullable().or(z.literal('')).optional(),
+  defaultPurchaseTerms: purchaseTermsConfigSchema.default({}),
+  outboundWebhookUrls: z.array(z.string().url()).max(20).default([]),
+  webhookSecret: z.string().max(200).optional().default(''),
+  utmSource: z.string().trim().max(80).default('art-gallery'),
+  utmMedium: z.string().trim().max(80).default('3d-exhibition'),
+});
+
+// --- Privacy-First Analytics & Webhooks ---
+
+export const analyticsEventTypeSchema = z.enum([
+  'exhibition_view',
+  'artwork_inspect',
+  'artwork_like',
+  'inquiry_start',
+  'inquiry_submit',
+  'external_buy_click',
+  'checkout_start',
+  'checkout_complete',
+]);
+
+export const trackAnalyticsEventSchema = z.object({
+  eventType: analyticsEventTypeSchema,
+  exhibitionId: uuidSchema.nullable().optional(),
+  artworkId: uuidSchema.nullable().optional(),
+  durationSec: z.number().int().min(0).max(86400).nullable().optional(),
+  referrerDomain: z.string().max(200).nullable().optional(),
+});
+
+export const webhookEventTypeSchema = z.enum(['inquiry.created', 'sale.created', 'sale.updated']);
+
+export const inboundExternalSaleSchema = z
+  .object({
+    externalOrderId: z.string().trim().min(1).max(200),
+    artworkId: uuidSchema.optional(),
+    artworkSlug: z.string().trim().min(1).max(160).optional(),
+    artworkExternalId: z.string().trim().min(1).max(200).optional(),
+    exhibitionId: uuidSchema.nullable().optional(),
+    quantity: z.coerce.number().int().min(1).max(10000).default(1),
+    currency: z.string().trim().length(3).default('EUR'),
+    grossAmountCents: z.coerce.number().int().nonnegative(),
+    shippingCents: z.coerce.number().int().nonnegative().default(0),
+    taxRateBps: z.coerce.number().int().min(0).max(10000).optional(),
+    paymentFeeCents: z.coerce.number().int().nonnegative().default(0),
+    buyerName: z.string().trim().min(1).max(200),
+    buyerEmail: z.string().trim().email().nullable().or(z.literal('')).optional(),
+    buyerCountry: z.string().trim().max(80).nullable().optional(),
+    paymentStatus: z.enum(['pending', 'paid', 'refunded', 'cancelled']).default('paid'),
+    markArtworkSold: z.boolean().default(true),
+    soldAt: z.string().datetime().optional(),
+    notes: z.string().max(4000).default(''),
+  })
+  .refine(
+    (data) => Boolean(data.artworkId || data.artworkSlug || data.artworkExternalId),
+    'One of artworkId, artworkSlug, or artworkExternalId is required',
+  );
 
 export const exhibitionThemeConfigSchema = z.object({
   primaryColor: hexColorSchema.default('#111111'),
@@ -463,6 +545,10 @@ export const createExhibitionSchema = z.object({
   visibility: exhibitionVisibilitySchema.default('public'),
   accessCode: z.string().min(4).max(100).nullable().optional(),
   isFeatured: z.boolean().default(false),
+  commerceMode: exhibitionCommerceModeSchema.default('inquiry'),
+  hidePrices: z.boolean().default(false),
+  allowGeneralInquiries: z.boolean().default(true),
+  purchaseTermsOverride: purchaseTermsConfigSchema.nullable().optional(),
   themeConfig: exhibitionThemeConfigSchema.default({}),
   sceneConfig: exhibitionSceneConfigSchema.default({}),
 });
@@ -498,7 +584,54 @@ export const createPlacementSchema = z.object({
 // --- Inquiries & Newsletter ---
 
 export const inquiryTypeSchema = z.enum(['purchase', 'info', 'viewing']);
-export const inquiryStatusSchema = z.enum(['new', 'replied', 'closed', 'spam']);
+export const inquiryStatusSchema = z.enum(['new', 'contacted', 'replied', 'reserved', 'won', 'lost', 'closed', 'spam']);
+
+export const updateInquirySchema = z.object({
+  status: inquiryStatusSchema.optional(),
+  internalNotes: z.string().max(10000).optional(),
+  offeredPriceCents: z.number().int().nonnegative().nullable().optional(),
+  reservedUntil: z.string().datetime().nullable().optional(),
+  assignedUserId: uuidSchema.nullable().optional(),
+});
+
+// --- Sales Ledger (Immutable Accounting Snapshots) ---
+
+export const saleChannelSchema = z.enum(['inquiry', 'direct_stripe', 'external', 'offline']);
+export const salePaymentStatusSchema = z.enum(['pending', 'paid', 'refunded', 'cancelled']);
+export const artistPayoutStatusSchema = z.enum(['unpaid', 'scheduled', 'paid']);
+
+export const createSaleSchema = z.object({
+  channel: saleChannelSchema.default('inquiry'),
+  exhibitionId: uuidSchema.nullable().optional(),
+  artworkId: uuidSchema,
+  inquiryId: uuidSchema.nullable().optional(),
+  quantity: z.coerce.number().int().min(1).max(10000).default(1),
+  currency: z.string().trim().length(3).default('EUR'),
+  grossAmountCents: z.coerce.number().int().nonnegative(),
+  shippingCents: z.coerce.number().int().nonnegative().default(0),
+  taxRateBps: z.coerce.number().int().min(0).max(10000).optional(),
+  paymentFeeCents: z.coerce.number().int().nonnegative().default(0),
+  commissionBpsOverride: z.coerce.number().int().min(0).max(10000).nullable().optional(),
+  commissionBaseOverride: commissionBaseSchema.nullable().optional(),
+  buyerName: z.string().trim().min(1).max(200),
+  buyerEmail: z.string().trim().email().nullable().or(z.literal('')).optional(),
+  buyerCountry: z.string().trim().max(80).nullable().optional(),
+  paymentStatus: salePaymentStatusSchema.default('paid'),
+  artistPayoutStatus: artistPayoutStatusSchema.default('unpaid'),
+  artistPayoutReference: z.string().trim().max(200).nullable().optional(),
+  externalOrderId: z.string().trim().max(200).nullable().optional(),
+  notes: z.string().max(4000).default(''),
+  soldAt: z.string().datetime().optional(),
+  markArtworkSold: z.boolean().default(true),
+});
+
+export const updateSaleSchema = z.object({
+  paymentStatus: salePaymentStatusSchema.optional(),
+  artistPayoutStatus: artistPayoutStatusSchema.optional(),
+  artistPaidAt: z.string().datetime().nullable().optional(),
+  artistPayoutReference: z.string().trim().max(200).nullable().optional(),
+  notes: z.string().max(4000).optional(),
+});
 
 export const createInquirySchema = z.object({
   exhibitionId: uuidSchema,
@@ -677,6 +810,8 @@ export const createExhibitionCallSchema = z.object({
   maxWorks: z.coerce.number().int().positive().max(200).nullable().optional(),
   deadlineAt: z.string().datetime().nullable().optional(),
   allow3dPreview: z.boolean().default(true),
+  commissionBpsOverride: z.coerce.number().int().min(0).max(10000).nullable().optional(),
+  participationFeeCents: z.coerce.number().int().nonnegative().nullable().optional(),
   sendEmail: z.boolean().default(true),
 });
 
@@ -717,3 +852,18 @@ export type UpdateUserInput = z.infer<typeof updateUserSchema>;
 export type CreateExhibitionCallInput = z.infer<typeof createExhibitionCallSchema>;
 export type SubmitArtworkToCallInput = z.infer<typeof submitArtworkToCallSchema>;
 export type UpdateArtistSelfProfileInput = z.infer<typeof updateArtistSelfProfileSchema>;
+export type CommissionBase = z.infer<typeof commissionBaseSchema>;
+export type ExhibitionCommerceMode = z.infer<typeof exhibitionCommerceModeSchema>;
+export type PurchaseTermsConfig = z.infer<typeof purchaseTermsConfigSchema>;
+export type CommerceSettings = z.infer<typeof commerceSettingsSchema>;
+export type InquiryStatus = z.infer<typeof inquiryStatusSchema>;
+export type UpdateInquiryInput = z.infer<typeof updateInquirySchema>;
+export type SaleChannel = z.infer<typeof saleChannelSchema>;
+export type SalePaymentStatus = z.infer<typeof salePaymentStatusSchema>;
+export type ArtistPayoutStatus = z.infer<typeof artistPayoutStatusSchema>;
+export type CreateSaleInput = z.infer<typeof createSaleSchema>;
+export type UpdateSaleInput = z.infer<typeof updateSaleSchema>;
+export type AnalyticsEventType = z.infer<typeof analyticsEventTypeSchema>;
+export type TrackAnalyticsEventInput = z.infer<typeof trackAnalyticsEventSchema>;
+export type WebhookEventType = z.infer<typeof webhookEventTypeSchema>;
+export type InboundExternalSaleInput = z.infer<typeof inboundExternalSaleSchema>;

@@ -106,6 +106,8 @@ export function registerAdminCallRoutes(
           maxWorks: parsed.data.maxWorks ?? null,
           deadlineAt,
           allow3dPreview: parsed.data.allow3dPreview,
+          commissionBpsOverride: parsed.data.commissionBpsOverride ?? null,
+          participationFeeCents: parsed.data.participationFeeCents ?? null,
           invitedAt: new Date(),
         })
         .where(eq(exhibitionArtistCalls.id, existing.id))
@@ -120,6 +122,8 @@ export function registerAdminCallRoutes(
           maxWorks: parsed.data.maxWorks ?? null,
           deadlineAt,
           allow3dPreview: parsed.data.allow3dPreview,
+          commissionBpsOverride: parsed.data.commissionBpsOverride ?? null,
+          participationFeeCents: parsed.data.participationFeeCents ?? null,
         })
         .returning();
     }

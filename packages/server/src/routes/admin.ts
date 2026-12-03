@@ -3,6 +3,7 @@ import { and, asc, count, desc, eq, inArray, like, notInArray, or, sql, type Any
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import {
+  commerceSettingsSchema,
   createArtistSchema,
   createArtworkSchema,
   createDecorationPlacementSchema,
@@ -17,8 +18,8 @@ import {
   createPedestalSchema,
   createPlacementSchema,
   exhibitionThemeConfigSchema,
-  inquiryStatusSchema,
   sanitizeHtml,
+  updateInquirySchema,
   updateTextureSchema,
   uuidSchema,
 } from '@art-gallery/shared';
@@ -49,11 +50,6 @@ import {
   parseListQuery,
 } from '../pagination.js';
 
-const updateInquirySchema = z.object({
-  status: inquiryStatusSchema.optional(),
-  internalNotes: z.string().max(4000).optional(),
-});
-
 const updateSettingsSchema = z.object({
   galleryTitle: z.string().min(1).max(200).optional(),
   defaultLocale: z.string().min(2).max(10).optional(),
@@ -61,6 +57,7 @@ const updateSettingsSchema = z.object({
   privacyPolicyUrl: z.string().url().nullable().optional(),
   defaultThemeConfig: exhibitionThemeConfigSchema.nullable().optional(),
   webhookUrls: z.array(z.string().url()).optional(),
+  commerceSettings: commerceSettingsSchema.nullable().optional(),
 });
 
 async function queryPaginated<TCol extends string, TRow = Record<string, unknown>>(
@@ -992,7 +989,11 @@ export function registerAdminRoutes(app: FastifyInstance, db: Database, config: 
       visitorName: { type: 'text', column: inquiries.visitorName },
       visitorEmail: { type: 'text', column: inquiries.visitorEmail },
       type: { type: 'enum', column: inquiries.type, values: ['purchase', 'info', 'viewing'] },
-      status: { type: 'enum', column: inquiries.status, values: ['new', 'replied', 'closed', 'spam'] },
+      status: {
+        type: 'enum',
+        column: inquiries.status,
+        values: ['new', 'contacted', 'replied', 'reserved', 'won', 'lost', 'closed', 'spam'],
+      },
       message: { type: 'text', column: inquiries.message },
     });
     return queryPaginated(
@@ -1021,9 +1022,14 @@ export function registerAdminRoutes(app: FastifyInstance, db: Database, config: 
   app.patch<{ Params: { id: string } }>('/api/admin/inquiries/:id', { preHandler }, async (request, reply) => {
     const parsed = updateInquirySchema.safeParse(request.body);
     if (!parsed.success) return reply.status(400).send({ error: 'Validation failed', details: parsed.error.flatten() });
+    const { reservedUntil, ...rest } = parsed.data;
     const [updated] = await db
       .update(inquiries)
-      .set({ ...parsed.data, updatedAt: new Date() })
+      .set({
+        ...rest,
+        ...(reservedUntil !== undefined ? { reservedUntil: reservedUntil ? new Date(reservedUntil) : null } : {}),
+        updatedAt: new Date(),
+      })
       .where(eq(inquiries.id, request.params.id))
       .returning();
     if (!updated) return reply.status(404).send({ error: 'Inquiry not found' });
@@ -1070,6 +1076,7 @@ export function registerAdminRoutes(app: FastifyInstance, db: Database, config: 
         privacyPolicyUrl: null,
         defaultThemeConfig: null,
         webhookUrls: [],
+        commerceSettings: null,
       }
     );
   });

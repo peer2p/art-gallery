@@ -1,14 +1,17 @@
 import { marked } from 'marked';
 import {
+  appendUtmParams,
   renderIcon,
   renderPropertyIcon,
+  resolveLocalizedPurchaseTerms,
   sanitizeHtml,
+  type AnalyticsEventType,
   type ExhibitionThemeConfig,
   type SupportedLocale,
   type TranslationKey,
   type Translator,
 } from '@art-gallery/shared';
-import type { ResolvedPlacement } from '../types.js';
+import type { ExhibitionCommerceContext, ResolvedPlacement } from '../types.js';
 import { IsolatedArtworkViewer } from '../scene/IsolatedArtworkViewer.js';
 import { applyExhibitionTheme, enableDialogLightDismissFallback, formatPrice } from './dialogUtils.js';
 
@@ -29,6 +32,7 @@ export class ArtworkModal {
     private readonly locale: SupportedLocale,
     private readonly t: Translator,
     theme?: ExhibitionThemeConfig,
+    private readonly commerce?: ExhibitionCommerceContext,
   ) {
     this.dialog = document.createElement('dialog');
     this.dialog.className = 'ag-dialog';
@@ -77,16 +81,76 @@ export class ArtworkModal {
     this.iframeDialog.showModal();
   }
 
+  private trackEvent(eventType: AnalyticsEventType, exhibitionId: string, artworkId?: string): void {
+    if (!this.apiBase || typeof fetch !== 'function') return;
+    void fetch(`${this.apiBase}/api/public/analytics/event`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ eventType, exhibitionId, artworkId: artworkId ?? null }),
+      keepalive: true,
+    }).catch(() => {
+      // Best-effort privacy-first telemetry
+    });
+  }
+
   public open(placement: ResolvedPlacement): void {
     this.isolatedViewer?.dispose();
     this.isolatedViewer = null;
+    this.trackEvent('artwork_inspect', placement.exhibitionId, placement.artwork.id);
 
     const { artwork, artist } = placement;
+    const commerceMode = this.commerce?.commerceMode ?? 'inquiry';
+    const isShowcase = commerceMode === 'showcase';
+    const hidePrices = isShowcase || Boolean(this.commerce?.hidePrices);
+    const allowGeneralInquiries = this.commerce?.allowGeneralInquiries !== false;
+
     const saleLabel = this.t(SALE_STATUS_KEYS[artwork.saleStatus]);
     const priceLabel =
       artwork.saleStatus === 'for_sale'
         ? formatPrice(artwork.priceCents, artwork.currency, artwork.showPrice, this.locale, this.t)
         : saleLabel;
+
+    const editionSize = artwork.editionSize ?? 1;
+    const editionRemaining = Math.max(0, editionSize - (artwork.editionSoldCount ?? 0));
+    const showExternalBuy =
+      !isShowcase &&
+      artwork.saleStatus === 'for_sale' &&
+      Boolean(artwork.externalBuyUrl) &&
+      (commerceMode === 'external' || commerceMode === 'mixed' || commerceMode === 'inquiry');
+    const showInquiryBtn = isShowcase
+      ? allowGeneralInquiries && artwork.inquiryEnabled
+      : artwork.inquiryEnabled;
+    const inquiryBtnLabel = isShowcase ? this.t('viewer.sendGeneralInquiry') : this.t('viewer.sendInquiry');
+
+    const resolvedTerms = resolveLocalizedPurchaseTerms(
+      this.commerce?.purchaseTermsOverride,
+      this.commerce?.defaultPurchaseTerms,
+      this.locale,
+    );
+    const effectiveHintMode =
+      commerceMode === 'mixed'
+        ? artwork.externalBuyUrl
+          ? 'external'
+          : 'inquiry'
+        : commerceMode;
+    const commerceHintKey = `viewer.commerceHint.${effectiveHintMode}` as TranslationKey;
+    const hasDetailedTerms = Boolean(
+      resolvedTerms.terms ||
+        resolvedTerms.shippingNote ||
+        resolvedTerms.pickupInfo ||
+        this.commerce?.termsUrl ||
+        this.commerce?.withdrawalPolicyUrl,
+    );
+
+    const resolvedExternalBuyUrl =
+      showExternalBuy && artwork.externalBuyUrl
+        ? appendUtmParams(artwork.externalBuyUrl, {
+            source: this.commerce?.utmSource || 'art-gallery',
+            medium: this.commerce?.utmMedium || '3d-exhibition',
+            campaign: this.commerce?.exhibitionSlug || placement.exhibitionId,
+            content: artwork.slug,
+          })
+        : null;
 
     const descHtml = marked.parse(artwork.description || '', { async: false }) as string;
     const artistShortBioHtml = artist?.shortBio ? sanitizeHtml(artist.shortBio).trim() : '';
@@ -101,7 +165,7 @@ export class ArtworkModal {
         <div class="ag-modal-body">
           <div class="ag-modal-header">
             <div>
-              <span class="ag-badge ag-badge--${artwork.saleStatus}">${escapeHtml(saleLabel)}</span>
+              ${!isShowcase ? `<span class="ag-badge ag-badge--${artwork.saleStatus}">${escapeHtml(saleLabel)}</span>` : ''}
               <h2 id="ag-modal-title">${escapeHtml(artwork.title)}</h2>
               ${
                 artist
@@ -120,9 +184,9 @@ export class ArtworkModal {
             ${artwork.year ? `<div><dt class="ag-meta-dt-icon">${renderPropertyIcon('year')} ${escapeHtml(this.t('viewer.metaYear'))}</dt><dd>${escapeHtml(artwork.year)}</dd></div>` : ''}
             ${artwork.medium ? `<div><dt class="ag-meta-dt-icon">${renderPropertyIcon('medium')} ${escapeHtml(this.t('viewer.metaMedium'))}</dt><dd>${escapeHtml(artwork.medium)}</dd></div>` : ''}
             <div><dt class="ag-meta-dt-icon">${renderPropertyIcon('dimensions')} ${escapeHtml(this.t('viewer.metaDimensions'))}</dt><dd>${artwork.widthCm} × ${artwork.heightCm}${artwork.kind === 'sculpture' ? ` × ${artwork.depthCm}` : ''} cm</dd></div>
-            <div><dt class="ag-meta-dt-icon">${renderPropertyIcon('edition')} ${escapeHtml(this.t('viewer.metaEdition'))}</dt><dd>${escapeHtml(artwork.edition || String(artwork.editionSize ?? 1))}</dd></div>
+            <div><dt class="ag-meta-dt-icon">${renderPropertyIcon('edition')} ${escapeHtml(this.t('viewer.metaEdition'))}</dt><dd>${escapeHtml(artwork.edition || String(editionSize))}${!isShowcase && editionSize > 1 && artwork.saleStatus === 'for_sale' ? ` (${escapeHtml(this.t('viewer.editionAvailable', { remaining: editionRemaining, total: editionSize }))})` : ''}</dd></div>
             ${placement.frame ? `<div><dt class="ag-meta-dt-icon">${renderPropertyIcon('frame')} ${escapeHtml(this.t('viewer.metaFrame'))}</dt><dd>${escapeHtml(placement.frame.name)}</dd></div>` : ''}
-            <div><dt class="ag-meta-dt-icon">${renderPropertyIcon('price')} ${escapeHtml(this.t('viewer.metaPriceStatus'))}</dt><dd><strong>${escapeHtml(priceLabel)}</strong></dd></div>
+            ${!hidePrices ? `<div><dt class="ag-meta-dt-icon">${renderPropertyIcon('price')} ${escapeHtml(this.t('viewer.metaPriceStatus'))}</dt><dd><strong>${escapeHtml(priceLabel)}</strong></dd></div>` : ''}
           </dl>
 
           <div class="ag-prose">${descHtml}</div>
@@ -166,16 +230,42 @@ export class ArtworkModal {
               ${renderIcon('heart', { size: 15 })} <span data-like-count>${artwork.likesCount}</span>
             </button>
             ${
-              artwork.saleStatus === 'for_sale' && artwork.externalBuyUrl
-                ? `<a class="ag-btn ag-btn--primary ag-btn--icon" href="${escapeHtml(artwork.externalBuyUrl)}" target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(this.t('viewer.buyExternal'))}" title="${escapeHtml(this.t('viewer.buyExternal'))}">${renderIcon('shopping-bag', { size: 16 })}</a>`
+              resolvedExternalBuyUrl
+                ? `<a class="ag-btn ag-btn--primary ag-btn--icon" data-external-buy href="${escapeHtml(resolvedExternalBuyUrl)}" target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(this.t('viewer.buyExternal'))}" title="${escapeHtml(this.t('viewer.buyExternal'))}">${renderIcon('shopping-bag', { size: 16 })}</a>`
                 : ''
             }
             ${
-              artwork.inquiryEnabled
-                ? `<button type="button" class="ag-btn ag-btn--accent ag-btn--icon" data-toggle-inquiry aria-label="${escapeHtml(this.t('viewer.sendInquiry'))}" title="${escapeHtml(this.t('viewer.sendInquiry'))}">${renderIcon('mail', { size: 16 })}</button>`
+              showInquiryBtn
+                ? `<button type="button" class="ag-btn ag-btn--accent ag-btn--icon" data-toggle-inquiry aria-label="${escapeHtml(inquiryBtnLabel)}" title="${escapeHtml(inquiryBtnLabel)}">${renderIcon('mail', { size: 16 })}</button>`
                 : ''
             }
           </div>
+
+          <section class="ag-commerce-modalities" style="margin-top:12px;padding:10px 12px;border-radius:8px;background:rgba(127,127,127,0.08);font-size:0.9rem;">
+            <p class="ag-commerce-hint" style="margin:0;">${escapeHtml(this.t(commerceHintKey))}</p>
+            ${
+              !isShowcase && hasDetailedTerms
+                ? `
+                  <details class="ag-purchase-terms" style="margin-top:8px;">
+                    <summary style="cursor:pointer;font-weight:600;">${escapeHtml(this.t('viewer.purchaseTermsTitle'))}</summary>
+                    <div style="margin-top:6px;display:flex;flex-direction:column;gap:6px;">
+                      ${resolvedTerms.terms ? `<p style="margin:0;white-space:pre-line;">${escapeHtml(resolvedTerms.terms)}</p>` : ''}
+                      ${resolvedTerms.shippingNote ? `<p style="margin:0;"><strong>${escapeHtml(this.t('viewer.shippingInfoLabel'))}:</strong> ${escapeHtml(resolvedTerms.shippingNote)}</p>` : ''}
+                      ${resolvedTerms.pickupInfo ? `<p style="margin:0;"><strong>${escapeHtml(this.t('viewer.pickupInfoLabel'))}:</strong> ${escapeHtml(resolvedTerms.pickupInfo)}</p>` : ''}
+                      ${
+                        this.commerce?.termsUrl || this.commerce?.withdrawalPolicyUrl
+                          ? `<div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:2px;">
+                              ${this.commerce?.termsUrl ? `<a href="${escapeHtml(this.commerce.termsUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(this.t('viewer.legalTermsLink'))}</a>` : ''}
+                              ${this.commerce?.withdrawalPolicyUrl ? `<a href="${escapeHtml(this.commerce.withdrawalPolicyUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(this.t('viewer.legalWithdrawalLink'))}</a>` : ''}
+                            </div>`
+                          : ''
+                      }
+                    </div>
+                  </details>
+                `
+                : ''
+            }
+          </section>
 
           <form class="ag-inquiry-form" hidden novalidate>
             <h3>${escapeHtml(this.t('viewer.inquiryHeading', { title: artwork.title }))}</h3>
@@ -250,9 +340,19 @@ export class ArtworkModal {
       if (likeCountEl) likeCountEl.textContent = String(artwork.likesCount);
     });
 
+    this.dialog.querySelector('[data-external-buy]')?.addEventListener('click', () => {
+      this.trackEvent('external_buy_click', placement.exhibitionId, artwork.id);
+    });
+
     const inquiryForm = this.dialog.querySelector<HTMLFormElement>('.ag-inquiry-form');
     this.dialog.querySelector('[data-toggle-inquiry]')?.addEventListener('click', () => {
-      if (inquiryForm) inquiryForm.hidden = !inquiryForm.hidden;
+      if (inquiryForm) {
+        const opening = inquiryForm.hidden;
+        inquiryForm.hidden = !inquiryForm.hidden;
+        if (opening) {
+          this.trackEvent('inquiry_start', placement.exhibitionId, artwork.id);
+        }
+      }
     });
 
     inquiryForm?.addEventListener('submit', async (event) => {
@@ -280,7 +380,10 @@ export class ArtworkModal {
         if (statusEl) {
           statusEl.textContent = res.ok ? this.t('viewer.inquirySuccess') : this.t('viewer.inquiryFailed');
         }
-        if (res.ok) inquiryForm.reset();
+        if (res.ok) {
+          this.trackEvent('inquiry_submit', placement.exhibitionId, artwork.id);
+          inquiryForm.reset();
+        }
       } catch {
         if (statusEl) statusEl.textContent = this.t('viewer.inquiryOffline');
       }

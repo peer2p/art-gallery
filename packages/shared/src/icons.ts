@@ -5,6 +5,7 @@ import {
   ArrowRight,
   ArrowUp,
   BadgeCheck,
+  BarChart3,
   Bell,
   Box,
   Brush,
@@ -81,6 +82,7 @@ import {
 
 export const APP_ICONS = {
   // Entities
+  'bar-chart': BarChart3,
   landmark: Landmark,
   exhibitions: GalleryHorizontalEnd,
   box: Box,
@@ -167,6 +169,7 @@ export const APP_ICONS = {
 export type AppIconName = keyof typeof APP_ICONS;
 
 export type EntityIconKey =
+  | 'dashboard'
   | 'gallerists'
   | 'exhibitions'
   | 'galleries'
@@ -177,6 +180,7 @@ export type EntityIconKey =
   | 'decorations'
   | 'textures'
   | 'inquiries'
+  | 'sales'
   | 'subscribers'
   | 'users'
   | 'emailTemplates'
@@ -186,6 +190,7 @@ export type EntityIconKey =
  * Consistent Lucide icon mapping for every backoffice entity (used in nav, form headers, and list titles).
  */
 export const ENTITY_ICON_MAP: Record<EntityIconKey, AppIconName> = {
+  dashboard: 'bar-chart',
   gallerists: 'landmark',
   exhibitions: 'exhibitions',
   galleries: 'box',
@@ -196,6 +201,7 @@ export const ENTITY_ICON_MAP: Record<EntityIconKey, AppIconName> = {
   decorations: 'armchair',
   textures: 'layers',
   inquiries: 'message-square',
+  sales: 'euro',
   subscribers: 'bell',
   users: 'user',
   emailTemplates: 'mail',

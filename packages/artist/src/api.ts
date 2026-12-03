@@ -185,4 +185,49 @@ export const artistApi = {
   listExhibitions: () => request<{ items: ArtistExhibitionSummary[] }>('/api/artist/exhibitions'),
   getExhibitionPreview: (id: string) =>
     request<Record<string, unknown>>(`/api/artist/exhibitions/${encodeURIComponent(id)}/preview`),
+
+  getStatsAndSales: () =>
+    request<{
+      telemetry: {
+        totalInspects: number;
+        totalLikes: number;
+        totalInquiries: number;
+        artworkPerformance: Array<{
+          artworkId: string;
+          title: string;
+          inspects: number;
+          likes: number;
+          inquiries: number;
+          saleStatus: string;
+        }>;
+      };
+      summary: {
+        soldCount: number;
+        totalArtistShareCents: number;
+        paidOutCents: number;
+        openPayoutsCents: number;
+        currency: string;
+      };
+      sales: Array<{
+        id: string;
+        saleNumber: string;
+        soldAt: string;
+        channel: 'inquiry' | 'direct_stripe' | 'external' | 'offline';
+        artworkId: string;
+        artworkTitle: string;
+        exhibitionTitle: string | null;
+        quantity: number;
+        currency: string;
+        grossAmountCents: number;
+        netAmountCents: number;
+        commissionBpsApplied: number;
+        commissionBaseApplied: string;
+        artistShareCents: number;
+        paymentStatus: 'pending' | 'paid' | 'refunded' | 'cancelled';
+        artistPayoutStatus: 'unpaid' | 'scheduled' | 'paid';
+        artistPaidAt: string | null;
+        artistPayoutReference: string | null;
+      }>;
+    }>('/api/artist/stats-and-sales'),
+  getSalesCsvExportUrl: (locale: 'en' | 'de') => `/api/artist/sales/export.csv?locale=${locale}`,
 };

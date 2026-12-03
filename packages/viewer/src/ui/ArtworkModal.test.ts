@@ -171,4 +171,198 @@ describe('ArtworkModal theming', () => {
     expect(bioEl?.querySelector('em')?.textContent).toBe('light');
     expect(bioEl?.innerHTML).not.toContain('onclick');
   });
+
+  it('hides prices and external buy buttons in showcase mode while displaying non-commercial notice', () => {
+    const modal = new ArtworkModal('', 'de', createTranslator('de'), undefined, {
+      commerceMode: 'showcase',
+      hidePrices: false,
+      allowGeneralInquiries: false,
+    });
+    modal.open({
+      id: 'pl-3',
+      exhibitionId: 'ex-1',
+      artworkId: 'art-3',
+      surfaceMeshName: null,
+      placementType: 'wall',
+      position: { x: 0, y: 1.5, z: 0 },
+      rotation: { x: 0, y: 0, z: 0 },
+      scaleOverride: 1,
+      spotlightConfig: null,
+      tourOrder: 1,
+      curatorialNote: null,
+      artwork: {
+        id: 'art-3',
+        artistId: 'artist-1',
+        title: 'Museum Loan',
+        slug: 'museum-loan',
+        workNumber: null,
+        kind: 'painting',
+        description: '',
+        year: '2024',
+        medium: 'Oil',
+        edition: null,
+        editionSize: 1,
+        tags: [],
+        widthCm: 100,
+        heightCm: 80,
+        depthCm: 3,
+        primaryAssetUrl: null,
+        galleryAssetUrls: [],
+        saleStatus: 'for_sale',
+        priceCents: 250000,
+        currency: 'EUR',
+        showPrice: true,
+        externalBuyUrl: 'https://shop.example.com/item-3',
+        inquiryEnabled: true,
+        likesCount: 0,
+      },
+      artist: null,
+      frame: null,
+      pedestal: null,
+    });
+
+    const dialog = document.body.querySelector('dialog.ag-dialog')!;
+    expect(dialog.querySelector('.ag-badge')).toBeNull();
+    expect(dialog.textContent).not.toContain('2.500');
+    expect(dialog.querySelector('a[href="https://shop.example.com/item-3"]')).toBeNull();
+    expect(dialog.querySelector('[data-toggle-inquiry]')).toBeNull();
+    expect(dialog.querySelector('.ag-commerce-hint')?.textContent).toContain('reinen Präsentation');
+  });
+
+  it('displays localized purchase modalities, shipping/pickup info, edition availability, and legal links', () => {
+    const modal = new ArtworkModal('', 'de', createTranslator('de'), undefined, {
+      commerceMode: 'inquiry',
+      purchaseTermsOverride: {
+        termsDe: 'Kauf auf Rechnung nach persönlicher Rücksprache.',
+        termsEn: '',
+        shippingNoteDe: '',
+        shippingNoteEn: '',
+        pickupInfoDe: 'Abholung ab 15.05. in der Galerie.',
+        pickupInfoEn: '',
+      },
+      defaultPurchaseTerms: {
+        termsDe: 'Standardbedingungen',
+        termsEn: 'Default terms',
+        shippingNoteDe: 'Versicherter Kunstversand weltweit.',
+        shippingNoteEn: 'Insured worldwide shipping.',
+        pickupInfoDe: '',
+        pickupInfoEn: '',
+      },
+      termsUrl: 'https://gallery.example/agb',
+      withdrawalPolicyUrl: 'https://gallery.example/widerruf',
+    });
+
+    modal.open({
+      id: 'pl-4',
+      exhibitionId: 'ex-1',
+      artworkId: 'art-4',
+      surfaceMeshName: null,
+      placementType: 'wall',
+      position: { x: 0, y: 1.5, z: 0 },
+      rotation: { x: 0, y: 0, z: 0 },
+      scaleOverride: 1,
+      spotlightConfig: null,
+      tourOrder: 1,
+      curatorialNote: null,
+      artwork: {
+        id: 'art-4',
+        artistId: 'artist-1',
+        title: 'Print Edition',
+        slug: 'print-edition',
+        workNumber: null,
+        kind: 'painting',
+        description: '',
+        year: '2026',
+        medium: 'Fine Art Print',
+        edition: 'Edition of 10',
+        editionSize: 10,
+        editionSoldCount: 3,
+        tags: [],
+        widthCm: 60,
+        heightCm: 80,
+        depthCm: 2,
+        primaryAssetUrl: null,
+        galleryAssetUrls: [],
+        saleStatus: 'for_sale',
+        priceCents: 35000,
+        currency: 'EUR',
+        showPrice: true,
+        externalBuyUrl: null,
+        inquiryEnabled: true,
+        likesCount: 2,
+      },
+      artist: null,
+      frame: null,
+      pedestal: null,
+    });
+
+    const dialog = document.body.querySelector('dialog.ag-dialog')!;
+    expect(dialog.textContent).toContain('Noch 7 von 10 verfügbar');
+    expect(dialog.querySelector('.ag-commerce-hint')?.textContent).toContain('Unverbindliche Anfrage');
+    expect(dialog.querySelector('.ag-purchase-terms')?.textContent).toContain('Kauf auf Rechnung');
+    expect(dialog.querySelector('.ag-purchase-terms')?.textContent).toContain('Versicherter Kunstversand');
+    expect(dialog.querySelector('.ag-purchase-terms')?.textContent).toContain('Abholung ab 15.05.');
+    expect(dialog.querySelector('a[href="https://gallery.example/agb"]')).not.toBeNull();
+    expect(dialog.querySelector('a[href="https://gallery.example/widerruf"]')).not.toBeNull();
+  });
+
+  it('appends UTM parameters to external shop buy links', () => {
+    const modal = new ArtworkModal('', 'en', createTranslator('en'), undefined, {
+      commerceMode: 'external',
+      utmSource: 'gallery-3d',
+      utmMedium: 'virtual-show',
+      exhibitionSlug: 'winter-salon',
+    });
+
+    modal.open({
+      id: 'pl-5',
+      exhibitionId: 'ex-5',
+      artworkId: 'art-5',
+      surfaceMeshName: null,
+      placementType: 'wall',
+      position: { x: 0, y: 1.5, z: 0 },
+      rotation: { x: 0, y: 0, z: 0 },
+      scaleOverride: 1,
+      spotlightConfig: null,
+      tourOrder: 1,
+      curatorialNote: null,
+      artwork: {
+        id: 'art-5',
+        artistId: 'artist-1',
+        title: 'Winter Study',
+        slug: 'winter-study',
+        workNumber: null,
+        kind: 'painting',
+        description: '',
+        year: '2026',
+        medium: 'Oil',
+        edition: null,
+        editionSize: 1,
+        tags: [],
+        widthCm: 80,
+        heightCm: 60,
+        depthCm: 3,
+        primaryAssetUrl: null,
+        galleryAssetUrls: [],
+        saleStatus: 'for_sale',
+        priceCents: 90000,
+        currency: 'EUR',
+        showPrice: true,
+        externalBuyUrl: 'https://shop.example.com/product/winter-study',
+        inquiryEnabled: false,
+        likesCount: 0,
+      },
+      artist: null,
+      frame: null,
+      pedestal: null,
+    });
+
+    const link = document.body.querySelector<HTMLAnchorElement>('dialog.ag-dialog [data-external-buy]');
+    expect(link).not.toBeNull();
+    const url = new URL(link!.href);
+    expect(url.searchParams.get('utm_source')).toBe('gallery-3d');
+    expect(url.searchParams.get('utm_medium')).toBe('virtual-show');
+    expect(url.searchParams.get('utm_campaign')).toBe('winter-salon');
+    expect(url.searchParams.get('utm_content')).toBe('winter-study');
+  });
 });

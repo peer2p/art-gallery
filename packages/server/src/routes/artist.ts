@@ -1,17 +1,22 @@
 import { and, desc, eq, inArray } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import {
+  buildCsvDocument,
   computeArtistProfileCompleteness,
   createArtworkSchema,
+  createTranslator,
   evaluateArtworkUploadQuality,
+  resolveLocale,
   sanitizeHtml,
   submitArtworkToCallSchema,
   updateArtistSelfProfileSchema,
+  type SupportedLocale,
 } from '@art-gallery/shared';
 import { requireArtist } from '../auth.js';
 import type { AppConfig } from '../config.js';
 import type { Database } from '../db/index.js';
 import {
+  analyticsEvents,
   artists,
   artworks,
   assets,
@@ -24,7 +29,9 @@ import {
   frames,
   galleries,
   galleryDecorationPlacements,
+  inquiries,
   pedestals,
+  sales,
 } from '../db/schema.js';
 import { createImageThumbnail, parseImageOptimizationQuery, processImageUpload, type ImageOptimizationQuery } from '../imageProcessor.js';
 import type { StorageService } from '../storage.js';
@@ -688,5 +695,183 @@ export function registerArtistRoutes(
       galleryDecorations: [...decoById.values()],
       decorationPlacements: [...galDecoRows, ...exDecoRows].map(mapDeco).filter((d) => d !== null),
     };
+  });
+
+  // Artist's own privacy-safe telemetry & sales settlements (strictly NO buyer PII)
+  app.get('/api/artist/stats-and-sales', { preHandler: artistGuard }, async (request) => {
+    const artistId = request.authUser!.artistId!;
+    const [ownArtworks, eventRows, saleRows] = await Promise.all([
+      db
+        .select({
+          id: artworks.id,
+          title: artworks.title,
+          likesCount: artworks.likesCount,
+          saleStatus: artworks.saleStatus,
+          editionSize: artworks.editionSize,
+          editionSoldCount: artworks.editionSoldCount,
+        })
+        .from(artworks)
+        .where(eq(artworks.artistId, artistId)),
+      db.select().from(analyticsEvents).where(eq(analyticsEvents.artistId, artistId)),
+      db.select().from(sales).where(eq(sales.artistId, artistId)).orderBy(desc(sales.soldAt), desc(sales.createdAt)),
+    ]);
+
+    const ownArtworkIds = ownArtworks.map((a) => a.id);
+    const inquiryRows =
+      ownArtworkIds.length > 0
+        ? await db.select().from(inquiries).where(inArray(inquiries.artworkId, ownArtworkIds))
+        : [];
+
+    const exhibitionIds = [
+      ...new Set(saleRows.map((s) => s.exhibitionId).filter((id): id is string => Boolean(id))),
+    ];
+    const exhibitionRows =
+      exhibitionIds.length > 0
+        ? await db
+            .select({ id: exhibitions.id, title: exhibitions.title })
+            .from(exhibitions)
+            .where(inArray(exhibitions.id, exhibitionIds))
+        : [];
+
+    const artworkTitleById = new Map(ownArtworks.map((a) => [a.id, a.title]));
+    const exhibitionTitleById = new Map(exhibitionRows.map((e) => [e.id, e.title]));
+
+    const inspectCountByArtwork = new Map<string, number>();
+    let totalInspects = 0;
+    for (const ev of eventRows) {
+      if (ev.eventType === 'artwork_inspect') {
+        totalInspects += 1;
+        if (ev.artworkId) {
+          inspectCountByArtwork.set(ev.artworkId, (inspectCountByArtwork.get(ev.artworkId) ?? 0) + 1);
+        }
+      }
+    }
+
+    const inquiryCountByArtwork = new Map<string, number>();
+    let totalInquiries = 0;
+    for (const inq of inquiryRows) {
+      if (inq.status === 'spam') continue;
+      totalInquiries += 1;
+      inquiryCountByArtwork.set(inq.artworkId, (inquiryCountByArtwork.get(inq.artworkId) ?? 0) + 1);
+    }
+
+    const totalLikes = ownArtworks.reduce((sum, a) => sum + (a.likesCount ?? 0), 0);
+
+    const artworkPerformance = ownArtworks
+      .map((a) => ({
+        artworkId: a.id,
+        title: a.title,
+        inspects: inspectCountByArtwork.get(a.id) ?? 0,
+        likes: a.likesCount ?? 0,
+        inquiries: inquiryCountByArtwork.get(a.id) ?? 0,
+        saleStatus: a.saleStatus,
+      }))
+      .sort((a, b) => b.inspects - a.inspects || b.likes - a.likes);
+
+    const activeSales = saleRows.filter((s) => s.paymentStatus !== 'cancelled' && s.paymentStatus !== 'refunded');
+    const currency = activeSales[0]?.currency ?? 'EUR';
+
+    // Strip all buyer PII (buyerName, buyerEmail, buyerCountry) for GDPR compliance
+    const privacySafeSales = saleRows.map((s) => ({
+      id: s.id,
+      saleNumber: s.saleNumber,
+      soldAt: s.soldAt,
+      channel: s.channel,
+      artworkId: s.artworkId,
+      artworkTitle: artworkTitleById.get(s.artworkId) ?? '',
+      exhibitionTitle: s.exhibitionId ? (exhibitionTitleById.get(s.exhibitionId) ?? null) : null,
+      quantity: s.quantity,
+      currency: s.currency,
+      grossAmountCents: s.grossAmountCents,
+      netAmountCents: s.netAmountCents,
+      commissionBpsApplied: s.commissionBpsApplied,
+      commissionBaseApplied: s.commissionBaseApplied,
+      artistShareCents: s.artistShareCents,
+      paymentStatus: s.paymentStatus,
+      artistPayoutStatus: s.artistPayoutStatus,
+      artistPaidAt: s.artistPaidAt,
+      artistPayoutReference: s.artistPayoutReference,
+    }));
+
+    return {
+      telemetry: {
+        totalInspects,
+        totalLikes,
+        totalInquiries,
+        artworkPerformance,
+      },
+      summary: {
+        soldCount: activeSales.reduce((sum, s) => sum + s.quantity, 0),
+        totalArtistShareCents: activeSales.reduce((sum, s) => sum + s.artistShareCents, 0),
+        paidOutCents: activeSales
+          .filter((s) => s.artistPayoutStatus === 'paid')
+          .reduce((sum, s) => sum + s.artistShareCents, 0),
+        openPayoutsCents: activeSales
+          .filter((s) => s.artistPayoutStatus !== 'paid')
+          .reduce((sum, s) => sum + s.artistShareCents, 0),
+        currency,
+      },
+      sales: privacySafeSales,
+    };
+  });
+
+  // Artist's own GDPR-safe CSV export (no buyer PII)
+  app.get('/api/artist/sales/export.csv', { preHandler: artistGuard }, async (request, reply) => {
+    const artistId = request.authUser!.artistId!;
+    const query = (request.query ?? {}) as { locale?: string; delimiter?: string };
+    const locale: SupportedLocale =
+      query.locale === 'de' || query.locale === 'en'
+        ? query.locale
+        : resolveLocale(request.headers['accept-language']);
+    const t = createTranslator(locale);
+    const delimiter = query.delimiter === ',' || query.delimiter === ';' ? query.delimiter : locale === 'de' ? ';' : ',';
+
+    const [ownArtworks, saleRows] = await Promise.all([
+      db.select({ id: artworks.id, title: artworks.title }).from(artworks).where(eq(artworks.artistId, artistId)),
+      db.select().from(sales).where(eq(sales.artistId, artistId)).orderBy(desc(sales.soldAt)),
+    ]);
+
+    const artworkTitleById = new Map(ownArtworks.map((a) => [a.id, a.title]));
+    const centsToDecimal = (cents: number) => (cents / 100).toFixed(2);
+
+    const headers = [
+      t('csv.sales.saleNumber'),
+      t('csv.sales.soldAt'),
+      t('csv.sales.channel'),
+      t('csv.sales.artwork'),
+      t('csv.sales.quantity'),
+      t('csv.sales.currency'),
+      t('csv.sales.grossAmount'),
+      t('csv.sales.commissionPct'),
+      t('csv.sales.artistShare'),
+      t('csv.sales.paymentStatus'),
+      t('csv.sales.artistPayoutStatus'),
+      t('csv.sales.artistPaidAt'),
+      t('csv.sales.artistPayoutReference'),
+    ];
+
+    const rows = saleRows.map((s) => [
+      s.saleNumber,
+      s.soldAt instanceof Date ? s.soldAt.toISOString().slice(0, 10) : String(s.soldAt).slice(0, 10),
+      t(`saleChannel.${s.channel}` as Parameters<typeof t>[0]),
+      artworkTitleById.get(s.artworkId) ?? '',
+      s.quantity,
+      s.currency,
+      centsToDecimal(s.grossAmountCents),
+      (s.commissionBpsApplied / 100).toFixed(2),
+      centsToDecimal(s.artistShareCents),
+      t(`salePaymentStatus.${s.paymentStatus}` as Parameters<typeof t>[0]),
+      t(`artistPayoutStatus.${s.artistPayoutStatus}` as Parameters<typeof t>[0]),
+      s.artistPaidAt ? (s.artistPaidAt instanceof Date ? s.artistPaidAt.toISOString().slice(0, 10) : String(s.artistPaidAt).slice(0, 10)) : '',
+      s.artistPayoutReference ?? '',
+    ]);
+
+    const csv = buildCsvDocument(headers, rows, delimiter);
+    const dateStamp = new Date().toISOString().slice(0, 10);
+
+    return reply
+      .header('Content-Type', 'text/csv; charset=utf-8')
+      .header('Content-Disposition', `attachment; filename="my-sales-${dateStamp}.csv"`)
+      .send(csv);
   });
 }

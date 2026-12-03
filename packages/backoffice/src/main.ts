@@ -22,6 +22,8 @@ import { renderBackofficeAuthScreen } from './authViews.js';
 import { mountUsersPanel } from './usersPanel.js';
 import { mountEmailTemplatesPanel } from './emailTemplatesPanel.js';
 import { mountAuthMailSettingsPanel } from './authMailSettingsPanel.js';
+import { mountDashboardPanel } from './dashboardPanel.js';
+import { mountSalesPanel, type SalePrefill } from './salesPanel.js';
 import { mountExhibitionCallsPanel } from './exhibitionCallsPanel.js';
 import { ActivityTracker, mountActivityBanner, setButtonBusy } from './activityIndicator.js';
 import {
@@ -82,6 +84,7 @@ document.documentElement.lang = locale;
 document.title = t('backoffice.title');
 
 const NAV_ITEMS: { id: SectionId; labelKey: TranslationKey; ownerOnly?: boolean }[] = [
+  { id: 'dashboard', labelKey: 'backoffice.nav.dashboard' },
   { id: 'gallerists', labelKey: 'backoffice.nav.gallerists' },
   { id: 'exhibitions', labelKey: 'backoffice.nav.exhibitions' },
   { id: 'galleries', labelKey: 'backoffice.nav.galleries' },
@@ -92,6 +95,7 @@ const NAV_ITEMS: { id: SectionId; labelKey: TranslationKey; ownerOnly?: boolean 
   { id: 'decorations', labelKey: 'backoffice.nav.decorations' },
   { id: 'textures', labelKey: 'backoffice.nav.textures' },
   { id: 'inquiries', labelKey: 'backoffice.nav.inquiries' },
+  { id: 'sales', labelKey: 'backoffice.nav.sales' },
   { id: 'subscribers', labelKey: 'backoffice.nav.subscribers' },
   { id: 'users', labelKey: 'backoffice.nav.users' },
   { id: 'emailTemplates', labelKey: 'backoffice.nav.emailTemplates' },
@@ -113,6 +117,7 @@ let activeRoute: BackofficeRoute = parseBackofficeRoute(
 ).route;
 let activeEditor: PlacementEditor3D | null = null;
 let activeDecorationPreview: DecorationPreviewViewer | null = null;
+let pendingSalePrefill: SalePrefill | undefined = undefined;
 let activeObserver: IntersectionObserver | null = null;
 let activeDropzoneCleanup: (() => void) | null = null;
 let activeImageEditorCleanup: (() => void) | null = null;
@@ -291,6 +296,12 @@ async function mountSection(main: HTMLElement, route: BackofficeRoute, token: nu
   main.innerHTML = `<div class="bo-card">${escapeHtml(t('common.loading'))}</div>`;
 
   try {
+    if (section === 'dashboard') {
+      await mountDashboardPanel(main, t, locale, (sec) => {
+        navigate({ section: sec, entityId: null, view: 'list' });
+      });
+      return;
+    }
     if (section === 'users') {
       await mountUsersPanel(main, t, adminRole);
       return;
@@ -301,6 +312,12 @@ async function mountSection(main: HTMLElement, route: BackofficeRoute, token: nu
     }
     if (section === 'authMailSettings') {
       await mountAuthMailSettingsPanel(main, t, locale);
+      return;
+    }
+    if (section === 'sales') {
+      const prefill = pendingSalePrefill;
+      pendingSalePrefill = undefined;
+      await mountSalesPanel(main, t, locale, prefill);
       return;
     }
 
@@ -548,6 +565,21 @@ async function mountSection(main: HTMLElement, route: BackofficeRoute, token: nu
         if (callsHost) {
           void mountExhibitionCallsPanel(callsHost, selected.id, t);
         }
+      }
+
+      if (section === 'inquiries' && selected) {
+        main.querySelector<HTMLButtonElement>('[data-record-sale-from-inquiry]')?.addEventListener('click', () => {
+          pendingSalePrefill = {
+            inquiryId: String(selected.id),
+            exhibitionId: selected.exhibitionId ? String(selected.exhibitionId) : null,
+            artworkId: selected.artworkId ? String(selected.artworkId) : undefined,
+            buyerName: String(selected.visitorName ?? ''),
+            buyerEmail: String(selected.visitorEmail ?? ''),
+            grossAmountCents:
+              typeof selected.offeredPriceCents === 'number' ? selected.offeredPriceCents : null,
+          };
+          navigate({ section: 'sales', entityId: null, view: 'list' });
+        });
       }
 
       if (section === 'artists' && selected) {
@@ -966,7 +998,11 @@ function getColumnsForSection(section: SectionId): ColumnDef[] {
             kind: 'select',
             options: [
               { value: 'new', labelKey: 'inquiryStatus.new' },
+              { value: 'contacted', labelKey: 'inquiryStatus.contacted' },
               { value: 'replied', labelKey: 'inquiryStatus.replied' },
+              { value: 'reserved', labelKey: 'inquiryStatus.reserved' },
+              { value: 'won', labelKey: 'inquiryStatus.won' },
+              { value: 'lost', labelKey: 'inquiryStatus.lost' },
               { value: 'closed', labelKey: 'inquiryStatus.closed' },
               { value: 'spam', labelKey: 'inquiryStatus.spam' },
             ],
@@ -1166,6 +1202,12 @@ function renderMasterForm(
 
   if (section === 'inquiries') {
     if (!selected) return '';
+    const offeredPriceEur =
+      typeof selected.offeredPriceCents === 'number' ? String(selected.offeredPriceCents / 100) : '';
+    const reservedUntilVal =
+      typeof selected.reservedUntil === 'string' && selected.reservedUntil
+        ? selected.reservedUntil.slice(0, 16)
+        : '';
     return `
       <form class="bo-card" data-master-form>
         ${renderFormHeader(t('backoffice.inquiries.formEdit'))}
@@ -1176,7 +1218,7 @@ function renderMasterForm(
           <div class="bo-field">
             <label>${escapeHtml(t('columns.status'))}</label>
             <select name="status">
-              ${(['new', 'replied', 'closed', 'spam'] as const)
+              ${(['new', 'contacted', 'replied', 'reserved', 'won', 'lost', 'closed', 'spam'] as const)
                 .map(
                   (s) =>
                     `<option value="${s}" ${selected.status === s ? 'selected' : ''}>${escapeHtml(t(`inquiryStatus.${s}`))}</option>`,
@@ -1185,8 +1227,23 @@ function renderMasterForm(
             </select>
           </div>
         </div>
+        <div class="bo-row">
+          <div class="bo-field">
+            <label>${escapeHtml(t('backoffice.inquiries.offeredPrice'))}</label>
+            <input name="offeredPriceEur" type="number" min="0" step="0.01" value="${escapeHtml(offeredPriceEur)}" />
+          </div>
+          <div class="bo-field">
+            <label>${escapeHtml(t('backoffice.inquiries.reservedUntil'))}</label>
+            <input name="reservedUntil" type="datetime-local" value="${escapeHtml(reservedUntilVal)}" />
+          </div>
+        </div>
         <div class="bo-field"><label>${escapeHtml(t('backoffice.inquiries.internalNotes'))}</label><textarea name="internalNotes" rows="3">${escapeHtml(String(selected.internalNotes ?? ''))}</textarea></div>
-        <button type="submit" class="bo-btn bo-btn--primary">${escapeHtml(submitLabel)}</button>
+        <div class="bo-inline-actions">
+          <button type="submit" class="bo-btn bo-btn--primary">${escapeHtml(submitLabel)}</button>
+          <button type="button" class="bo-btn bo-btn--secondary" data-record-sale-from-inquiry>
+            ${renderIcon('euro', { size: 15 })} ${escapeHtml(t('backoffice.inquiries.recordSale'))}
+          </button>
+        </div>
       </form>
     `;
   }
@@ -1794,6 +1851,32 @@ function renderMasterForm(
           </div>
           <button type="button" class="bo-btn bo-btn--secondary" data-add-link-row>${escapeHtml(t('backoffice.artists.addLink'))}</button>
         </fieldset>
+        <fieldset class="bo-fieldset">
+          <legend>${escapeHtml(t('backoffice.artists.commissionSection'))}</legend>
+          <div class="bo-row">
+            <div class="bo-field">
+              <label>${escapeHtml(t('backoffice.artists.defaultCommissionPct'))}</label>
+              <input name="defaultCommissionPct" type="number" min="0" max="100" step="0.1" value="${typeof selected?.defaultCommissionBps === 'number' ? escapeHtml(String(selected.defaultCommissionBps / 100)) : ''}" />
+              <small class="bo-muted">${escapeHtml(t('backoffice.artists.defaultCommissionHint'))}</small>
+            </div>
+            <div class="bo-field">
+              <label>${escapeHtml(t('backoffice.artists.commissionBase'))}</label>
+              <select name="commissionBase">
+                <option value="">${escapeHtml(t('common.none'))}</option>
+                ${(['net_after_tax', 'gross', 'net_after_fees'] as const)
+                  .map(
+                    (b) =>
+                      `<option value="${b}" ${selected?.commissionBase === b ? 'selected' : ''}>${escapeHtml(t(`commissionBase.${b}`))}</option>`,
+                  )
+                  .join('')}
+              </select>
+            </div>
+          </div>
+          <div class="bo-field">
+            <label>${escapeHtml(t('backoffice.artists.agreementNote'))}</label>
+            <textarea name="agreementNote" rows="2">${escapeHtml(String(selected?.agreementNote ?? ''))}</textarea>
+          </div>
+        </fieldset>
         <button type="submit" class="bo-btn bo-btn--primary">${escapeHtml(submitLabel)}</button>
       </form>
     `;
@@ -2011,6 +2094,64 @@ function renderMasterForm(
         })}
       </div>
       ${renderAudioPlaylistFieldset(ambientAudioPlaylist, ambientAudioVolume, t)}
+      <fieldset class="bo-fieldset">
+        <legend>${escapeHtml(t('backoffice.exhibitions.commerceSection'))}</legend>
+        <div class="bo-row">
+          <div class="bo-field">
+            <label>${escapeHtml(t('backoffice.exhibitions.commerceMode'))}</label>
+            <select name="commerceMode">
+              ${(['inquiry', 'showcase', 'external', 'direct_stripe', 'mixed'] as const)
+                .map(
+                  (m) =>
+                    `<option value="${m}" ${(selected?.commerceMode ?? 'inquiry') === m ? 'selected' : ''}>${escapeHtml(t(`commerceMode.${m}`))}</option>`,
+                )
+                .join('')}
+            </select>
+          </div>
+          <div class="bo-field bo-field--checkbox">
+            <label>
+              <input name="hidePrices" type="checkbox" ${selected?.hidePrices ? 'checked' : ''} />
+              ${escapeHtml(t('backoffice.exhibitions.hidePrices'))}
+            </label>
+          </div>
+          <div class="bo-field bo-field--checkbox">
+            <label>
+              <input name="allowGeneralInquiries" type="checkbox" ${selected?.allowGeneralInquiries !== false ? 'checked' : ''} />
+              ${escapeHtml(t('backoffice.exhibitions.allowGeneralInquiries'))}
+            </label>
+          </div>
+        </div>
+        <div class="bo-row">
+          <div class="bo-field">
+            <label>${escapeHtml(t('backoffice.exhibitions.purchaseTermsDe'))}</label>
+            <textarea name="purchaseTermsDe" rows="2">${escapeHtml(String((selected?.purchaseTermsOverride as Record<string, unknown> | undefined)?.termsDe ?? ''))}</textarea>
+          </div>
+          <div class="bo-field">
+            <label>${escapeHtml(t('backoffice.exhibitions.purchaseTermsEn'))}</label>
+            <textarea name="purchaseTermsEn" rows="2">${escapeHtml(String((selected?.purchaseTermsOverride as Record<string, unknown> | undefined)?.termsEn ?? ''))}</textarea>
+          </div>
+        </div>
+        <div class="bo-row">
+          <div class="bo-field">
+            <label>${escapeHtml(t('backoffice.exhibitions.shippingNoteDe'))}</label>
+            <textarea name="shippingNoteDe" rows="2">${escapeHtml(String((selected?.purchaseTermsOverride as Record<string, unknown> | undefined)?.shippingNoteDe ?? ''))}</textarea>
+          </div>
+          <div class="bo-field">
+            <label>${escapeHtml(t('backoffice.exhibitions.shippingNoteEn'))}</label>
+            <textarea name="shippingNoteEn" rows="2">${escapeHtml(String((selected?.purchaseTermsOverride as Record<string, unknown> | undefined)?.shippingNoteEn ?? ''))}</textarea>
+          </div>
+        </div>
+        <div class="bo-row">
+          <div class="bo-field">
+            <label>${escapeHtml(t('backoffice.exhibitions.pickupInfoDe'))}</label>
+            <textarea name="pickupInfoDe" rows="2">${escapeHtml(String((selected?.purchaseTermsOverride as Record<string, unknown> | undefined)?.pickupInfoDe ?? ''))}</textarea>
+          </div>
+          <div class="bo-field">
+            <label>${escapeHtml(t('backoffice.exhibitions.pickupInfoEn'))}</label>
+            <textarea name="pickupInfoEn" rows="2">${escapeHtml(String((selected?.purchaseTermsOverride as Record<string, unknown> | undefined)?.pickupInfoEn ?? ''))}</textarea>
+          </div>
+        </div>
+      </fieldset>
       <div class="bo-field"><label>${escapeHtml(t('backoffice.exhibitions.description'))}</label><textarea name="description" rows="2">${escapeHtml(String(selected?.description ?? ''))}</textarea></div>
       <button type="submit" class="bo-btn bo-btn--primary">${escapeHtml(submitLabel)}</button>
     </form>
@@ -2536,9 +2677,13 @@ async function buildFormPayload(
   selected: ApiEntity | null,
 ): Promise<Record<string, unknown>> {
   if (section === 'inquiries') {
+    const rawOffered = String(fd.get('offeredPriceEur') ?? '').trim();
+    const rawReserved = String(fd.get('reservedUntil') ?? '').trim();
     return {
       status: String(fd.get('status')),
       internalNotes: String(fd.get('internalNotes') ?? ''),
+      offeredPriceCents: rawOffered ? Math.round(Number(rawOffered) * 100) : null,
+      reservedUntil: rawReserved ? new Date(rawReserved).toISOString() : null,
     };
   }
 
@@ -2798,6 +2943,8 @@ async function buildFormPayload(
         externalLinks.push({ label: labels[i], url: urls[i] });
       }
     }
+    const rawCommissionPct = String(fd.get('defaultCommissionPct') ?? '').trim();
+    const rawCommissionBase = String(fd.get('commissionBase') ?? '').trim();
     return {
       name: String(fd.get('name')),
       slug: String(fd.get('slug')),
@@ -2808,6 +2955,9 @@ async function buildFormPayload(
       bio: String(fd.get('bio') || ''),
       externalLinks,
       avatarAssetId,
+      defaultCommissionBps: rawCommissionPct ? Math.round(Number(rawCommissionPct) * 100) : null,
+      commissionBase: rawCommissionBase || null,
+      agreementNote: String(fd.get('agreementNote') || ''),
     };
   }
 
@@ -2872,6 +3022,16 @@ async function buildFormPayload(
     : 'room_clockwise';
   const { ambientAudioPlaylist, ambientAudioVolume } = extractAudioPlaylistFromFormData(fd);
 
+  const purchaseTermsOverride = {
+    termsDe: String(fd.get('purchaseTermsDe') || ''),
+    termsEn: String(fd.get('purchaseTermsEn') || ''),
+    shippingNoteDe: String(fd.get('shippingNoteDe') || ''),
+    shippingNoteEn: String(fd.get('shippingNoteEn') || ''),
+    pickupInfoDe: String(fd.get('pickupInfoDe') || ''),
+    pickupInfoEn: String(fd.get('pickupInfoEn') || ''),
+  };
+  const hasTermsOverride = Object.values(purchaseTermsOverride).some((v) => v.trim().length > 0);
+
   return {
     galleryId: String(fd.get('galleryId')),
     title: String(fd.get('title')),
@@ -2879,6 +3039,10 @@ async function buildFormPayload(
     status: String(fd.get('status')),
     description: String(fd.get('description') || ''),
     posterAssetId,
+    commerceMode: String(fd.get('commerceMode') || 'inquiry'),
+    hidePrices: fd.get('hidePrices') === 'on',
+    allowGeneralInquiries: fd.get('allowGeneralInquiries') === 'on',
+    purchaseTermsOverride: hasTermsOverride ? purchaseTermsOverride : null,
     themeConfig: {
       ...prevTheme,
       primaryColor: String(fd.get('primaryColor')),

@@ -20,7 +20,10 @@ export async function mountAuthMailSettingsPanel(
   let statusIsError = false;
 
   const render = async () => {
-    const data = await api.getAuthMailSettings();
+    const [data, commerce] = await Promise.all([
+      api.getAuthMailSettings(),
+      api.getCommerceSettings(),
+    ]);
 
     container.innerHTML = `
       <div class="bo-grid">
@@ -105,6 +108,97 @@ export async function mountAuthMailSettingsPanel(
             <button type="button" class="bo-btn bo-btn--secondary" data-send-test-mail>${renderIcon('send', { size: 15 })} ${escapeHtml(t('backoffice.emailTemplates.sendTest'))}</button>
           </div>
         </form>
+
+        <form class="bo-card" data-commerce-settings-form>
+          <h3 class="bo-heading-icon">${renderIcon('euro', { size: 16 })} ${escapeHtml(t('backoffice.settings.commerceHeading'))}</h3>
+
+          <div class="bo-grid-2">
+            <div class="bo-field">
+              <label>${escapeHtml(t('backoffice.settings.defaultCurrency'))}</label>
+              <input name="defaultCurrency" type="text" maxlength="3" value="${escapeHtml(commerce.defaultCurrency)}" />
+            </div>
+            <div class="bo-field">
+              <label>${escapeHtml(t('backoffice.settings.defaultTaxRatePct'))}</label>
+              <input name="defaultTaxRatePct" type="number" min="0" max="100" step="0.1" value="${escapeHtml(String(commerce.defaultTaxRateBps / 100))}" />
+            </div>
+            <div class="bo-field">
+              <label>${escapeHtml(t('backoffice.settings.defaultCommissionPct'))}</label>
+              <input name="defaultCommissionPct" type="number" min="0" max="100" step="0.1" value="${escapeHtml(String(commerce.defaultCommissionBps / 100))}" />
+            </div>
+            <div class="bo-field">
+              <label>${escapeHtml(t('backoffice.settings.defaultCommissionBase'))}</label>
+              <select name="defaultCommissionBase">
+                <option value="net_after_tax" ${commerce.defaultCommissionBase === 'net_after_tax' ? 'selected' : ''}>${escapeHtml(t('commissionBase.net_after_tax'))}</option>
+                <option value="gross" ${commerce.defaultCommissionBase === 'gross' ? 'selected' : ''}>${escapeHtml(t('commissionBase.gross'))}</option>
+                <option value="net_after_fees" ${commerce.defaultCommissionBase === 'net_after_fees' ? 'selected' : ''}>${escapeHtml(t('commissionBase.net_after_fees'))}</option>
+              </select>
+            </div>
+            <div class="bo-field">
+              <label>${escapeHtml(t('backoffice.settings.termsUrl'))}</label>
+              <input name="termsUrl" type="url" value="${escapeHtml(commerce.termsUrl ?? '')}" placeholder="https://..." />
+            </div>
+            <div class="bo-field">
+              <label>${escapeHtml(t('backoffice.settings.withdrawalPolicyUrl'))}</label>
+              <input name="withdrawalPolicyUrl" type="url" value="${escapeHtml(commerce.withdrawalPolicyUrl ?? '')}" placeholder="https://..." />
+            </div>
+            <div class="bo-field">
+              <label>${escapeHtml(t('backoffice.settings.defaultPurchaseTermsDe'))}</label>
+              <textarea name="termsDe" rows="3">${escapeHtml(commerce.defaultPurchaseTerms?.termsDe ?? '')}</textarea>
+            </div>
+            <div class="bo-field">
+              <label>${escapeHtml(t('backoffice.settings.defaultPurchaseTermsEn'))}</label>
+              <textarea name="termsEn" rows="3">${escapeHtml(commerce.defaultPurchaseTerms?.termsEn ?? '')}</textarea>
+            </div>
+            <div class="bo-field">
+              <label>${escapeHtml(t('backoffice.settings.defaultShippingNoteDe'))}</label>
+              <textarea name="shippingNoteDe" rows="2">${escapeHtml(commerce.defaultPurchaseTerms?.shippingNoteDe ?? '')}</textarea>
+            </div>
+            <div class="bo-field">
+              <label>${escapeHtml(t('backoffice.settings.defaultShippingNoteEn'))}</label>
+              <textarea name="shippingNoteEn" rows="2">${escapeHtml(commerce.defaultPurchaseTerms?.shippingNoteEn ?? '')}</textarea>
+            </div>
+            <div class="bo-field">
+              <label>${escapeHtml(t('backoffice.settings.defaultPickupInfoDe'))}</label>
+              <textarea name="pickupInfoDe" rows="2">${escapeHtml(commerce.defaultPurchaseTerms?.pickupInfoDe ?? '')}</textarea>
+            </div>
+            <div class="bo-field">
+              <label>${escapeHtml(t('backoffice.settings.defaultPickupInfoEn'))}</label>
+              <textarea name="pickupInfoEn" rows="2">${escapeHtml(commerce.defaultPurchaseTerms?.pickupInfoEn ?? '')}</textarea>
+            </div>
+          </div>
+
+          <hr />
+
+          <h4 class="bo-heading-icon">${renderIcon('link', { size: 15 })} ${escapeHtml(t('backoffice.settings.webhooksHeading'))}</h4>
+          <p class="bo-muted">
+            ${escapeHtml(t('backoffice.settings.webhooksHint'))}<br />
+            <strong>${escapeHtml(t('backoffice.settings.inboundWebhookEndpoint'))}:</strong>
+            <code>POST ${escapeHtml(window.location.origin)}/api/webhooks/external-sale</code>
+          </p>
+
+          <div class="bo-grid-2">
+            <div class="bo-field">
+              <label>${escapeHtml(t('backoffice.settings.outboundWebhookUrls'))}</label>
+              <textarea name="outboundWebhookUrls" rows="3" placeholder="https://shop.example.com/wp-json/art-gallery/v1/webhook">${escapeHtml((commerce.outboundWebhookUrls ?? []).join('\n'))}</textarea>
+            </div>
+            <div class="bo-field">
+              <label>${escapeHtml(t('backoffice.settings.webhookSecret'))}</label>
+              <input name="webhookSecret" type="text" value="${escapeHtml(commerce.webhookSecret ?? '')}" autocomplete="off" />
+            </div>
+            <div class="bo-field">
+              <label>${escapeHtml(t('backoffice.settings.utmSource'))}</label>
+              <input name="utmSource" type="text" value="${escapeHtml(commerce.utmSource ?? 'art-gallery')}" />
+            </div>
+            <div class="bo-field">
+              <label>${escapeHtml(t('backoffice.settings.utmMedium'))}</label>
+              <input name="utmMedium" type="text" value="${escapeHtml(commerce.utmMedium ?? '3d-exhibition')}" />
+            </div>
+          </div>
+
+          <div class="bo-inline-actions">
+            <button type="submit" class="bo-btn bo-btn--primary">${renderIcon('save', { size: 15 })} ${escapeHtml(t('common.save'))}</button>
+          </div>
+        </form>
       </div>
     `;
 
@@ -131,6 +225,42 @@ export async function mountAuthMailSettingsPanel(
             oidcClientId: String(fd.get('oidcClientId') ?? '').trim(),
             oidcClientSecret: String(fd.get('oidcClientSecret') ?? ''),
           },
+        });
+        statusMsg = t('backoffice.settings.saved');
+        statusIsError = false;
+      } catch (err) {
+        statusMsg = err instanceof Error ? err.message : 'Save failed';
+        statusIsError = true;
+      }
+      await render();
+    });
+
+    container.querySelector<HTMLFormElement>('[data-commerce-settings-form]')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.currentTarget as HTMLFormElement);
+      try {
+        await api.saveCommerceSettings({
+          defaultCurrency: String(fd.get('defaultCurrency') ?? 'EUR').trim().toUpperCase() || 'EUR',
+          defaultTaxRateBps: Math.round(Number(fd.get('defaultTaxRatePct') ?? 7) * 100),
+          defaultCommissionBps: Math.round(Number(fd.get('defaultCommissionPct') ?? 30) * 100),
+          defaultCommissionBase: String(fd.get('defaultCommissionBase') ?? 'net_after_tax'),
+          termsUrl: String(fd.get('termsUrl') ?? '').trim() || null,
+          withdrawalPolicyUrl: String(fd.get('withdrawalPolicyUrl') ?? '').trim() || null,
+          defaultPurchaseTerms: {
+            termsDe: String(fd.get('termsDe') ?? ''),
+            termsEn: String(fd.get('termsEn') ?? ''),
+            shippingNoteDe: String(fd.get('shippingNoteDe') ?? ''),
+            shippingNoteEn: String(fd.get('shippingNoteEn') ?? ''),
+            pickupInfoDe: String(fd.get('pickupInfoDe') ?? ''),
+            pickupInfoEn: String(fd.get('pickupInfoEn') ?? ''),
+          },
+          outboundWebhookUrls: String(fd.get('outboundWebhookUrls') ?? '')
+            .split(/\r?\n/)
+            .map((line) => line.trim())
+            .filter(Boolean),
+          webhookSecret: String(fd.get('webhookSecret') ?? '').trim(),
+          utmSource: String(fd.get('utmSource') ?? 'art-gallery').trim() || 'art-gallery',
+          utmMedium: String(fd.get('utmMedium') ?? '3d-exhibition').trim() || '3d-exhibition',
         });
         statusMsg = t('backoffice.settings.saved');
         statusIsError = false;

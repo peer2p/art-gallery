@@ -1,4 +1,4 @@
-export const ARTIST_SECTION_IDS = ['dashboard', 'artworks', 'profile'] as const;
+export const ARTIST_SECTION_IDS = ['dashboard', 'artworks', 'sales', 'profile'] as const;
 
 export type ArtistSectionId = (typeof ARTIST_SECTION_IDS)[number];
 

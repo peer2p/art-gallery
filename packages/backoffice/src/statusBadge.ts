@@ -30,7 +30,11 @@ const SALE_STATUS_MAP: Record<string, BadgeSpec> = {
 
 const INQUIRY_STATUS_MAP: Record<string, BadgeSpec> = {
   new: { labelKey: 'inquiryStatus.new', tone: 'info' },
+  contacted: { labelKey: 'inquiryStatus.contacted', tone: 'info' },
   replied: { labelKey: 'inquiryStatus.replied', tone: 'success' },
+  reserved: { labelKey: 'inquiryStatus.reserved', tone: 'warning' },
+  won: { labelKey: 'inquiryStatus.won', tone: 'success' },
+  lost: { labelKey: 'inquiryStatus.lost', tone: 'neutral' },
   closed: { labelKey: 'inquiryStatus.closed', tone: 'neutral' },
   spam: { labelKey: 'inquiryStatus.spam', tone: 'danger' },
 };

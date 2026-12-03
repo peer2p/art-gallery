@@ -367,4 +367,151 @@ export const api = {
       `/api/admin/exhibitions/${encodeURIComponent(exhibitionId)}/calls/${encodeURIComponent(callId)}`,
       { method: 'DELETE' },
     ),
+
+  // --- Commerce Settings & Sales Ledger ---
+  getCommerceSettings: () =>
+    request<{
+      defaultCurrency: string;
+      defaultTaxRateBps: number;
+      defaultCommissionBps: number;
+      defaultCommissionBase: 'gross' | 'net_after_tax' | 'net_after_fees';
+      termsUrl: string | null;
+      withdrawalPolicyUrl: string | null;
+      defaultPurchaseTerms: {
+        termsDe: string;
+        termsEn: string;
+        shippingNoteDe: string;
+        shippingNoteEn: string;
+        pickupInfoDe: string;
+        pickupInfoEn: string;
+      };
+      outboundWebhookUrls: string[];
+      webhookSecret: string;
+      utmSource: string;
+      utmMedium: string;
+    }>('/api/admin/commerce/settings'),
+  saveCommerceSettings: (payload: unknown) =>
+    request<Record<string, unknown>>('/api/admin/commerce/settings', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+  listSales: (filters?: { channel?: string; artistPayoutStatus?: string; paymentStatus?: string }) => {
+    const params = new URLSearchParams();
+    if (filters?.channel) params.set('channel', filters.channel);
+    if (filters?.artistPayoutStatus) params.set('artistPayoutStatus', filters.artistPayoutStatus);
+    if (filters?.paymentStatus) params.set('paymentStatus', filters.paymentStatus);
+    const qs = params.toString();
+    return request<{
+      items: Array<{
+        id: string;
+        saleNumber: string;
+        channel: 'inquiry' | 'direct_stripe' | 'external' | 'offline';
+        exhibitionId: string | null;
+        exhibitionTitle: string | null;
+        artworkId: string;
+        artworkTitle: string;
+        artistId: string;
+        artistName: string;
+        inquiryId: string | null;
+        quantity: number;
+        currency: string;
+        grossAmountCents: number;
+        netAmountCents: number;
+        shippingCents: number;
+        taxRateBps: number;
+        taxAmountCents: number;
+        paymentFeeCents: number;
+        commissionBpsApplied: number;
+        commissionBaseApplied: 'gross' | 'net_after_tax' | 'net_after_fees';
+        galleryShareCents: number;
+        artistShareCents: number;
+        buyerName: string;
+        buyerEmail: string | null;
+        buyerCountry: string | null;
+        paymentStatus: 'pending' | 'paid' | 'refunded' | 'cancelled';
+        artistPayoutStatus: 'unpaid' | 'scheduled' | 'paid';
+        artistPaidAt: string | null;
+        artistPayoutReference: string | null;
+        externalOrderId: string | null;
+        notes: string;
+        soldAt: string;
+      }>;
+      summary: {
+        totalCount: number;
+        totalGrossCents: number;
+        totalNetCents: number;
+        totalTaxCents: number;
+        totalGalleryShareCents: number;
+        totalArtistShareCents: number;
+        unpaidArtistShareCents: number;
+        currency: string;
+      };
+    }>(`/api/admin/sales${qs ? `?${qs}` : ''}`);
+  },
+  createSale: (payload: Record<string, unknown>) =>
+    request<Record<string, unknown>>('/api/admin/sales', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  updateSale: (id: string, payload: Record<string, unknown>) =>
+    request<Record<string, unknown>>(`/api/admin/sales/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+  getSalesCsvExportUrl: (locale: 'en' | 'de', filters?: { channel?: string; artistPayoutStatus?: string }) => {
+    const params = new URLSearchParams({ locale });
+    if (filters?.channel) params.set('channel', filters.channel);
+    if (filters?.artistPayoutStatus) params.set('artistPayoutStatus', filters.artistPayoutStatus);
+    return `/api/admin/sales/export.csv?${params.toString()}`;
+  },
+  getDashboard: (opts?: { days?: string; exhibitionId?: string }) => {
+    const params = new URLSearchParams();
+    if (opts?.days) params.set('days', opts.days);
+    if (opts?.exhibitionId) params.set('exhibitionId', opts.exhibitionId);
+    const qs = params.toString();
+    return request<{
+      periodDays: number | null;
+      visitors: {
+        uniqueVisitors: number;
+        exhibitionViews: number;
+        artworkInspects: number;
+        externalBuyClicks: number;
+        inquiryStarts: number;
+        inquirySubmits: number;
+        inspectToInquiryRate: number;
+      };
+      topArtworks: Array<{
+        artworkId: string;
+        title: string;
+        artistName: string;
+        inspects: number;
+        likes: number;
+        inquiries: number;
+      }>;
+      topExhibitions: Array<{
+        exhibitionId: string;
+        title: string;
+        slug: string;
+        views: number;
+        uniqueVisitors: number;
+        inquiries: number;
+      }>;
+      opportunities: {
+        totalOpen: number;
+        byStatus: Record<string, number>;
+        pipelineValueCents: number;
+        overdueReservations: number;
+      };
+      finances: {
+        totalSalesCount: number;
+        totalGrossCents: number;
+        totalNetCents: number;
+        totalTaxCents: number;
+        totalGalleryShareCents: number;
+        totalArtistShareCents: number;
+        unpaidArtistShareCents: number;
+        currency: string;
+      };
+    }>(`/api/admin/dashboard${qs ? `?${qs}` : ''}`);
+  },
 };
