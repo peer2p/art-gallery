@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { createTranslator, type TranslationKey } from '@art-gallery/shared';
 import {
   buildBackofficeUrl,
   DEFAULT_SECTION,
@@ -163,5 +164,17 @@ describe('@art-gallery/backoffice HTML5 router', () => {
     expect(isModifiedNavigationClick({ metaKey: true, ctrlKey: false, shiftKey: false, altKey: false, button: 0 })).toBe(true);
     expect(isModifiedNavigationClick({ metaKey: false, ctrlKey: true, shiftKey: false, altKey: false, button: 0 })).toBe(true);
     expect(isModifiedNavigationClick({ metaKey: false, ctrlKey: false, shiftKey: false, altKey: false, button: 1 })).toBe(true);
+  });
+
+  it('has a descriptive tooltip translation for every backoffice navigation section in en and de', () => {
+    for (const locale of ['en', 'de'] as const) {
+      const t = createTranslator(locale);
+      for (const section of SECTION_IDS) {
+        const label = t(`backoffice.nav.${section}` as TranslationKey);
+        const tooltip = t(`backoffice.navTooltip.${section}` as TranslationKey);
+        expect(tooltip.length).toBeGreaterThan(label.length);
+        expect(tooltip).not.toBe(label);
+      }
+    }
   });
 });

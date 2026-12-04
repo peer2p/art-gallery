@@ -93,6 +93,7 @@ function makePayload(placements: ResolvedPlacement[]): ExhibitionPayload {
       sceneConfig: {
         ambientAudioPlaylist: [],
         guidedTourEnabled: true,
+        autostartTour: false,
         guidedTourSpeed: 1.2,
         guidedTourDwellSeconds: 5,
         tourOrderMode: 'room_clockwise',

@@ -548,6 +548,7 @@ export const de: TranslationDictionary = {
   'backoffice.exhibitions.guidedTourDwellSeconds': 'Führung Verweildauer (Sek.)',
   'backoffice.exhibitions.guidedTourTurnSpeed': 'Führung Drehtempo (°/s)',
   'backoffice.exhibitions.guidedTourTurnArc': 'Führung Kurvenbogen (m)',
+  'backoffice.exhibitions.autostartTour': 'Führung beim Eintritt automatisch starten',
   'backoffice.exhibitions.tourOrderMode': 'Reihenfolge der Werke',
   'backoffice.exhibitions.tourOrderMode.room_clockwise': 'Raumweise — Im Uhrzeigersinn (links herum)',
   'backoffice.exhibitions.tourOrderMode.room_counterclockwise': 'Raumweise — Gegen den Uhrzeigersinn (rechts herum)',
@@ -1290,4 +1291,52 @@ export const de: TranslationDictionary = {
   'backoffice.editor.assistantAlignSection': 'Ausrichtung & Hängehöhe',
   'backoffice.editor.assistantOrderSection': 'Reihenfolge & Optionen',
   'backoffice.toast.regionLabel': 'Benachrichtigungen',
+
+  // Navigation tooltips (Backoffice & Artist Portal)
+  'backoffice.navTooltip.dashboard':
+    'Besucherzahlen, Anfragen und Verkäufe auf einen Blick — so behalten Sie die Entwicklung Ihrer Galerie im Auge.',
+  'backoffice.navTooltip.gallerists':
+    'Logo, Kontaktdaten, Impressum und Startseiten-Design pflegen, damit Ihre Galerie nach außen einheitlich auftritt.',
+  'backoffice.navTooltip.exhibitions':
+    '3D-Ausstellungen anlegen, Räume mit Werken verknüpfen, im 3D-Editor kuratieren und für Besucher veröffentlichen.',
+  'backoffice.navTooltip.galleries':
+    '3D-Ausstellungsräume, Architektur, Licht und feste Raumdekoration gestalten — als Basis für Ihre Ausstellungen.',
+  'backoffice.navTooltip.artists':
+    'Künstlerprofile, Biografien, Porträts und Portal-Einladungen verwalten, damit Werke im 3D-Raum ihren Urhebern zugeordnet sind.',
+  'backoffice.navTooltip.artworks':
+    'Gemälde und 3D-Skulpturen mit Maßen, Preisen und Rahmen katalogisieren, damit sie maßstabsgetreu ausgestellt werden können.',
+  'backoffice.navTooltip.frames':
+    'Wiederverwendbare 3D-Rahmenprofile mit Passepartout, Glas und Material anlegen, um 2D-Werke stimmig zu präsentieren.',
+  'backoffice.navTooltip.pedestals':
+    'Wiederverwendbare 3D-Sockel und Podeste definieren, auf denen Skulpturen in Ausstellungen optimal wirken.',
+  'backoffice.navTooltip.decorations':
+    '3D-Möbel, Pflanzen, eigene Modelle sowie Wand- und Boden-Decals verwalten, um Räume lebendig auszustatten.',
+  'backoffice.navTooltip.textures':
+    'Wiederverwendbare PBR-Texturen und Normal-Maps hochladen und verwalten — für Wände, Böden, Rahmen und Decals.',
+  'backoffice.navTooltip.inquiries':
+    'Kauf-, Besichtigungs- und Informationsanfragen von Besuchern prüfen, Status pflegen und interne Notizen festhalten.',
+  'backoffice.navTooltip.sales':
+    'Werkverkäufe erfassen, Galerie-Provisionen berechnen und Auszahlungen an Künstler nachvollziehbar abrechnen.',
+  'backoffice.navTooltip.subscribers':
+    'Newsletter-Anmeldungen und Double-Opt-In-Bestätigungen im Blick behalten, um Ihre Abonnenten zu verwalten.',
+  'backoffice.navTooltip.users':
+    'Mitarbeiter- und Künstlerzugänge verwalten, Einladungen versenden und Rollen sowie Zugriffsrechte steuern.',
+  'backoffice.navTooltip.emailTemplates':
+    'Gemeinsames E-Mail-Layout und mehrsprachige Vorlagen anpassen, damit alle Benachrichtigungen zu Ihrer Galerie passen.',
+  'backoffice.navTooltip.settings':
+    'E-Mail-Versand (SMTP), Single Sign-On, Währung, Steuern, Standard-Provisionen und Shop-Webhooks zentral einrichten.',
+  'backoffice.navTooltip.openArtistPortal':
+    'Zum Künstlerportal wechseln, um den Self-Service-Bereich für Künstler anzusehen oder zu testen.',
+  'backoffice.navTooltip.openGallery':
+    'Die öffentliche 3D-Galerie öffnen, um veröffentlichte Ausstellungen aus Besuchersicht zu prüfen.',
+  'backoffice.navTooltip.logout': 'Aktuelle Backoffice-Sitzung sicher beenden und abmelden.',
+  'artist.navTooltip.dashboard':
+    'Profil-Fortschritt prüfen, Werke für offene Ausschreibungen einreichen und eigene Ausstellungen in 3D ansehen.',
+  'artist.navTooltip.artworks':
+    'Eigene Kunstwerke mit Bildern, Maßen, Beschreibungen und Preisen hochladen und für Ausstellungen pflegen.',
+  'artist.navTooltip.sales':
+    'Aufrufe, Besucherinteresse, Verkäufe und den Auszahlungsstatus Ihrer ausgestellten Werke verfolgen.',
+  'artist.navTooltip.profile':
+    'Porträt, Biografie und Web-Links aktuell halten — diese Infos sehen Besucher direkt neben Ihren Werken.',
+  'artist.navTooltip.logout': 'Aktuelle Sitzung im Künstlerportal sicher beenden und abmelden.',
 };

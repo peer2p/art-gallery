@@ -554,6 +554,7 @@ export interface TranslationDictionary {
   'backoffice.exhibitions.guidedTourDwellSeconds': string;
   'backoffice.exhibitions.guidedTourTurnSpeed': string;
   'backoffice.exhibitions.guidedTourTurnArc': string;
+  'backoffice.exhibitions.autostartTour': string;
   'backoffice.exhibitions.tourOrderMode': string;
   'backoffice.exhibitions.tourOrderMode.room_clockwise': string;
   'backoffice.exhibitions.tourOrderMode.room_counterclockwise': string;
@@ -1292,6 +1293,32 @@ export interface TranslationDictionary {
   'backoffice.editor.assistantAlignSection': string;
   'backoffice.editor.assistantOrderSection': string;
   'backoffice.toast.regionLabel': string;
+
+  // Navigation tooltips (Backoffice & Artist Portal)
+  'backoffice.navTooltip.dashboard': string;
+  'backoffice.navTooltip.gallerists': string;
+  'backoffice.navTooltip.exhibitions': string;
+  'backoffice.navTooltip.galleries': string;
+  'backoffice.navTooltip.artists': string;
+  'backoffice.navTooltip.artworks': string;
+  'backoffice.navTooltip.frames': string;
+  'backoffice.navTooltip.pedestals': string;
+  'backoffice.navTooltip.decorations': string;
+  'backoffice.navTooltip.textures': string;
+  'backoffice.navTooltip.inquiries': string;
+  'backoffice.navTooltip.sales': string;
+  'backoffice.navTooltip.subscribers': string;
+  'backoffice.navTooltip.users': string;
+  'backoffice.navTooltip.emailTemplates': string;
+  'backoffice.navTooltip.settings': string;
+  'backoffice.navTooltip.openArtistPortal': string;
+  'backoffice.navTooltip.openGallery': string;
+  'backoffice.navTooltip.logout': string;
+  'artist.navTooltip.dashboard': string;
+  'artist.navTooltip.artworks': string;
+  'artist.navTooltip.sales': string;
+  'artist.navTooltip.profile': string;
+  'artist.navTooltip.logout': string;
 }
 
 export type TranslationKey = keyof TranslationDictionary;

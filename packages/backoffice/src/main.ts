@@ -86,23 +86,28 @@ const t = createTranslator(locale);
 document.documentElement.lang = locale;
 document.title = t('backoffice.title');
 
-const NAV_ITEMS: { id: SectionId; labelKey: TranslationKey; ownerOnly?: boolean }[] = [
-  { id: 'dashboard', labelKey: 'backoffice.nav.dashboard' },
-  { id: 'gallerists', labelKey: 'backoffice.nav.gallerists' },
-  { id: 'exhibitions', labelKey: 'backoffice.nav.exhibitions' },
-  { id: 'galleries', labelKey: 'backoffice.nav.galleries' },
-  { id: 'artists', labelKey: 'backoffice.nav.artists' },
-  { id: 'artworks', labelKey: 'backoffice.nav.artworks' },
-  { id: 'frames', labelKey: 'backoffice.nav.frames' },
-  { id: 'pedestals', labelKey: 'backoffice.nav.pedestals' },
-  { id: 'decorations', labelKey: 'backoffice.nav.decorations' },
-  { id: 'textures', labelKey: 'backoffice.nav.textures' },
-  { id: 'inquiries', labelKey: 'backoffice.nav.inquiries' },
-  { id: 'sales', labelKey: 'backoffice.nav.sales' },
-  { id: 'subscribers', labelKey: 'backoffice.nav.subscribers' },
-  { id: 'users', labelKey: 'backoffice.nav.users' },
-  { id: 'emailTemplates', labelKey: 'backoffice.nav.emailTemplates' },
-  { id: 'settings', labelKey: 'backoffice.nav.settings', ownerOnly: true },
+const NAV_ITEMS: {
+  id: SectionId;
+  labelKey: TranslationKey;
+  tooltipKey: TranslationKey;
+  ownerOnly?: boolean;
+}[] = [
+  { id: 'dashboard', labelKey: 'backoffice.nav.dashboard', tooltipKey: 'backoffice.navTooltip.dashboard' },
+  { id: 'gallerists', labelKey: 'backoffice.nav.gallerists', tooltipKey: 'backoffice.navTooltip.gallerists' },
+  { id: 'exhibitions', labelKey: 'backoffice.nav.exhibitions', tooltipKey: 'backoffice.navTooltip.exhibitions' },
+  { id: 'galleries', labelKey: 'backoffice.nav.galleries', tooltipKey: 'backoffice.navTooltip.galleries' },
+  { id: 'artists', labelKey: 'backoffice.nav.artists', tooltipKey: 'backoffice.navTooltip.artists' },
+  { id: 'artworks', labelKey: 'backoffice.nav.artworks', tooltipKey: 'backoffice.navTooltip.artworks' },
+  { id: 'frames', labelKey: 'backoffice.nav.frames', tooltipKey: 'backoffice.navTooltip.frames' },
+  { id: 'pedestals', labelKey: 'backoffice.nav.pedestals', tooltipKey: 'backoffice.navTooltip.pedestals' },
+  { id: 'decorations', labelKey: 'backoffice.nav.decorations', tooltipKey: 'backoffice.navTooltip.decorations' },
+  { id: 'textures', labelKey: 'backoffice.nav.textures', tooltipKey: 'backoffice.navTooltip.textures' },
+  { id: 'inquiries', labelKey: 'backoffice.nav.inquiries', tooltipKey: 'backoffice.navTooltip.inquiries' },
+  { id: 'sales', labelKey: 'backoffice.nav.sales', tooltipKey: 'backoffice.navTooltip.sales' },
+  { id: 'subscribers', labelKey: 'backoffice.nav.subscribers', tooltipKey: 'backoffice.navTooltip.subscribers' },
+  { id: 'users', labelKey: 'backoffice.nav.users', tooltipKey: 'backoffice.navTooltip.users' },
+  { id: 'emailTemplates', labelKey: 'backoffice.nav.emailTemplates', tooltipKey: 'backoffice.navTooltip.emailTemplates' },
+  { id: 'settings', labelKey: 'backoffice.nav.settings', tooltipKey: 'backoffice.navTooltip.settings', ownerOnly: true },
 ];
 
 const BASE_PATH = normalizeBasePath(
@@ -246,7 +251,7 @@ async function renderShell(): Promise<void> {
               const isActive = item.id === activeRoute.section;
               const href = buildBackofficeUrl({ section: item.id, entityId: null, view: 'list' }, BASE_PATH);
               return `
-            <a class="bo-nav-btn" href="${escapeHtml(href)}" data-section="${item.id}" data-active="${isActive}"${isActive ? ' aria-current="page"' : ''} title="${escapeHtml(t(item.labelKey))}">
+            <a class="bo-nav-btn" href="${escapeHtml(href)}" data-section="${item.id}" data-active="${isActive}"${isActive ? ' aria-current="page"' : ''} title="${escapeHtml(t(item.tooltipKey))}" data-tippy-placement="right">
               ${renderEntityIcon(item.id, { size: 16 })}
               <span>${escapeHtml(t(item.labelKey))}</span>
             </a>
@@ -255,9 +260,9 @@ async function renderShell(): Promise<void> {
             .join('')}
         </nav>
         <div class="bo-sidebar-footer">
-          <a class="bo-nav-btn" href="${escapeHtml(getArtistPortalUrl(window.location))}" title="${escapeHtml(t('backoffice.openArtistPortal'))}">${renderIcon('user', { size: 16 })}<span>${escapeHtml(t('backoffice.openArtistPortal'))}</span></a>
-          <a class="bo-nav-btn" href="${escapeHtml(getGalleryUrl(window.location))}" title="${escapeHtml(t('backoffice.openGallery'))}">${renderIcon('external-link', { size: 16 })}<span>${escapeHtml(t('backoffice.openGallery'))}</span></a>
-          <button type="button" class="bo-nav-btn" data-logout title="${escapeHtml(t('backoffice.logout'))}">${renderIcon('log-out', { size: 16 })}<span>${escapeHtml(t('backoffice.logout'))}</span></button>
+          <a class="bo-nav-btn" href="${escapeHtml(getArtistPortalUrl(window.location))}" title="${escapeHtml(t('backoffice.navTooltip.openArtistPortal'))}" data-tippy-placement="right">${renderIcon('user', { size: 16 })}<span>${escapeHtml(t('backoffice.openArtistPortal'))}</span></a>
+          <a class="bo-nav-btn" href="${escapeHtml(getGalleryUrl(window.location))}" title="${escapeHtml(t('backoffice.navTooltip.openGallery'))}" data-tippy-placement="right">${renderIcon('external-link', { size: 16 })}<span>${escapeHtml(t('backoffice.openGallery'))}</span></a>
+          <button type="button" class="bo-nav-btn" data-logout title="${escapeHtml(t('backoffice.navTooltip.logout'))}" data-tippy-placement="right">${renderIcon('log-out', { size: 16 })}<span>${escapeHtml(t('backoffice.logout'))}</span></button>
         </div>
       </aside>
       <main class="bo-main" id="bo-main-content">
@@ -2211,6 +2216,7 @@ function renderMasterForm(
     Number.isFinite(scene.guidedTourTurnArcMeters)
       ? scene.guidedTourTurnArcMeters
       : 0.6;
+  const autostartTour = scene.autostartTour === true;
   const tourOrderModes: readonly TourOrderMode[] = [
     'room_clockwise',
     'room_counterclockwise',
@@ -2320,6 +2326,12 @@ function renderMasterForm(
             <div class="bo-field"><label>${escapeHtml(t('backoffice.exhibitions.guidedTourDwellSeconds'))}</label><input name="guidedTourDwellSeconds" type="number" min="0" max="120" step="0.5" value="${escapeHtml(String(guidedTourDwellSeconds))}" /></div>
             <div class="bo-field"><label>${escapeHtml(t('backoffice.exhibitions.guidedTourTurnSpeed'))}</label><input name="guidedTourTurnSpeedDegPerSec" type="number" min="10" max="120" step="1" value="${escapeHtml(String(guidedTourTurnSpeedDegPerSec))}" /></div>
             <div class="bo-field"><label>${escapeHtml(t('backoffice.exhibitions.guidedTourTurnArc'))}</label><input name="guidedTourTurnArcMeters" type="number" min="0" max="2.5" step="0.1" value="${escapeHtml(String(guidedTourTurnArcMeters))}" /></div>
+          </div>
+          <div class="bo-checkbox-row">
+            <label>
+              <input name="autostartTour" type="checkbox" ${autostartTour ? 'checked' : ''} />
+              ${escapeHtml(t('backoffice.exhibitions.autostartTour'))}
+            </label>
           </div>
         </div>
       </details>
@@ -3311,6 +3323,7 @@ async function buildFormPayload(
       ambientAudioVolume,
       ambientAudioAssetId: ambientAudioPlaylist[0]?.assetId ?? null,
       guidedTourEnabled: guidedTourSpeed > 0,
+      autostartTour: fd.get('autostartTour') === 'on',
       walkSpeed,
       guidedTourSpeed,
       guidedTourDwellSeconds,

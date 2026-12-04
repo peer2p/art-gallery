@@ -91,6 +91,7 @@ export class ArtGalleryElement extends HTMLElement {
           ? 0
           : 1.2;
     const offerGuidedTour = guidedTourSpeed > 0 && this.payload.placements.length > 0;
+    const shouldAutostartTour = offerGuidedTour && this.payload.exhibition.sceneConfig.autostartTour === true;
     const audioTracks = this.resolveAudioTracks(this.payload);
     const hasAudio = audioTracks.length > 0;
     const rawInitialVolume = this.payload.exhibition.sceneConfig.ambientAudioVolume;
@@ -252,7 +253,7 @@ export class ArtGalleryElement extends HTMLElement {
       );
       await this.engine.loadExhibition(this.payload);
       if (this.isDisconnected) return;
-      if (!reducedMotion) {
+      if (!reducedMotion && !shouldAutostartTour) {
         this.engine.prepareEntryIntro();
       }
       await this.engine.waitUntilReady();
@@ -404,14 +405,21 @@ export class ArtGalleryElement extends HTMLElement {
       toolbar.appendChild(vrBtn);
     });
 
-    await this.revealStage(curtainShownAt, reducedMotion);
+    await this.revealStage(curtainShownAt, reducedMotion, shouldAutostartTour);
   }
 
-  private async revealStage(curtainShownAt: number, reducedMotion: boolean): Promise<void> {
+  private async revealStage(
+    curtainShownAt: number,
+    reducedMotion: boolean,
+    shouldAutostartTour: boolean,
+  ): Promise<void> {
     const stageEl = this.querySelector<HTMLElement>('.ag-stage');
     const curtainEl = this.querySelector<HTMLElement>('[data-curtain]');
     if (!curtainEl) {
       stageEl?.classList.remove('ag-stage--loading');
+      if (shouldAutostartTour) {
+        this.engine?.startGuidedTour();
+      }
       return;
     }
 
@@ -428,6 +436,9 @@ export class ArtGalleryElement extends HTMLElement {
     if (reducedMotion) {
       curtainEl.classList.add('ag-curtain--fading');
       stageEl?.classList.remove('ag-stage--loading');
+      if (shouldAutostartTour) {
+        this.engine?.startGuidedTour();
+      }
       const removeTimer = setTimeout(() => {
         curtainEl.remove();
       }, 280);
@@ -440,7 +451,11 @@ export class ArtGalleryElement extends HTMLElement {
     const fadeTimer = setTimeout(() => {
       if (this.isDisconnected) return;
       curtainEl.classList.add('ag-curtain--fading');
-      this.engine?.playEntryIntro();
+      if (shouldAutostartTour) {
+        this.engine?.startGuidedTour();
+      } else {
+        this.engine?.playEntryIntro();
+      }
     }, CURTAIN_TITLE_OUT_LEAD_MS);
     this.revealTimers.push(fadeTimer);
 

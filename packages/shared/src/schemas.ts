@@ -541,6 +541,8 @@ export const exhibitionSceneConfigSchema = z.object({
   /** Manual visitor walking speed (WASD) in meters per second */
   walkSpeed: z.number().min(0.3).max(5).optional(),
   guidedTourEnabled: z.boolean().default(true),
+  /** Automatically start the guided tour immediately upon entering the exhibition */
+  autostartTour: z.boolean().default(false),
   /** Guided tour walking speed in meters per second (0 = guided tour disabled / not offered) */
   guidedTourSpeed: z.number().min(0).max(5).default(1.2),
   /** Guided tour dwell duration in seconds per artwork */

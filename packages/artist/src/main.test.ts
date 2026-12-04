@@ -1,7 +1,24 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
 import { createTranslator, evaluateArtworkUploadQuality } from '@art-gallery/shared';
-import { formatUploadDiagnosticMessages } from './main.js';
+import { ARTIST_NAV_ITEMS, formatUploadDiagnosticMessages } from './main.js';
+import { ARTIST_SECTION_IDS } from './router.js';
+
+describe('Artist Portal navigation tooltips', () => {
+  it('defines a descriptive tooltip for every Artist Portal navigation section in en and de', () => {
+    expect(ARTIST_NAV_ITEMS.map((item) => item.id)).toEqual([...ARTIST_SECTION_IDS]);
+
+    for (const locale of ['en', 'de'] as const) {
+      const t = createTranslator(locale);
+      for (const item of ARTIST_NAV_ITEMS) {
+        const label = t(item.labelKey);
+        const tooltip = t(item.tooltipKey);
+        expect(tooltip.length).toBeGreaterThan(label.length);
+        expect(tooltip).not.toBe(label);
+      }
+    }
+  });
+});
 
 describe('Artist Portal upload diagnostic messages', () => {
   it('formats localized OK message when upload quality has no warnings', () => {

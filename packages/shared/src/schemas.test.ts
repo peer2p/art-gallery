@@ -129,6 +129,7 @@ describe('@art-gallery/shared schemas', () => {
     expect(parsed.themeConfig.buttonColor).toBe('#e4e4e7');
     expect(parsed.themeConfig.buttonTextColor).toBe('#18181b');
     expect(parsed.sceneConfig.guidedTourEnabled).toBe(true);
+    expect(parsed.sceneConfig.autostartTour).toBe(false);
     expect(parsed.sceneConfig.guidedTourSpeed).toBe(1.2);
     expect(parsed.sceneConfig.guidedTourDwellSeconds).toBe(5);
     expect(parsed.sceneConfig.tourOrderMode).toBe('room_clockwise');
@@ -164,6 +165,23 @@ describe('@art-gallery/shared schemas', () => {
     });
     expect(disabled.sceneConfig.guidedTourSpeed).toBe(0);
     expect(disabled.sceneConfig.guidedTourDwellSeconds).toBe(8.5);
+
+    const autostart = createExhibitionSchema.parse({
+      galleryId: '33333333-3333-4333-8333-333333333333',
+      slug: 'autostart-tour',
+      title: 'Autostart Tour',
+      sceneConfig: { autostartTour: true },
+    });
+    expect(autostart.sceneConfig.autostartTour).toBe(true);
+
+    expect(() =>
+      createExhibitionSchema.parse({
+        galleryId: '33333333-3333-4333-8333-333333333333',
+        slug: 'bad-autostart',
+        title: 'Bad Autostart',
+        sceneConfig: { autostartTour: 'yes' },
+      }),
+    ).toThrow();
 
     expect(() =>
       createExhibitionSchema.parse({

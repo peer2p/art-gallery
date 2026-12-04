@@ -498,6 +498,7 @@ describe('@art-gallery/server auth & health', () => {
       posterAssetId: null,
       themeConfig: {},
       sceneConfig: {
+        autostartTour: true,
         ambientAudioVolume: 0.5,
         ambientAudioPlaylist: [
           { assetId: track1Id, title: 'Track One' },
@@ -547,6 +548,7 @@ describe('@art-gallery/server auth & health', () => {
     const res = await app.inject({ method: 'GET', url: '/api/public/exhibitions/music-show' });
     expect(res.statusCode).toBe(200);
     const payload = res.json();
+    expect(payload.exhibition.sceneConfig.autostartTour).toBe(true);
     expect(payload.exhibition.sceneConfig.ambientAudioVolume).toBe(0.5);
     expect(payload.exhibition.ambientAudioTracks).toEqual([
       { assetId: track1Id, title: 'Track One', url: `/api/assets/${track1Id}/file` },

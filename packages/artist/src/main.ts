@@ -1,3 +1,4 @@
+import 'tippy.js/dist/tippy.css';
 import '../../backoffice/src/styles.css';
 import './styles.css';
 import {
@@ -6,6 +7,7 @@ import {
   evaluateArtworkUploadQuality,
   formatBpsPercent,
   formatCents,
+  initGlobalTooltips,
   renderAlert,
   renderIcon,
   type ProfileCompletenessResult,
@@ -99,10 +101,23 @@ const BASE_PATH = normalizeBasePath(
 const locale = detectBrowserLocale();
 const t = createTranslator(locale);
 
+export const ARTIST_NAV_ITEMS: ReadonlyArray<{
+  id: ArtistSectionId;
+  icon: 'home' | 'image' | 'bar-chart' | 'user';
+  labelKey: TranslationKey;
+  tooltipKey: TranslationKey;
+}> = [
+  { id: 'dashboard', icon: 'home', labelKey: 'artist.nav.dashboard', tooltipKey: 'artist.navTooltip.dashboard' },
+  { id: 'artworks', icon: 'image', labelKey: 'artist.nav.artworks', tooltipKey: 'artist.navTooltip.artworks' },
+  { id: 'sales', icon: 'bar-chart', labelKey: 'artist.nav.sales', tooltipKey: 'artist.navTooltip.sales' },
+  { id: 'profile', icon: 'user', labelKey: 'artist.nav.profile', tooltipKey: 'artist.navTooltip.profile' },
+];
+
 async function boot(): Promise<void> {
   const root = document.querySelector<HTMLDivElement>('#artist-root');
   if (!root) return;
 
+  initGlobalTooltips(document.body);
   document.documentElement.lang = locale;
   document.title = t('artist.portalTitle');
 
@@ -382,12 +397,6 @@ async function renderPortalShell(root: HTMLElement): Promise<void> {
   const render = () => {
     cleanupEditors();
     const activeSection = activeRoute.section;
-    const navItems: Array<{ id: ArtistSectionId; icon: 'home' | 'image' | 'bar-chart' | 'user'; labelKey: TranslationKey }> = [
-      { id: 'dashboard', icon: 'home', labelKey: 'artist.nav.dashboard' },
-      { id: 'artworks', icon: 'image', labelKey: 'artist.nav.artworks' },
-      { id: 'sales', icon: 'bar-chart', labelKey: 'artist.nav.sales' },
-      { id: 'profile', icon: 'user', labelKey: 'artist.nav.profile' },
-    ];
 
     root.innerHTML = `
       <div class="ap-layout">
@@ -395,16 +404,16 @@ async function renderPortalShell(root: HTMLElement): Promise<void> {
           <h1>${escapeHtml(t('artist.portalTitle'))}</h1>
           <div class="ap-muted">${escapeHtml(profileData.artist.name)}</div>
           <nav class="ap-nav" aria-label="${escapeHtml(t('artist.portalTitle'))}">
-            ${navItems
+            ${ARTIST_NAV_ITEMS
               .map((item) => {
                 const isActive = activeSection === item.id;
                 const href = buildArtistUrl({ section: item.id, artworkId: null }, BASE_PATH);
-                return `<a class="ap-nav-btn" href="${escapeHtml(href)}" data-nav="${item.id}" data-active="${isActive}"${isActive ? ' aria-current="page"' : ''}>${renderIcon(item.icon, { size: 16 })} ${escapeHtml(t(item.labelKey))}</a>`;
+                return `<a class="ap-nav-btn" href="${escapeHtml(href)}" data-nav="${item.id}" data-active="${isActive}"${isActive ? ' aria-current="page"' : ''} title="${escapeHtml(t(item.tooltipKey))}" data-tippy-placement="right">${renderIcon(item.icon, { size: 16 })} ${escapeHtml(t(item.labelKey))}</a>`;
               })
               .join('')}
           </nav>
           <div style="margin-top:auto;">
-            <button type="button" class="ap-nav-btn" data-logout>${renderIcon('log-out', { size: 16 })} ${escapeHtml(t('artist.nav.logout'))}</button>
+            <button type="button" class="ap-nav-btn" data-logout title="${escapeHtml(t('artist.navTooltip.logout'))}" data-tippy-placement="right">${renderIcon('log-out', { size: 16 })} ${escapeHtml(t('artist.nav.logout'))}</button>
           </div>
         </aside>
         <main class="ap-main" id="ap-main"></main>

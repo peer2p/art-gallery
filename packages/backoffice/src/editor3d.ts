@@ -1556,6 +1556,7 @@ export class PlacementEditor3D {
         themeConfig: (this.exhibition?.themeConfig ?? {}) as ExhibitionPayload['exhibition']['themeConfig'],
         sceneConfig: (this.exhibition?.sceneConfig ?? {
           guidedTourEnabled: true,
+          autostartTour: false,
           guidedTourSpeed: 1.2,
           guidedTourDwellSeconds: 5,
           tourOrderMode: 'room_clockwise',

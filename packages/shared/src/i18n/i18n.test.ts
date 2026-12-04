@@ -30,4 +30,43 @@ describe('@art-gallery/shared i18n', () => {
     const deKeys = Object.keys(DICTIONARIES.de).sort();
     expect(deKeys).toEqual(enKeys);
   });
+
+  it('provides descriptive navigation tooltips distinct from labels in both en and de', () => {
+    const pairs: Array<[keyof typeof DICTIONARIES.en, keyof typeof DICTIONARIES.en]> = [
+      ['backoffice.nav.dashboard', 'backoffice.navTooltip.dashboard'],
+      ['backoffice.nav.gallerists', 'backoffice.navTooltip.gallerists'],
+      ['backoffice.nav.exhibitions', 'backoffice.navTooltip.exhibitions'],
+      ['backoffice.nav.galleries', 'backoffice.navTooltip.galleries'],
+      ['backoffice.nav.artists', 'backoffice.navTooltip.artists'],
+      ['backoffice.nav.artworks', 'backoffice.navTooltip.artworks'],
+      ['backoffice.nav.frames', 'backoffice.navTooltip.frames'],
+      ['backoffice.nav.pedestals', 'backoffice.navTooltip.pedestals'],
+      ['backoffice.nav.decorations', 'backoffice.navTooltip.decorations'],
+      ['backoffice.nav.textures', 'backoffice.navTooltip.textures'],
+      ['backoffice.nav.inquiries', 'backoffice.navTooltip.inquiries'],
+      ['backoffice.nav.sales', 'backoffice.navTooltip.sales'],
+      ['backoffice.nav.subscribers', 'backoffice.navTooltip.subscribers'],
+      ['backoffice.nav.users', 'backoffice.navTooltip.users'],
+      ['backoffice.nav.emailTemplates', 'backoffice.navTooltip.emailTemplates'],
+      ['backoffice.nav.settings', 'backoffice.navTooltip.settings'],
+      ['backoffice.openArtistPortal', 'backoffice.navTooltip.openArtistPortal'],
+      ['backoffice.openGallery', 'backoffice.navTooltip.openGallery'],
+      ['backoffice.logout', 'backoffice.navTooltip.logout'],
+      ['artist.nav.dashboard', 'artist.navTooltip.dashboard'],
+      ['artist.nav.artworks', 'artist.navTooltip.artworks'],
+      ['artist.nav.sales', 'artist.navTooltip.sales'],
+      ['artist.nav.profile', 'artist.navTooltip.profile'],
+      ['artist.nav.logout', 'artist.navTooltip.logout'],
+    ];
+
+    for (const locale of ['en', 'de'] as const) {
+      const dict = DICTIONARIES[locale];
+      for (const [labelKey, tooltipKey] of pairs) {
+        const label = dict[labelKey].trim();
+        const tooltip = dict[tooltipKey].trim();
+        expect(tooltip.length).toBeGreaterThan(label.length);
+        expect(tooltip).not.toBe(label);
+      }
+    }
+  });
 });

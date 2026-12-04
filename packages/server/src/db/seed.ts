@@ -361,6 +361,7 @@ async function main() {
           ambientAudioPlaylist: [],
           ambientAudioVolume: 0.35,
           guidedTourEnabled: true,
+          autostartTour: false,
           guidedTourSpeed: 1.2,
           guidedTourDwellSeconds: 5,
           tourOrderMode: 'room_clockwise',

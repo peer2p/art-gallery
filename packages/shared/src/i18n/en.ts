@@ -548,6 +548,7 @@ export const en: TranslationDictionary = {
   'backoffice.exhibitions.guidedTourDwellSeconds': 'Guided Tour Dwell Time (s)',
   'backoffice.exhibitions.guidedTourTurnSpeed': 'Guided Tour Turn Speed (°/s)',
   'backoffice.exhibitions.guidedTourTurnArc': 'Guided Tour Turn Arc (m)',
+  'backoffice.exhibitions.autostartTour': 'Autostart guided tour upon entering',
   'backoffice.exhibitions.tourOrderMode': 'Artwork Tour Order',
   'backoffice.exhibitions.tourOrderMode.room_clockwise': 'By Room — Clockwise (Left Wall First)',
   'backoffice.exhibitions.tourOrderMode.room_counterclockwise': 'By Room — Counterclockwise (Right Wall First)',
@@ -1290,4 +1291,52 @@ export const en: TranslationDictionary = {
   'backoffice.editor.assistantAlignSection': 'Vertical Alignment & Height',
   'backoffice.editor.assistantOrderSection': 'Sorting & Options',
   'backoffice.toast.regionLabel': 'Notifications',
+
+  // Navigation tooltips (Backoffice & Artist Portal)
+  'backoffice.navTooltip.dashboard':
+    'View visitor stats, inquiries, and sales at a glance to track gallery performance.',
+  'backoffice.navTooltip.gallerists':
+    'Edit gallery branding, contact details, legal notice, and homepage styling so visitors see your identity.',
+  'backoffice.navTooltip.exhibitions':
+    'Create 3D exhibitions, link rooms and artworks, place works in 3D, and publish them for visitors.',
+  'backoffice.navTooltip.galleries':
+    'Design 3D rooms, lighting, materials, and permanent room decor as reusable spaces for your exhibitions.',
+  'backoffice.navTooltip.artists':
+    'Manage artist profiles, biographies, portraits, and portal invites so artists are presented alongside their works.',
+  'backoffice.navTooltip.artworks':
+    'Catalog 2D paintings and 3D sculptures with dimensions, prices, and frames so they appear true-to-scale in exhibitions.',
+  'backoffice.navTooltip.frames':
+    'Create reusable 3D frame profiles with matting, glass, and materials for consistent presentation of 2D artworks.',
+  'backoffice.navTooltip.pedestals':
+    'Define reusable 3D pedestals and plinths to elevate sculptures cleanly inside your exhibitions.',
+  'backoffice.navTooltip.decorations':
+    'Manage 3D furniture, plants, custom models, and wall or floor decals to furnish galleries and exhibitions.',
+  'backoffice.navTooltip.textures':
+    'Upload and organize reusable PBR image textures and normal maps for walls, floors, frames, and decals.',
+  'backoffice.navTooltip.inquiries':
+    'Review visitor purchase and viewing requests, update their status, and keep internal notes in one place.',
+  'backoffice.navTooltip.sales':
+    'Record artwork sales, calculate gallery commissions, and track artist payouts transparently.',
+  'backoffice.navTooltip.subscribers':
+    'View newsletter sign-ups and double opt-in statuses to stay informed about your audience.',
+  'backoffice.navTooltip.users':
+    'Manage staff and artist accounts, send invitations, and control roles and access rights.',
+  'backoffice.navTooltip.emailTemplates':
+    'Customize the shared email layout and localized notification templates so all gallery emails match your brand.',
+  'backoffice.navTooltip.settings':
+    'Configure SMTP mail, single sign-on, currency, tax, commission defaults, and shop webhooks centrally.',
+  'backoffice.navTooltip.openArtistPortal':
+    'Switch to the Artist Portal to view or test the self-service area for artists.',
+  'backoffice.navTooltip.openGallery':
+    'Open the public 3D gallery homepage to experience your published exhibitions as a visitor.',
+  'backoffice.navTooltip.logout': 'End your current backoffice session securely.',
+  'artist.navTooltip.dashboard':
+    'Check your profile completeness, submit works to open exhibition calls, and preview your exhibitions in 3D.',
+  'artist.navTooltip.artworks':
+    'Upload, edit, and organize your artworks with dimensions, descriptions, and prices for upcoming exhibitions.',
+  'artist.navTooltip.sales':
+    'Track views, visitor interest, completed sales, and payout status for your exhibited works.',
+  'artist.navTooltip.profile':
+    'Update your portrait, biography, and external links shown to visitors alongside your artworks in the gallery.',
+  'artist.navTooltip.logout': 'End your current Artist Portal session securely.',
 };
