@@ -1,5 +1,6 @@
 import type { FloorPreset, MaterialConfig, Translator, WallPreset } from '@art-gallery/shared';
 import type { ApiEntity } from './api.js';
+import { bindConditionalFieldGroups, enhanceFormAccessibility } from './formUx.js';
 
 function escapeHtml(input: string): string {
   return input
@@ -193,9 +194,9 @@ export function openPbrMaterialDialog(opts: PbrMaterialDialogOptions): void {
             </div>
             <div class="bo-field">
               <label><input type="checkbox" name="enableEmissiveColor" ${value.emissiveColor ? 'checked' : ''} /> ${escapeHtml(t('backoffice.material.emissiveColor'))}</label>
-              ${renderColorInput('emissiveColor', value.emissiveColor ?? '#000000', '#000000')}
+              <div data-depends-on="enableEmissiveColor">${renderColorInput('emissiveColor', value.emissiveColor ?? '#000000', '#000000')}</div>
             </div>
-            <div class="bo-field">
+            <div class="bo-field" data-depends-on="enableEmissiveColor">
               <label>${escapeHtml(t('backoffice.material.emissiveIntensity'))}</label>
               <input name="emissiveIntensity" type="number" min="0" max="5" step="any" value="${String(value.emissiveIntensity ?? 1)}" />
             </div>
@@ -203,15 +204,15 @@ export function openPbrMaterialDialog(opts: PbrMaterialDialogOptions): void {
           <div class="bo-row">
             <div class="bo-field">
               <label><input type="checkbox" name="enableAmbientColor" ${value.ambientColor ? 'checked' : ''} /> ${escapeHtml(t('backoffice.material.ambientColor'))}</label>
-              ${renderColorInput('ambientColor', value.ambientColor ?? '#000000', '#000000')}
+              <div data-depends-on="enableAmbientColor">${renderColorInput('ambientColor', value.ambientColor ?? '#000000', '#000000')}</div>
             </div>
             <div class="bo-field">
               <label><input type="checkbox" name="enableReflectivityColor" ${value.reflectivityColor ? 'checked' : ''} /> ${escapeHtml(t('backoffice.material.reflectivityColor'))}</label>
-              ${renderColorInput('reflectivityColor', value.reflectivityColor ?? '#ffffff', '#ffffff')}
+              <div data-depends-on="enableReflectivityColor">${renderColorInput('reflectivityColor', value.reflectivityColor ?? '#ffffff', '#ffffff')}</div>
             </div>
             <div class="bo-field">
               <label><input type="checkbox" name="enableClearCoatTintColor" ${value.clearCoatTintColor ? 'checked' : ''} /> ${escapeHtml(t('backoffice.material.clearCoatTintColor'))}</label>
-              ${renderColorInput('clearCoatTintColor', value.clearCoatTintColor ?? '#ffffff', '#ffffff')}
+              <div data-depends-on="enableClearCoatTintColor">${renderColorInput('clearCoatTintColor', value.clearCoatTintColor ?? '#ffffff', '#ffffff')}</div>
             </div>
           </div>
         </fieldset>
@@ -335,6 +336,8 @@ export function openPbrMaterialDialog(opts: PbrMaterialDialogOptions): void {
 
   document.body.appendChild(dialog);
   bindColorControls(dialog);
+  enhanceFormAccessibility(dialog);
+  bindConditionalFieldGroups(dialog);
 
   const cleanup = () => dialog.remove();
   dialog.addEventListener('close', cleanup);

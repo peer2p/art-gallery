@@ -8,6 +8,7 @@ import {
 } from '@art-gallery/shared';
 import { api, type ApiEntity } from './api.js';
 import { bindHelpTriggers, renderHelpButton } from './helpDialog.js';
+import { enhanceFormAccessibility } from './formUx.js';
 
 function escapeHtml(input: string): string {
   return String(input ?? '')
@@ -216,6 +217,7 @@ export async function mountUsersPanel(
     `;
 
     bindHelpTriggers(container, t);
+    enhanceFormAccessibility(container);
 
     container.querySelectorAll<HTMLButtonElement>('[data-sort-col]').forEach((btn) => {
       btn.addEventListener('click', () => {

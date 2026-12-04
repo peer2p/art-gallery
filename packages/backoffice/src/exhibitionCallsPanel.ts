@@ -1,5 +1,6 @@
 import { renderAlert, type Translator } from '@art-gallery/shared';
 import { api } from './api.js';
+import { enhanceFormAccessibility } from './formUx.js';
 
 function escapeHtml(input: string): string {
   return String(input ?? '')
@@ -29,41 +30,41 @@ export async function mountExhibitionCallsPanel(
         <h3>${escapeHtml(t('backoffice.calls.title'))}</h3>
         ${statusMsg ? renderAlert({ variant: statusIsError ? 'danger' : 'success', message: statusMsg }) : ''}
 
-        <form data-call-form class="bo-grid-2">
-          <div class="bo-field">
-            <label>${escapeHtml(t('backoffice.calls.selectArtist'))}</label>
-            <select name="artistId" required>
-              <option value="">—</option>
-              ${artists
-                .map((a) => `<option value="${escapeHtml(a.id)}">${escapeHtml(String(a.name ?? ''))}</option>`)
-                .join('')}
-            </select>
-          </div>
-          <div class="bo-field">
-            <label>${escapeHtml(t('backoffice.calls.deadlineLabel'))}</label>
-            <input name="deadlineAt" type="date" />
-          </div>
-          <div class="bo-field">
-            <label>${escapeHtml(t('backoffice.calls.maxWorksLabel'))}</label>
-            <input name="maxWorks" type="number" min="1" max="200" />
+        <form data-call-form>
+          <div class="bo-row bo-row--3">
+            <div class="bo-field">
+              <label>${escapeHtml(t('backoffice.calls.selectArtist'))}</label>
+              <select name="artistId" required>
+                <option value="">—</option>
+                ${artists
+                  .map((a) => `<option value="${escapeHtml(a.id)}">${escapeHtml(String(a.name ?? ''))}</option>`)
+                  .join('')}
+              </select>
+            </div>
+            <div class="bo-field">
+              <label>${escapeHtml(t('backoffice.calls.deadlineLabel'))}</label>
+              <input name="deadlineAt" type="date" />
+            </div>
+            <div class="bo-field">
+              <label>${escapeHtml(t('backoffice.calls.maxWorksLabel'))}</label>
+              <input name="maxWorks" type="number" min="1" max="200" />
+            </div>
           </div>
           <div class="bo-field">
             <label>${escapeHtml(t('backoffice.calls.messageLabel'))}</label>
             <input name="message" type="text" />
           </div>
-          <div class="bo-field bo-field--checkbox">
+          <div class="bo-checkbox-row">
             <label>
               <input name="allow3dPreview" type="checkbox" checked />
               ${escapeHtml(t('backoffice.calls.allow3dPreview'))}
             </label>
-          </div>
-          <div class="bo-field bo-field--checkbox">
             <label>
               <input name="sendEmail" type="checkbox" checked />
               ${escapeHtml(t('backoffice.calls.sendEmail'))}
             </label>
           </div>
-          <div>
+          <div class="bo-form-actions">
             <button type="submit" class="bo-btn bo-btn--primary bo-btn--sm">${escapeHtml(t('backoffice.calls.inviteArtist'))}</button>
           </div>
         </form>
@@ -113,6 +114,7 @@ export async function mountExhibitionCallsPanel(
       </div>
     `;
 
+    enhanceFormAccessibility(container);
     container.querySelector<HTMLFormElement>('[data-call-form]')?.addEventListener('submit', async (e) => {
       e.preventDefault();
       const fd = new FormData(e.currentTarget as HTMLFormElement);

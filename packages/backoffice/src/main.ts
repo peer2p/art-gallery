@@ -49,6 +49,7 @@ import {
 } from './artworkSizing.js';
 import { openBatchImportDialog } from './batchImportDialog.js';
 import { bindColorControls, getTextureDisplayName, openPbrMaterialDialog, renderColorInput } from './materialDialog.js';
+import { bindConditionalFieldGroups, enhanceFormAccessibility, syncConditionalFieldGroups } from './formUx.js';
 import { generateDerivedTextureFiles, type DerivedTextureMapMode } from './normalMapGenerator.js';
 import { bindFileDropzones, renderFileDropzone } from './fileDropzone.js';
 import { bindHtmlEditors, renderHtmlEditorField } from './htmlEditor.js';
@@ -343,6 +344,8 @@ async function mountSection(main: HTMLElement, route: BackofficeRoute, token: nu
         const form = main.querySelector<HTMLFormElement>('[data-master-form]');
         bindColorControls(main);
         decorateFormLabelsWithPropertyIcons(main);
+        enhanceFormAccessibility(main);
+        bindConditionalFieldGroups(main);
         activeDropzoneCleanup = bindFileDropzones(main, t);
         bindHtmlEditors(main, t);
         bindHelpTriggers(main, t);
@@ -1144,15 +1147,19 @@ function renderMasterForm(
         <form class="bo-card" data-master-form>
           ${renderFormHeader(t('backoffice.textures.formEdit'))}
           ${editHeader}
-          <div class="bo-field">
-            <label>${escapeHtml(t('backoffice.textures.nameLabel'))}</label>
-            <input name="name" required maxlength="160" placeholder="${escapeHtml(t('backoffice.textures.namePlaceholder'))}" value="${escapeHtml(getTextureDisplayName(selected))}" />
+          <div class="bo-row bo-row--2">
+            <div class="bo-field">
+              <label>${escapeHtml(t('backoffice.textures.nameLabel'))}</label>
+              <input name="name" required maxlength="160" placeholder="${escapeHtml(t('backoffice.textures.namePlaceholder'))}" value="${escapeHtml(getTextureDisplayName(selected))}" />
+            </div>
+            <div class="bo-field">
+              <label>${escapeHtml(t('columns.filename'))}</label>
+              <input value="${escapeHtml(String(selected.originalFilename ?? ''))}" disabled />
+            </div>
           </div>
-          <div class="bo-field">
-            <label>${escapeHtml(t('columns.filename'))}</label>
-            <input value="${escapeHtml(String(selected.originalFilename ?? ''))}" disabled />
+          <div class="bo-form-actions">
+            <button type="submit" class="bo-btn bo-btn--primary">${escapeHtml(submitLabel)}</button>
           </div>
-          <button type="submit" class="bo-btn bo-btn--primary">${escapeHtml(submitLabel)}</button>
         </form>
       `;
     }
@@ -1169,19 +1176,19 @@ function renderMasterForm(
         </div>
         <fieldset class="bo-fieldset">
           <legend>${escapeHtml(t('backoffice.textures.mapMode'))}</legend>
-          <div class="bo-field">
+          <div class="bo-checkbox-row">
             <label><input name="generateMaps" type="checkbox" /> ${escapeHtml(t('backoffice.textures.generateMaps'))}</label>
           </div>
           <div data-map-options hidden>
-            <div class="bo-field">
-              <label>${escapeHtml(t('backoffice.textures.mapMode'))}</label>
-              <select name="mapMode">
-                <option value="normal" selected>${escapeHtml(t('backoffice.textures.mapModeNormal'))}</option>
-                <option value="bump">${escapeHtml(t('backoffice.textures.mapModeBump'))}</option>
-                <option value="both">${escapeHtml(t('backoffice.textures.mapModeBoth'))}</option>
-              </select>
-            </div>
-            <div class="bo-row">
+            <div class="bo-row bo-row--3">
+              <div class="bo-field">
+                <label>${escapeHtml(t('backoffice.textures.mapMode'))}</label>
+                <select name="mapMode">
+                  <option value="normal" selected>${escapeHtml(t('backoffice.textures.mapModeNormal'))}</option>
+                  <option value="bump">${escapeHtml(t('backoffice.textures.mapModeBump'))}</option>
+                  <option value="both">${escapeHtml(t('backoffice.textures.mapModeBoth'))}</option>
+                </select>
+              </div>
               <div class="bo-field">
                 <label>${escapeHtml(t('backoffice.textures.mapStrength'))}</label>
                 <input name="mapStrength" type="number" min="0.5" max="10" step="0.5" value="2.5" />
@@ -1191,12 +1198,14 @@ function renderMasterForm(
                 <input name="mapBlur" type="number" min="0" max="3" step="1" value="0" />
               </div>
             </div>
-            <div class="bo-field">
+            <div class="bo-checkbox-row">
               <label><input name="mapInvert" type="checkbox" /> ${escapeHtml(t('backoffice.textures.mapInvert'))}</label>
             </div>
           </div>
         </fieldset>
-        <button type="submit" class="bo-btn bo-btn--primary">${escapeHtml(t('backoffice.textures.uploadButton'))}</button>
+        <div class="bo-form-actions">
+          <button type="submit" class="bo-btn bo-btn--primary">${escapeHtml(t('backoffice.textures.uploadButton'))}</button>
+        </div>
       </form>
     `;
   }
@@ -1213,33 +1222,42 @@ function renderMasterForm(
       <form class="bo-card" data-master-form>
         ${renderFormHeader(t('backoffice.inquiries.formEdit'))}
         ${editHeader}
-        <div class="bo-row">
-          <div class="bo-field"><label>${escapeHtml(t('columns.visitorName'))}</label><input value="${escapeHtml(String(selected.visitorName ?? ''))}" disabled /></div>
-          <div class="bo-field"><label>${escapeHtml(t('columns.visitorEmail'))}</label><input value="${escapeHtml(String(selected.visitorEmail ?? ''))}" disabled /></div>
-          <div class="bo-field">
-            <label>${escapeHtml(t('columns.status'))}</label>
-            <select name="status">
-              ${(['new', 'contacted', 'replied', 'reserved', 'won', 'lost', 'closed', 'spam'] as const)
-                .map(
-                  (s) =>
-                    `<option value="${s}" ${selected.status === s ? 'selected' : ''}>${escapeHtml(t(`inquiryStatus.${s}`))}</option>`,
-                )
-                .join('')}
-            </select>
+        <div class="bo-readonly-strip" aria-label="${escapeHtml(t('backoffice.inquiries.visitorSection'))}">
+          <div class="bo-readonly-item">
+            <span class="bo-readonly-label">${escapeHtml(t('columns.visitorName'))}</span>
+            <span class="bo-readonly-value">${escapeHtml(String(selected.visitorName ?? '—'))}</span>
+          </div>
+          <div class="bo-readonly-item">
+            <span class="bo-readonly-label">${escapeHtml(t('columns.visitorEmail'))}</span>
+            <span class="bo-readonly-value">${escapeHtml(String(selected.visitorEmail ?? '—'))}</span>
           </div>
         </div>
-        <div class="bo-row">
-          <div class="bo-field">
-            <label>${escapeHtml(t('backoffice.inquiries.offeredPrice'))}</label>
-            <input name="offeredPriceEur" type="number" min="0" step="0.01" value="${escapeHtml(offeredPriceEur)}" />
+        <fieldset class="bo-fieldset">
+          <legend>${escapeHtml(t('backoffice.inquiries.processingSection'))}</legend>
+          <div class="bo-row bo-row--3">
+            <div class="bo-field">
+              <label>${escapeHtml(t('columns.status'))}</label>
+              <select name="status">
+                ${(['new', 'contacted', 'replied', 'reserved', 'won', 'lost', 'closed', 'spam'] as const)
+                  .map(
+                    (s) =>
+                      `<option value="${s}" ${selected.status === s ? 'selected' : ''}>${escapeHtml(t(`inquiryStatus.${s}`))}</option>`,
+                  )
+                  .join('')}
+              </select>
+            </div>
+            <div class="bo-field">
+              <label>${escapeHtml(t('backoffice.inquiries.offeredPrice'))}</label>
+              <input name="offeredPriceEur" type="number" min="0" step="0.01" value="${escapeHtml(offeredPriceEur)}" />
+            </div>
+            <div class="bo-field">
+              <label>${escapeHtml(t('backoffice.inquiries.reservedUntil'))}</label>
+              <input name="reservedUntil" type="datetime-local" value="${escapeHtml(reservedUntilVal)}" />
+            </div>
           </div>
-          <div class="bo-field">
-            <label>${escapeHtml(t('backoffice.inquiries.reservedUntil'))}</label>
-            <input name="reservedUntil" type="datetime-local" value="${escapeHtml(reservedUntilVal)}" />
-          </div>
-        </div>
-        <div class="bo-field"><label>${escapeHtml(t('backoffice.inquiries.internalNotes'))}</label><textarea name="internalNotes" rows="3">${escapeHtml(String(selected.internalNotes ?? ''))}</textarea></div>
-        <div class="bo-inline-actions">
+          <div class="bo-field"><label>${escapeHtml(t('backoffice.inquiries.internalNotes'))}</label><textarea name="internalNotes" rows="3">${escapeHtml(String(selected.internalNotes ?? ''))}</textarea></div>
+        </fieldset>
+        <div class="bo-form-actions">
           <button type="submit" class="bo-btn bo-btn--primary">${escapeHtml(submitLabel)}</button>
           <button type="button" class="bo-btn bo-btn--secondary" data-record-sale-from-inquiry>
             ${renderIcon('euro', { size: 15 })} ${escapeHtml(t('backoffice.inquiries.recordSale'))}
@@ -1349,35 +1367,37 @@ function renderMasterForm(
       `;
     };
 
+    const hasActiveDecorations = Array.isArray(proc.decorations) && (proc.decorations as { count: number }[]).some((r) => r.count > 0);
+    const hasCustomModel = selected?.modelType === 'gltf';
+
     return `
       <form class="bo-card" data-master-form>
         ${renderFormHeader(t(isEdit ? 'backoffice.galleries.formEdit' : 'backoffice.galleries.formCreate'))}
         ${editHeader}
-        <div class="bo-row">
-          <div class="bo-field"><label>${escapeHtml(t('columns.name'))}</label><input name="name" required value="${escapeHtml(String(selected?.name ?? ''))}" /></div>
-          <div class="bo-field"><label>${escapeHtml(t('columns.slug'))}</label><input name="slug" required value="${escapeHtml(String(selected?.slug ?? ''))}" /></div>
-        </div>
+        <fieldset class="bo-fieldset">
+          <legend>${escapeHtml(t('backoffice.galleries.identitySection'))}</legend>
+          <div class="bo-row bo-row--2">
+            <div class="bo-field"><label>${escapeHtml(t('columns.name'))}</label><input name="name" required value="${escapeHtml(String(selected?.name ?? ''))}" /></div>
+            <div class="bo-field"><label>${escapeHtml(t('columns.slug'))}</label><input name="slug" required value="${escapeHtml(String(selected?.slug ?? ''))}" /></div>
+          </div>
+        </fieldset>
 
         <fieldset class="bo-fieldset">
           <legend>${escapeHtml(t('backoffice.galleries.presetSection'))}</legend>
-          <div class="bo-row">
-            <div class="bo-field">
-              <select data-gallery-preset-select>
-                <option value="">${escapeHtml(t('backoffice.galleries.presetPlaceholder'))}</option>
-                ${GALLERY_ARCHITECTURAL_PRESETS.map(
-                  (preset) => `<option value="${escapeHtml(preset.id)}">${escapeHtml(t(preset.labelKey))}</option>`,
-                ).join('')}
-              </select>
-            </div>
-            <div class="bo-field">
-              <button type="button" class="bo-btn bo-btn--secondary" data-apply-gallery-preset>${escapeHtml(t('backoffice.galleries.presetApply'))}</button>
-            </div>
+          <div class="bo-row--preset" style="margin-bottom:10px;">
+            <select data-gallery-preset-select aria-label="${escapeHtml(t('backoffice.galleries.presetSection'))}">
+              <option value="">${escapeHtml(t('backoffice.galleries.presetPlaceholder'))}</option>
+              ${GALLERY_ARCHITECTURAL_PRESETS.map(
+                (preset) => `<option value="${escapeHtml(preset.id)}">${escapeHtml(t(preset.labelKey))}</option>`,
+              ).join('')}
+            </select>
+            <button type="button" class="bo-btn bo-btn--secondary" data-apply-gallery-preset>${escapeHtml(t('backoffice.galleries.presetApply'))}</button>
           </div>
         </fieldset>
 
         <fieldset class="bo-fieldset">
           <legend>${escapeHtml(t('backoffice.galleries.layoutSection'))}</legend>
-          <div class="bo-row">
+          <div class="bo-row bo-row--2">
             <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.layoutType'))}</label>
               <select name="layoutType">
                 <option value="angled_loop" ${layoutType === 'angled_loop' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.layoutAngledLoop'))}</option>
@@ -1388,23 +1408,28 @@ function renderMasterForm(
               </select>
             </div>
             <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.roomCount'))}</label><input name="roomCount" type="number" min="1" max="24" step="1" value="${String(proc.roomCount ?? 4)}" /></div>
+          </div>
+          <div class="bo-row bo-row--3">
             <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.widthMeters'))}</label><input name="widthMeters" type="number" min="3" max="100" step="any" value="${String(proc.widthMeters ?? 12)}" /></div>
             <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.depthMeters'))}</label><input name="depthMeters" type="number" min="3" max="100" step="any" value="${String(proc.depthMeters ?? 16)}" /></div>
             <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.heightMeters'))}</label><input name="heightMeters" type="number" min="2.4" max="20" step="any" value="${String(proc.heightMeters ?? 4.6)}" /></div>
           </div>
-          <div class="bo-row">
-            <div class="bo-field"><label><input name="corridorsBetweenRooms" type="checkbox" ${proc.corridorsBetweenRooms ? 'checked' : ''} /> ${escapeHtml(t('backoffice.galleries.corridorsBetweenRooms'))}</label></div>
-            <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.corridorWidthMeters'))}</label><input name="corridorWidthMeters" type="number" min="2" max="8" step="any" value="${String(proc.corridorWidthMeters ?? 3.6)}" /></div>
-            <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.corridorLengthMeters'))}</label><input name="corridorLengthMeters" type="number" min="2" max="16" step="any" value="${String(proc.corridorLengthMeters ?? 5)}" /></div>
+          <div class="bo-subgroup-title">${escapeHtml(t('backoffice.galleries.corridorsWallsSub'))}</div>
+          <div class="bo-checkbox-row">
+            <label><input name="corridorsBetweenRooms" type="checkbox" ${proc.corridorsBetweenRooms ? 'checked' : ''} /> ${escapeHtml(t('backoffice.galleries.corridorsBetweenRooms'))}</label>
+            <label><input name="partitionWalls" type="checkbox" ${proc.partitionWalls ? 'checked' : ''} /> ${escapeHtml(t('backoffice.galleries.partitionWalls'))}</label>
+          </div>
+          <div class="bo-row bo-row--compact">
+            <div class="bo-field" data-depends-on="corridorsBetweenRooms"><label>${escapeHtml(t('backoffice.galleries.corridorWidthMeters'))}</label><input name="corridorWidthMeters" type="number" min="2" max="8" step="any" value="${String(proc.corridorWidthMeters ?? 3.6)}" /></div>
+            <div class="bo-field" data-depends-on="corridorsBetweenRooms"><label>${escapeHtml(t('backoffice.galleries.corridorLengthMeters'))}</label><input name="corridorLengthMeters" type="number" min="2" max="16" step="any" value="${String(proc.corridorLengthMeters ?? 5)}" /></div>
             <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.portalWidthMeters'))}</label><input name="portalWidthMeters" type="number" min="2" max="8" step="any" value="${String(proc.portalWidthMeters ?? 4.2)}" /></div>
             <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.wallThicknessMeters'))}</label><input name="wallThicknessMeters" type="number" min="0.15" max="0.8" step="any" value="${String(proc.wallThicknessMeters ?? 0.35)}" /></div>
-            <div class="bo-field"><label><input name="partitionWalls" type="checkbox" ${proc.partitionWalls ? 'checked' : ''} /> ${escapeHtml(t('backoffice.galleries.partitionWalls'))}</label></div>
           </div>
         </fieldset>
 
         <fieldset class="bo-fieldset">
           <legend>${escapeHtml(t('backoffice.galleries.architectureSection'))}</legend>
-          <div class="bo-row">
+          <div class="bo-row bo-row--2">
             <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.ceilingStyle'))}</label>
               <select name="ceilingStyle">
                 <option value="skylight_beams" ${ceilingStyle === 'skylight_beams' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.ceilingSkylightBeams'))}</option>
@@ -1421,6 +1446,17 @@ function renderMasterForm(
                 <option value="coffered" ${ceilingStyle === 'coffered' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.ceilingCoffered'))}</option>
               </select>
             </div>
+            <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.windowStyle'))}</label>
+              <select name="windowStyle">
+                <option value="none" ${windowStyle === 'none' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.windowStyleNone'))}</option>
+                <option value="industrial_end_window" ${windowStyle === 'industrial_end_window' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.windowStyleIndustrialEnd'))}</option>
+                <option value="corner_slit" ${windowStyle === 'corner_slit' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.windowStyleCornerSlit'))}</option>
+                <option value="low_ribbon" ${windowStyle === 'low_ribbon' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.windowStyleLowRibbon'))}</option>
+                <option value="panoramic_landscape" ${windowStyle === 'panoramic_landscape' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.windowStylePanoramicLandscape'))}</option>
+                <option value="arched_salon" ${windowStyle === 'arched_salon' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.windowStyleArchedSalon'))}</option>
+                <option value="skyline_terrace" ${windowStyle === 'skyline_terrace' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.windowStyleSkylineTerrace'))}</option>
+              </select>
+            </div>
             <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.columnStyle'))}</label>
               <select name="columnStyle">
                 <option value="none" ${columnStyle === 'none' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.columnStyleNone'))}</option>
@@ -1435,19 +1471,10 @@ function renderMasterForm(
                 <option value="wood_trim" ${portalFrameStyle === 'wood_trim' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.portalFrameWoodTrim'))}</option>
               </select>
             </div>
-            <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.windowStyle'))}</label>
-              <select name="windowStyle">
-                <option value="none" ${windowStyle === 'none' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.windowStyleNone'))}</option>
-                <option value="industrial_end_window" ${windowStyle === 'industrial_end_window' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.windowStyleIndustrialEnd'))}</option>
-                <option value="corner_slit" ${windowStyle === 'corner_slit' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.windowStyleCornerSlit'))}</option>
-                <option value="low_ribbon" ${windowStyle === 'low_ribbon' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.windowStyleLowRibbon'))}</option>
-                <option value="panoramic_landscape" ${windowStyle === 'panoramic_landscape' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.windowStylePanoramicLandscape'))}</option>
-                <option value="arched_salon" ${windowStyle === 'arched_salon' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.windowStyleArchedSalon'))}</option>
-                <option value="skyline_terrace" ${windowStyle === 'skyline_terrace' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.windowStyleSkylineTerrace'))}</option>
-              </select>
-            </div>
           </div>
-          <div class="bo-row">
+
+          <div class="bo-subgroup-title">${escapeHtml(t('backoffice.galleries.skirtingCoveSub'))}</div>
+          <div class="bo-row bo-row--compact">
             <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.skirtingStyle'))}</label>
               <select name="skirtingStyle">
                 <option value="flush" ${skirtingStyle === 'flush' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.skirtingStyleFlush'))}</option>
@@ -1460,10 +1487,14 @@ function renderMasterForm(
             <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.skirtingColor'))}</label>${renderColorInput('skirtingColor', String(proc.skirtingColor ?? '#3f3f46'), '#3f3f46')}</div>
             <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.upperCoveHeightMeters'))}</label><input name="upperCoveHeightMeters" type="number" min="0" max="3" step="any" value="${String(proc.upperCoveHeightMeters ?? 0)}" /></div>
           </div>
-          <div class="bo-row">
-            <div class="bo-field"><label><input name="trackRailsEnabled" type="checkbox" ${proc.trackRailsEnabled !== false ? 'checked' : ''} /> ${escapeHtml(t('backoffice.galleries.trackRailsEnabled'))}</label></div>
-            <div class="bo-field"><label><input name="woodenSideDecks" type="checkbox" ${proc.woodenSideDecks ? 'checked' : ''} /> ${escapeHtml(t('backoffice.galleries.woodenSideDecks'))}</label></div>
-            <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.trackStyle'))}</label>
+
+          <div class="bo-subgroup-title">${escapeHtml(t('backoffice.galleries.tracksAccentsSub'))}</div>
+          <div class="bo-checkbox-row">
+            <label><input name="trackRailsEnabled" type="checkbox" ${proc.trackRailsEnabled !== false ? 'checked' : ''} /> ${escapeHtml(t('backoffice.galleries.trackRailsEnabled'))}</label>
+            <label><input name="woodenSideDecks" type="checkbox" ${proc.woodenSideDecks ? 'checked' : ''} /> ${escapeHtml(t('backoffice.galleries.woodenSideDecks'))}</label>
+          </div>
+          <div class="bo-row bo-row--3">
+            <div class="bo-field" data-depends-on="trackRailsEnabled"><label>${escapeHtml(t('backoffice.galleries.trackStyle'))}</label>
               <select name="trackStyle">
                 <option value="wall_wash" ${trackStyle === 'wall_wash' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.trackStyleWallWash'))}</option>
                 <option value="perimeter_loop" ${trackStyle === 'perimeter_loop' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.trackStylePerimeterLoop'))}</option>
@@ -1473,11 +1504,11 @@ function renderMasterForm(
             </div>
             <div class="bo-field">
               <label><input type="checkbox" name="enableAccentWallColor" ${accentWallColor ? 'checked' : ''} /> ${escapeHtml(t('backoffice.galleries.accentWallColor'))}</label>
-              ${renderColorInput('accentWallColor', accentWallColor ?? '#4f5d47', '#4f5d47')}
+              <div data-depends-on="enableAccentWallColor">${renderColorInput('accentWallColor', accentWallColor ?? '#4f5d47', '#4f5d47')}</div>
             </div>
             <div class="bo-field">
               <label><input type="checkbox" name="enablePartitionEdgeColor" ${partitionEdgeColor ? 'checked' : ''} /> ${escapeHtml(t('backoffice.galleries.partitionEdgeColor'))}</label>
-              ${renderColorInput('partitionEdgeColor', partitionEdgeColor ?? '#d9480f', '#d9480f')}
+              <div data-depends-on="enablePartitionEdgeColor">${renderColorInput('partitionEdgeColor', partitionEdgeColor ?? '#d9480f', '#d9480f')}</div>
             </div>
           </div>
         </fieldset>
@@ -1495,7 +1526,7 @@ function renderMasterForm(
 
         <fieldset class="bo-fieldset">
           <legend>${escapeHtml(t('backoffice.galleries.lightingSection'))}</legend>
-          <div class="bo-row">
+          <div class="bo-row bo-row--2">
             <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.lightingPreset'))}</label>
               <select name="lightingPreset">
                 <option value="warm_museum" ${proc.lightingPreset === 'warm_museum' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.lightingWarm'))}</option>
@@ -1505,61 +1536,88 @@ function renderMasterForm(
               </select>
             </div>
             <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.spotColorTempKelvin'))}</label><input name="spotColorTempKelvin" type="number" min="2400" max="7000" step="100" value="${String(proc.spotColorTempKelvin ?? 3600)}" /></div>
+          </div>
+          <div class="bo-row bo-row--3">
             <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.spotIntensity'))}</label><input name="spotIntensity" type="number" min="0" max="4" step="any" value="${String(proc.spotIntensity ?? 1.3)}" /></div>
             <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.ambientIntensity'))}</label><input name="ambientIntensity" type="number" min="0.05" max="1.5" step="any" value="${String(proc.ambientIntensity ?? 0.65)}" /></div>
-          </div>
-          <div class="bo-row">
-            <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.environmentIntensity'))}</label><input name="environmentIntensity" type="number" min="0.1" max="2" step="any" value="${String(proc.environmentIntensity ?? 0.85)}" /></div>
             <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.keyLightIntensity'))}</label><input name="keyLightIntensity" type="number" min="0" max="4" step="any" value="${String(proc.keyLightIntensity ?? 1.35)}" /></div>
-            <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.skylightSunElevationDeg'))}</label><input name="skylightSunElevationDeg" type="number" min="15" max="85" step="1" value="${String(proc.skylightSunElevationDeg ?? 58)}" /></div>
-            <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.skylightSunAzimuthDeg'))}</label><input name="skylightSunAzimuthDeg" type="number" min="0" max="360" step="5" value="${String(proc.skylightSunAzimuthDeg ?? 34)}" /></div>
           </div>
-          <div class="bo-row">
-            <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.shadowQuality'))}</label>
-              <select name="shadowQuality">
-                <option value="low" ${shadowQuality === 'low' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.shadowQualityLow'))}</option>
-                <option value="medium" ${shadowQuality === 'medium' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.shadowQualityMedium'))}</option>
-                <option value="high" ${shadowQuality === 'high' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.shadowQualityHigh'))}</option>
-                <option value="ultra" ${shadowQuality === 'ultra' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.shadowQualityUltra'))}</option>
-              </select>
+
+          <details class="bo-details" style="margin-top:6px;">
+            <summary>
+              <span>${escapeHtml(t('backoffice.galleries.lightingAdvancedSection'))}</span>
+              <span class="bo-details-tag">${escapeHtml(t('backoffice.forms.advancedSection'))}</span>
+            </summary>
+            <div class="bo-details-body">
+              <div class="bo-row bo-row--3">
+                <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.environmentIntensity'))}</label><input name="environmentIntensity" type="number" min="0.1" max="2" step="any" value="${String(proc.environmentIntensity ?? 0.85)}" /></div>
+                <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.skylightSunElevationDeg'))}</label><input name="skylightSunElevationDeg" type="number" min="15" max="85" step="1" value="${String(proc.skylightSunElevationDeg ?? 58)}" /></div>
+                <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.skylightSunAzimuthDeg'))}</label><input name="skylightSunAzimuthDeg" type="number" min="0" max="360" step="5" value="${String(proc.skylightSunAzimuthDeg ?? 34)}" /></div>
+              </div>
+              <div class="bo-checkbox-row">
+                <label><input name="shadowsEnabled" type="checkbox" ${proc.shadowsEnabled !== false ? 'checked' : ''} /> ${escapeHtml(t('backoffice.galleries.shadowsEnabled'))}</label>
+                <label><input name="ssaoEnabled" type="checkbox" ${proc.ssaoEnabled ? 'checked' : ''} /> ${escapeHtml(t('backoffice.galleries.ssaoEnabled'))}</label>
+                <label><input name="bloomEnabled" type="checkbox" ${proc.bloomEnabled !== false ? 'checked' : ''} /> ${escapeHtml(t('backoffice.galleries.bloomEnabled'))}</label>
+              </div>
+              <div class="bo-row bo-row--compact">
+                <div class="bo-field" data-depends-on="shadowsEnabled"><label>${escapeHtml(t('backoffice.galleries.shadowQuality'))}</label>
+                  <select name="shadowQuality">
+                    <option value="low" ${shadowQuality === 'low' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.shadowQualityLow'))}</option>
+                    <option value="medium" ${shadowQuality === 'medium' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.shadowQualityMedium'))}</option>
+                    <option value="high" ${shadowQuality === 'high' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.shadowQualityHigh'))}</option>
+                    <option value="ultra" ${shadowQuality === 'ultra' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.shadowQualityUltra'))}</option>
+                  </select>
+                </div>
+                <div class="bo-field" data-depends-on="shadowsEnabled"><label>${escapeHtml(t('backoffice.galleries.shadowDarkness'))}</label><input name="shadowDarkness" type="number" min="0" max="0.95" step="0.05" value="${String(proc.shadowDarkness ?? 0.35)}" /></div>
+                <div class="bo-field" data-depends-on="ssaoEnabled"><label>${escapeHtml(t('backoffice.galleries.ssaoStrength'))}</label><input name="ssaoStrength" type="number" min="0.2" max="2.5" step="0.1" value="${String(proc.ssaoStrength ?? 1.0)}" /></div>
+                <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.exposure'))}</label><input name="exposure" type="number" min="0.4" max="2" step="0.05" value="${String(proc.exposure ?? 1.0)}" /></div>
+                <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.contrast'))}</label><input name="contrast" type="number" min="0.5" max="2" step="0.05" value="${String(proc.contrast ?? 1.08)}" /></div>
+              </div>
             </div>
-            <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.shadowDarkness'))}</label><input name="shadowDarkness" type="number" min="0" max="0.95" step="0.05" value="${String(proc.shadowDarkness ?? 0.35)}" /></div>
-            <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.exposure'))}</label><input name="exposure" type="number" min="0.4" max="2" step="0.05" value="${String(proc.exposure ?? 1.0)}" /></div>
-            <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.contrast'))}</label><input name="contrast" type="number" min="0.5" max="2" step="0.05" value="${String(proc.contrast ?? 1.08)}" /></div>
-          </div>
-          <div class="bo-row">
-            <div class="bo-field"><label><input name="shadowsEnabled" type="checkbox" ${proc.shadowsEnabled !== false ? 'checked' : ''} /> ${escapeHtml(t('backoffice.galleries.shadowsEnabled'))}</label></div>
-            <div class="bo-field"><label><input name="ssaoEnabled" type="checkbox" ${proc.ssaoEnabled ? 'checked' : ''} /> ${escapeHtml(t('backoffice.galleries.ssaoEnabled'))}</label></div>
-            <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.ssaoStrength'))}</label><input name="ssaoStrength" type="number" min="0.2" max="2.5" step="0.1" value="${String(proc.ssaoStrength ?? 1.0)}" /></div>
-            <div class="bo-field"><label><input name="bloomEnabled" type="checkbox" ${proc.bloomEnabled !== false ? 'checked' : ''} /> ${escapeHtml(t('backoffice.galleries.bloomEnabled'))}</label></div>
-          </div>
+          </details>
         </fieldset>
 
-        <fieldset class="bo-fieldset">
-          <legend>${escapeHtml(t('backoffice.galleries.decorationsSection'))}</legend>
-          ${
-            refs.decorationsList.length === 0
-              ? `<p class="bo-muted">${escapeHtml(t('backoffice.galleries.noDecorationsConfigured'))}</p>`
-              : `<div class="bo-row">
-                  ${refs.decorationsList
-                    .map((dec) => {
-                      const rules = (proc.decorations as { decorationId: string; count: number }[] | undefined) ?? [];
-                      const existingCount = rules.find((r) => r.decorationId === dec.id)?.count ?? 0;
-                      return `<div class="bo-field">
-                        <label>${escapeHtml(String(dec.name))} (${escapeHtml(t('backoffice.galleries.decorationCount'))})</label>
-                        <input name="decCount_${dec.id}" type="number" min="0" max="50" step="1" value="${String(existingCount)}" />
-                      </div>`;
-                    })
-                    .join('')}
-                </div>`
-          }
-        </fieldset>
+        <details class="bo-details" ${hasActiveDecorations ? 'open' : ''}>
+          <summary>
+            <span>${escapeHtml(t('backoffice.galleries.decorationsSection'))}</span>
+            <span class="bo-details-tag">${escapeHtml(t('backoffice.forms.optionalTag'))}</span>
+          </summary>
+          <div class="bo-details-body">
+            ${
+              refs.decorationsList.length === 0
+                ? `<p class="bo-muted">${escapeHtml(t('backoffice.galleries.noDecorationsConfigured'))}</p>`
+                : `<div class="bo-row bo-row--compact">
+                    ${refs.decorationsList
+                      .map((dec) => {
+                        const rules = (proc.decorations as { decorationId: string; count: number }[] | undefined) ?? [];
+                        const existingCount = rules.find((r) => r.decorationId === dec.id)?.count ?? 0;
+                        return `<div class="bo-field">
+                          <label>${escapeHtml(String(dec.name))} (${escapeHtml(t('backoffice.galleries.decorationCount'))})</label>
+                          <input name="decCount_${dec.id}" type="number" min="0" max="50" step="1" value="${String(existingCount)}" />
+                        </div>`;
+                      })
+                      .join('')}
+                  </div>`
+            }
+          </div>
+        </details>
 
-        <div class="bo-field">
-          <label>${escapeHtml(t('backoffice.galleries.modelFile'))}</label>
-          ${renderFileDropzone({ name: 'modelFile', accept: '.glb,.gltf', t })}
+        <details class="bo-details" ${hasCustomModel ? 'open' : ''}>
+          <summary>
+            <span>${escapeHtml(t('backoffice.galleries.customModelSection'))}</span>
+            <span class="bo-details-tag">${escapeHtml(t('backoffice.forms.optionalTag'))}</span>
+          </summary>
+          <div class="bo-details-body">
+            <div class="bo-field">
+              <label>${escapeHtml(t('backoffice.galleries.modelFile'))}</label>
+              ${renderFileDropzone({ name: 'modelFile', accept: '.glb,.gltf', t })}
+            </div>
+          </div>
+        </details>
+
+        <div class="bo-form-actions">
+          <button type="submit" class="bo-btn bo-btn--primary">${escapeHtml(submitLabel)}</button>
         </div>
-        <button type="submit" class="bo-btn bo-btn--primary">${escapeHtml(submitLabel)}</button>
       </form>
     `;
   }
@@ -1581,24 +1639,28 @@ function renderMasterForm(
       <form class="bo-card" data-master-form>
         ${renderFormHeader(t(isEdit ? 'backoffice.frames.formEdit' : 'backoffice.frames.formCreate'))}
         ${editHeader}
-        <div class="bo-row">
-          <div class="bo-field"><label>${escapeHtml(t('columns.name'))}</label><input name="name" required value="${escapeHtml(String(selected?.name ?? ''))}" /></div>
-          <div class="bo-field"><label>${escapeHtml(t('backoffice.frames.profileShape'))}</label>
-            <select name="profileShape">
-              <option value="beveled" ${selected?.profileShape === 'beveled' ? 'selected' : ''}>${escapeHtml(t('backoffice.frames.shapeBeveled'))}</option>
-              <option value="shadow_gap" ${selected?.profileShape === 'shadow_gap' ? 'selected' : ''}>${escapeHtml(t('backoffice.frames.shapeShadowGap'))}</option>
-              <option value="flat" ${selected?.profileShape === 'flat' ? 'selected' : ''}>${escapeHtml(t('backoffice.frames.shapeFlat'))}</option>
-              <option value="ornate" ${selected?.profileShape === 'ornate' ? 'selected' : ''}>${escapeHtml(t('backoffice.frames.shapeOrnate'))}</option>
-            </select>
+        <fieldset class="bo-fieldset">
+          <legend>${escapeHtml(t('backoffice.frames.profileSection'))}</legend>
+          <div class="bo-row bo-row--2">
+            <div class="bo-field"><label>${escapeHtml(t('columns.name'))}</label><input name="name" required value="${escapeHtml(String(selected?.name ?? ''))}" /></div>
+            <div class="bo-field"><label>${escapeHtml(t('backoffice.frames.profileShape'))}</label>
+              <select name="profileShape">
+                <option value="beveled" ${selected?.profileShape === 'beveled' ? 'selected' : ''}>${escapeHtml(t('backoffice.frames.shapeBeveled'))}</option>
+                <option value="shadow_gap" ${selected?.profileShape === 'shadow_gap' ? 'selected' : ''}>${escapeHtml(t('backoffice.frames.shapeShadowGap'))}</option>
+                <option value="flat" ${selected?.profileShape === 'flat' ? 'selected' : ''}>${escapeHtml(t('backoffice.frames.shapeFlat'))}</option>
+                <option value="ornate" ${selected?.profileShape === 'ornate' ? 'selected' : ''}>${escapeHtml(t('backoffice.frames.shapeOrnate'))}</option>
+              </select>
+            </div>
           </div>
-        </div>
-        <div class="bo-row">
-          <div class="bo-field"><label>${escapeHtml(t('backoffice.frames.profileWidthCm'))}</label><input name="profileWidthCm" type="number" step="any" value="${String(selected?.profileWidthCm ?? 3.5)}" /></div>
-          <div class="bo-field"><label>${escapeHtml(t('backoffice.frames.profileDepthCm'))}</label><input name="profileDepthCm" type="number" step="any" value="${String(selected?.profileDepthCm ?? 4)}" /></div>
-          <div class="bo-field"><label>${escapeHtml(t('backoffice.frames.paddingCm'))}</label><input name="paddingCm" type="number" min="0" max="20" step="any" value="${String(selected?.paddingCm ?? 0)}" /></div>
-          <div class="bo-field"><label>${escapeHtml(t('backoffice.frames.matboardWidthCm'))}</label><input name="matboardWidthCm" type="number" step="any" value="${String(selected?.matboardWidthCm ?? 0)}" /></div>
-        </div>
-        <div class="bo-row">
+          <div class="bo-row bo-row--3">
+            <div class="bo-field"><label>${escapeHtml(t('backoffice.frames.profileWidthCm'))}</label><input name="profileWidthCm" type="number" step="any" value="${String(selected?.profileWidthCm ?? 3.5)}" /></div>
+            <div class="bo-field"><label>${escapeHtml(t('backoffice.frames.profileDepthCm'))}</label><input name="profileDepthCm" type="number" step="any" value="${String(selected?.profileDepthCm ?? 4)}" /></div>
+            <div class="bo-field"><label>${escapeHtml(t('backoffice.frames.paddingCm'))}</label><input name="paddingCm" type="number" min="0" max="20" step="any" value="${String(selected?.paddingCm ?? 0)}" /></div>
+          </div>
+        </fieldset>
+
+        <fieldset class="bo-fieldset">
+          <legend>${escapeHtml(t('backoffice.frames.finishSection'))}</legend>
           <div class="bo-field">
             <div class="bo-material-card" data-mat-card="frame">
               <div class="bo-material-card-head">
@@ -1612,10 +1674,18 @@ function renderMasterForm(
               <button type="button" class="bo-btn bo-btn--secondary" data-edit-material="frame">${escapeHtml(t('backoffice.galleries.editMaterial'))}</button>
             </div>
           </div>
-          <div class="bo-field"><label>${escapeHtml(t('backoffice.frames.matboardColor'))}</label>${renderColorInput('matboardColor', String(selected?.matboardColor ?? '#f7f5ef'), '#f7f5ef')}</div>
-          <div class="bo-field"><label><input name="hasGlass" type="checkbox" ${selected?.hasGlass ? 'checked' : ''} /> ${escapeHtml(t('backoffice.frames.hasGlass'))}</label></div>
+          <div class="bo-row bo-row--2">
+            <div class="bo-field"><label>${escapeHtml(t('backoffice.frames.matboardWidthCm'))}</label><input name="matboardWidthCm" type="number" step="any" value="${String(selected?.matboardWidthCm ?? 0)}" /></div>
+            <div class="bo-field"><label>${escapeHtml(t('backoffice.frames.matboardColor'))}</label>${renderColorInput('matboardColor', String(selected?.matboardColor ?? '#f7f5ef'), '#f7f5ef')}</div>
+          </div>
+          <div class="bo-checkbox-row">
+            <label><input name="hasGlass" type="checkbox" ${selected?.hasGlass ? 'checked' : ''} /> ${escapeHtml(t('backoffice.frames.hasGlass'))}</label>
+          </div>
+        </fieldset>
+
+        <div class="bo-form-actions">
+          <button type="submit" class="bo-btn bo-btn--primary">${escapeHtml(submitLabel)}</button>
         </div>
-        <button type="submit" class="bo-btn bo-btn--primary">${escapeHtml(submitLabel)}</button>
       </form>
     `;
   }
@@ -1626,22 +1696,27 @@ function renderMasterForm(
       <form class="bo-card" data-master-form>
         ${renderFormHeader(t(isEdit ? 'backoffice.pedestals.formEdit' : 'backoffice.pedestals.formCreate'))}
         ${editHeader}
-        <div class="bo-row">
-          <div class="bo-field"><label>${escapeHtml(t('columns.name'))}</label><input name="name" required value="${escapeHtml(String(selected?.name ?? ''))}" /></div>
-          <div class="bo-field"><label>${escapeHtml(t('backoffice.pedestals.shape'))}</label>
-            <select name="shape">
-              <option value="box" ${selected?.shape === 'box' ? 'selected' : ''}>${escapeHtml(t('backoffice.pedestals.shapeBox'))}</option>
-              <option value="cylinder" ${selected?.shape === 'cylinder' ? 'selected' : ''}>${escapeHtml(t('backoffice.pedestals.shapeCylinder'))}</option>
-            </select>
+        <fieldset class="bo-fieldset">
+          <legend>${escapeHtml(t('backoffice.pedestals.dimensionsSection'))}</legend>
+          <div class="bo-row bo-row--2">
+            <div class="bo-field"><label>${escapeHtml(t('columns.name'))}</label><input name="name" required value="${escapeHtml(String(selected?.name ?? ''))}" /></div>
+            <div class="bo-field"><label>${escapeHtml(t('backoffice.pedestals.shape'))}</label>
+              <select name="shape">
+                <option value="box" ${selected?.shape === 'box' ? 'selected' : ''}>${escapeHtml(t('backoffice.pedestals.shapeBox'))}</option>
+                <option value="cylinder" ${selected?.shape === 'cylinder' ? 'selected' : ''}>${escapeHtml(t('backoffice.pedestals.shapeCylinder'))}</option>
+              </select>
+            </div>
           </div>
+          <div class="bo-row bo-row--compact">
+            <div class="bo-field"><label>${escapeHtml(t('backoffice.pedestals.widthCm'))}</label><input name="widthCm" type="number" value="${String(selected?.widthCm ?? 55)}" /></div>
+            <div class="bo-field"><label>${escapeHtml(t('backoffice.pedestals.depthCm'))}</label><input name="depthCm" type="number" value="${String(selected?.depthCm ?? 55)}" /></div>
+            <div class="bo-field"><label>${escapeHtml(t('backoffice.pedestals.heightCm'))}</label><input name="heightCm" type="number" value="${String(selected?.heightCm ?? 95)}" /></div>
+            <div class="bo-field"><label>${escapeHtml(t('backoffice.pedestals.color'))}</label>${renderColorInput('albedoColor', String(mat.albedoColor ?? '#f2f0ec'), '#f2f0ec')}</div>
+          </div>
+        </fieldset>
+        <div class="bo-form-actions">
+          <button type="submit" class="bo-btn bo-btn--primary">${escapeHtml(submitLabel)}</button>
         </div>
-        <div class="bo-row">
-          <div class="bo-field"><label>${escapeHtml(t('backoffice.pedestals.widthCm'))}</label><input name="widthCm" type="number" value="${String(selected?.widthCm ?? 55)}" /></div>
-          <div class="bo-field"><label>${escapeHtml(t('backoffice.pedestals.depthCm'))}</label><input name="depthCm" type="number" value="${String(selected?.depthCm ?? 55)}" /></div>
-          <div class="bo-field"><label>${escapeHtml(t('backoffice.pedestals.heightCm'))}</label><input name="heightCm" type="number" value="${String(selected?.heightCm ?? 95)}" /></div>
-          <div class="bo-field"><label>${escapeHtml(t('backoffice.pedestals.color'))}</label>${renderColorInput('albedoColor', String(mat.albedoColor ?? '#f2f0ec'), '#f2f0ec')}</div>
-        </div>
-        <button type="submit" class="bo-btn bo-btn--primary">${escapeHtml(submitLabel)}</button>
       </form>
     `;
   }
@@ -1657,16 +1732,19 @@ function renderMasterForm(
       <form class="bo-card" data-master-form data-dec-mode="${isEdit ? 'edit' : 'create'}">
         ${renderFormHeader(t(isEdit ? 'backoffice.decorations.formEdit' : 'backoffice.decorations.formCreate'))}
         ${editHeader}
-        <div class="bo-row">
-          <div class="bo-field"><label>${escapeHtml(t('backoffice.decorations.type'))}</label>
-            <select name="type" required>
-              ${!isEdit ? `<option value="" ${decType === '' ? 'selected' : ''} disabled>${escapeHtml(t('backoffice.decorations.selectTypePlaceholder'))}</option>` : ''}
-              <option value="gltf" ${decType === 'gltf' ? 'selected' : ''}>${escapeHtml(t('backoffice.decorations.typeGltf'))}</option>
-              <option value="procedural" ${decType === 'procedural' ? 'selected' : ''}>${escapeHtml(t('backoffice.decorations.typeProcedural'))}</option>
-              <option value="decal" ${decType === 'decal' ? 'selected' : ''}>${escapeHtml(t('backoffice.decorations.typeDecal'))}</option>
-            </select>
+        <fieldset class="bo-fieldset">
+          <legend>${escapeHtml(t('backoffice.decorations.basicsSection'))}</legend>
+          <div class="bo-row bo-row--2">
+            <div class="bo-field"><label>${escapeHtml(t('backoffice.decorations.type'))}</label>
+              <select name="type" required>
+                ${!isEdit ? `<option value="" ${decType === '' ? 'selected' : ''} disabled>${escapeHtml(t('backoffice.decorations.selectTypePlaceholder'))}</option>` : ''}
+                <option value="gltf" ${decType === 'gltf' ? 'selected' : ''}>${escapeHtml(t('backoffice.decorations.typeGltf'))}</option>
+                <option value="procedural" ${decType === 'procedural' ? 'selected' : ''}>${escapeHtml(t('backoffice.decorations.typeProcedural'))}</option>
+                <option value="decal" ${decType === 'decal' ? 'selected' : ''}>${escapeHtml(t('backoffice.decorations.typeDecal'))}</option>
+              </select>
+            </div>
+            <div class="bo-field" data-dec-for="any"><label>${escapeHtml(t('columns.name'))}</label><input name="name" required value="${escapeHtml(String(selected?.name ?? ''))}" /></div>
           </div>
-          <div class="bo-field" data-dec-for="any"><label>${escapeHtml(t('columns.name'))}</label><input name="name" required value="${escapeHtml(String(selected?.name ?? ''))}" /></div>
           <div class="bo-field" data-dec-for="procedural"><label>${escapeHtml(t('backoffice.decorations.proceduralKind'))}</label>
             <select name="proceduralKind">
               <option value="museum_bench" ${procKind === 'museum_bench' ? 'selected' : ''}>${escapeHtml(t('backoffice.decorations.kindBench'))}</option>
@@ -1683,14 +1761,14 @@ function renderMasterForm(
               <option value="floor_lamp" ${procKind === 'floor_lamp' ? 'selected' : ''}>${escapeHtml(t('backoffice.decorations.kindFloorLamp'))}</option>
             </select>
           </div>
-        </div>
-        <div class="bo-row" data-dec-for="any">
-          <div class="bo-field" data-dec-for="gltf"><label>${escapeHtml(t('backoffice.decorations.modelFile'))}</label>${renderFileDropzone({ name: 'modelFile', accept: '.glb,.gltf', t })}</div>
-          <div class="bo-field" data-dec-for="gltf procedural"><label>${escapeHtml(t('backoffice.decorations.scale'))}</label><input name="scale" type="number" step="any" min="0.01" max="50" value="${String(selected?.scale ?? 1)}" required /></div>
-          <div class="bo-field"><label>${escapeHtml(t('backoffice.decorations.rotationYDeg'))}</label><input name="rotationYDeg" type="number" step="any" min="0" max="360" value="${String(selected?.rotationYDeg ?? 0)}" /></div>
-          <div class="bo-field"><label><input name="collidable" type="checkbox" ${collidable ? 'checked' : ''} /> ${escapeHtml(t('backoffice.decorations.collidable'))}</label></div>
-        </div>
-        <div class="bo-row" data-dec-for="decal">
+          <div class="bo-field" data-dec-for="gltf">
+            <label>${escapeHtml(t('backoffice.decorations.modelFile'))}</label>
+            ${renderFileDropzone({ name: 'modelFile', accept: '.glb,.gltf', t })}
+          </div>
+        </fieldset>
+
+        <fieldset class="bo-fieldset" data-dec-for="decal">
+          <legend>${escapeHtml(t('backoffice.decorations.decalSection'))}</legend>
           <div class="bo-field">
             <label>${escapeHtml(t('backoffice.decorations.decalTexture'))}</label>
             <select name="textureAssetId">
@@ -1703,35 +1781,52 @@ function renderMasterForm(
                 .join('')}
             </select>
           </div>
-          <div class="bo-field"><label>${escapeHtml(t('backoffice.decorations.decalTextureFile'))}</label>${renderFileDropzone({ name: 'decalTextureFile', accept: 'image/*', currentImageUrl: decalTextureUrl, t })}</div>
-          <div class="bo-field"><label>${escapeHtml(t('backoffice.decorations.decalWidthMeters'))}</label><input name="decalWidthMeters" type="number" step="any" min="0.05" max="30" value="${String(selected?.decalWidthMeters ?? 1.2)}" /></div>
-          <div class="bo-field"><label>${escapeHtml(t('backoffice.decorations.decalHeightMeters'))}</label><input name="decalHeightMeters" type="number" step="any" min="0.05" max="30" value="${String(selected?.decalHeightMeters ?? 1.2)}" /></div>
-        </div>
-        <div class="bo-row" data-dec-for="decal">
-          <div class="bo-field"><label>${escapeHtml(t('backoffice.decorations.decalOpacity'))}</label><input name="decalOpacity" type="number" step="0.05" min="0.05" max="1" value="${String(selected?.decalOpacity ?? 1)}" /></div>
-          <div class="bo-field"><label>${escapeHtml(t('backoffice.decorations.decalTintColor'))}</label>${renderColorInput('decalTintColor', decalTint, '#ffffff')}</div>
-        </div>
-        <div class="bo-row" data-dec-for="gltf procedural">
           <div class="bo-field">
-            <label>${escapeHtml(t('backoffice.decorations.alignX'))}</label>
-            <input name="alignX" type="number" step="any" min="0" max="1" value="${String(selected?.alignX ?? 0.5)}" required />
-            <div class="bo-align-presets">
-              <button type="button" class="bo-btn bo-btn--secondary" data-set-field="alignX" data-set-val="0">${escapeHtml(t('backoffice.decorations.alignLeft'))}</button>
-              <button type="button" class="bo-btn bo-btn--secondary" data-set-field="alignX" data-set-val="0.5">${escapeHtml(t('backoffice.decorations.alignCenter'))}</button>
-              <button type="button" class="bo-btn bo-btn--secondary" data-set-field="alignX" data-set-val="1">${escapeHtml(t('backoffice.decorations.alignRight'))}</button>
+            <label>${escapeHtml(t('backoffice.decorations.decalTextureFile'))}</label>
+            ${renderFileDropzone({ name: 'decalTextureFile', accept: 'image/*', currentImageUrl: decalTextureUrl, t })}
+          </div>
+          <div class="bo-row bo-row--compact">
+            <div class="bo-field"><label>${escapeHtml(t('backoffice.decorations.decalWidthMeters'))}</label><input name="decalWidthMeters" type="number" step="any" min="0.05" max="30" value="${String(selected?.decalWidthMeters ?? 1.2)}" /></div>
+            <div class="bo-field"><label>${escapeHtml(t('backoffice.decorations.decalHeightMeters'))}</label><input name="decalHeightMeters" type="number" step="any" min="0.05" max="30" value="${String(selected?.decalHeightMeters ?? 1.2)}" /></div>
+            <div class="bo-field"><label>${escapeHtml(t('backoffice.decorations.decalOpacity'))}</label><input name="decalOpacity" type="number" step="0.05" min="0.05" max="1" value="${String(selected?.decalOpacity ?? 1)}" /></div>
+            <div class="bo-field"><label>${escapeHtml(t('backoffice.decorations.decalTintColor'))}</label>${renderColorInput('decalTintColor', decalTint, '#ffffff')}</div>
+          </div>
+        </fieldset>
+
+        <fieldset class="bo-fieldset" data-dec-for="any">
+          <legend>${escapeHtml(t('backoffice.decorations.placementSection'))}</legend>
+          <div class="bo-row bo-row--2">
+            <div class="bo-field" data-dec-for="gltf procedural"><label>${escapeHtml(t('backoffice.decorations.scale'))}</label><input name="scale" type="number" step="any" min="0.01" max="50" value="${String(selected?.scale ?? 1)}" required /></div>
+            <div class="bo-field"><label>${escapeHtml(t('backoffice.decorations.rotationYDeg'))}</label><input name="rotationYDeg" type="number" step="any" min="0" max="360" value="${String(selected?.rotationYDeg ?? 0)}" /></div>
+          </div>
+          <div class="bo-checkbox-row">
+            <label><input name="collidable" type="checkbox" ${collidable ? 'checked' : ''} /> ${escapeHtml(t('backoffice.decorations.collidable'))}</label>
+          </div>
+          <div class="bo-row bo-row--2" data-dec-for="gltf procedural">
+            <div class="bo-field">
+              <label>${escapeHtml(t('backoffice.decorations.alignX'))}</label>
+              <input name="alignX" type="number" step="any" min="0" max="1" value="${String(selected?.alignX ?? 0.5)}" required />
+              <div class="bo-align-presets">
+                <button type="button" class="bo-btn bo-btn--secondary bo-btn--sm" data-set-field="alignX" data-set-val="0">${escapeHtml(t('backoffice.decorations.alignLeft'))}</button>
+                <button type="button" class="bo-btn bo-btn--secondary bo-btn--sm" data-set-field="alignX" data-set-val="0.5">${escapeHtml(t('backoffice.decorations.alignCenter'))}</button>
+                <button type="button" class="bo-btn bo-btn--secondary bo-btn--sm" data-set-field="alignX" data-set-val="1">${escapeHtml(t('backoffice.decorations.alignRight'))}</button>
+              </div>
+            </div>
+            <div class="bo-field">
+              <label>${escapeHtml(t('backoffice.decorations.alignZ'))}</label>
+              <input name="alignZ" type="number" step="any" min="0" max="1" value="${String(selected?.alignZ ?? 0.5)}" required />
+              <div class="bo-align-presets">
+                <button type="button" class="bo-btn bo-btn--secondary bo-btn--sm" data-set-field="alignZ" data-set-val="0">${escapeHtml(t('backoffice.decorations.alignTop'))}</button>
+                <button type="button" class="bo-btn bo-btn--secondary bo-btn--sm" data-set-field="alignZ" data-set-val="0.5">${escapeHtml(t('backoffice.decorations.alignCenter'))}</button>
+                <button type="button" class="bo-btn bo-btn--secondary bo-btn--sm" data-set-field="alignZ" data-set-val="1">${escapeHtml(t('backoffice.decorations.alignBottom'))}</button>
+              </div>
             </div>
           </div>
-          <div class="bo-field">
-            <label>${escapeHtml(t('backoffice.decorations.alignZ'))}</label>
-            <input name="alignZ" type="number" step="any" min="0" max="1" value="${String(selected?.alignZ ?? 0.5)}" required />
-            <div class="bo-align-presets">
-              <button type="button" class="bo-btn bo-btn--secondary" data-set-field="alignZ" data-set-val="0">${escapeHtml(t('backoffice.decorations.alignTop'))}</button>
-              <button type="button" class="bo-btn bo-btn--secondary" data-set-field="alignZ" data-set-val="0.5">${escapeHtml(t('backoffice.decorations.alignCenter'))}</button>
-              <button type="button" class="bo-btn bo-btn--secondary" data-set-field="alignZ" data-set-val="1">${escapeHtml(t('backoffice.decorations.alignBottom'))}</button>
-            </div>
-          </div>
+        </fieldset>
+
+        <div class="bo-form-actions" data-dec-for="any">
+          <button type="submit" class="bo-btn bo-btn--primary">${escapeHtml(submitLabel)}</button>
         </div>
-        <button type="submit" class="bo-btn bo-btn--primary" data-dec-for="any">${escapeHtml(submitLabel)}</button>
       </form>
     `;
   }
@@ -1744,53 +1839,68 @@ function renderMasterForm(
     return `
       <form class="bo-card" data-master-form>
         ${renderFormHeader(t('backoffice.gallerists.formEdit'))}
-        <div class="bo-row">
-          <div class="bo-field"><label>${escapeHtml(t('backoffice.gallerists.title'))}</label><input name="title" required value="${escapeHtml(String(selected?.title ?? ''))}" /></div>
-          <div class="bo-field"><label>${escapeHtml(t('backoffice.gallerists.subtitle'))}</label><input name="subtitle" value="${escapeHtml(String(selected?.subtitle ?? ''))}" /></div>
-          <div class="bo-field"><label>${escapeHtml(t('backoffice.gallerists.ownerName'))}</label><input name="ownerName" value="${escapeHtml(String(selected?.ownerName ?? ''))}" /></div>
-        </div>
-        <div class="bo-field">
-          <label>${escapeHtml(t('backoffice.gallerists.logoFile'))}</label>
-          ${renderFileDropzone({
-            name: 'logoFile',
-            accept: 'image/*',
-            currentImageUrl: logoUrl,
-            currentLabel: String(selected?.title || t('backoffice.gallerists.logoFile')),
-            previewVariant: 'logo',
-            t,
-          })}
-        </div>
-        <div class="bo-field"><label>${escapeHtml(t('backoffice.gallerists.introHtml'))}</label>${renderHtmlEditorField('introHtml', String(selected?.introHtml ?? ''), t)}</div>
-        <div class="bo-row">
-          <div class="bo-field"><label>${escapeHtml(t('backoffice.gallerists.contactEmail'))}</label><input name="contactEmail" type="email" value="${escapeHtml(String(selected?.contactEmail ?? ''))}" /></div>
-          <div class="bo-field"><label>${escapeHtml(t('backoffice.gallerists.contactPhone'))}</label><input name="contactPhone" value="${escapeHtml(String(selected?.contactPhone ?? ''))}" /></div>
-          <div class="bo-field"><label>${escapeHtml(t('backoffice.gallerists.website'))}</label><input name="website" type="url" placeholder="https://…" value="${escapeHtml(String(selected?.website ?? ''))}" /></div>
-        </div>
-        <div class="bo-row">
-          <div class="bo-field"><label>${escapeHtml(t('backoffice.gallerists.address'))}</label><textarea name="address" rows="2">${escapeHtml(String(selected?.address ?? ''))}</textarea></div>
-          <div class="bo-field"><label>${escapeHtml(t('backoffice.gallerists.openingHours'))}</label><textarea name="openingHours" rows="2">${escapeHtml(String(selected?.openingHours ?? ''))}</textarea></div>
-        </div>
-        <div class="bo-field"><label>${escapeHtml(t('backoffice.gallerists.imprintHtml'))}</label>${renderHtmlEditorField('imprintHtml', String(selected?.imprintHtml ?? ''), t)}</div>
+        <fieldset class="bo-fieldset">
+          <legend>${escapeHtml(t('backoffice.gallerists.brandingSection'))}</legend>
+          <div class="bo-row bo-row--3">
+            <div class="bo-field"><label>${escapeHtml(t('backoffice.gallerists.title'))}</label><input name="title" required value="${escapeHtml(String(selected?.title ?? ''))}" /></div>
+            <div class="bo-field"><label>${escapeHtml(t('backoffice.gallerists.subtitle'))}</label><input name="subtitle" value="${escapeHtml(String(selected?.subtitle ?? ''))}" /></div>
+            <div class="bo-field"><label>${escapeHtml(t('backoffice.gallerists.ownerName'))}</label><input name="ownerName" value="${escapeHtml(String(selected?.ownerName ?? ''))}" /></div>
+          </div>
+          <div class="bo-field">
+            <label>${escapeHtml(t('backoffice.gallerists.logoFile'))}</label>
+            ${renderFileDropzone({
+              name: 'logoFile',
+              accept: 'image/*',
+              currentImageUrl: logoUrl,
+              currentLabel: String(selected?.title || t('backoffice.gallerists.logoFile')),
+              previewVariant: 'logo',
+              t,
+            })}
+          </div>
+          <div class="bo-field"><label>${escapeHtml(t('backoffice.gallerists.introHtml'))}</label>${renderHtmlEditorField('introHtml', String(selected?.introHtml ?? ''), t)}</div>
+        </fieldset>
+
+        <fieldset class="bo-fieldset">
+          <legend>${escapeHtml(t('backoffice.gallerists.contactSection'))}</legend>
+          <div class="bo-row bo-row--3">
+            <div class="bo-field"><label>${escapeHtml(t('backoffice.gallerists.contactEmail'))}</label><input name="contactEmail" type="email" autocomplete="email" value="${escapeHtml(String(selected?.contactEmail ?? ''))}" /></div>
+            <div class="bo-field"><label>${escapeHtml(t('backoffice.gallerists.contactPhone'))}</label><input name="contactPhone" type="tel" autocomplete="tel" value="${escapeHtml(String(selected?.contactPhone ?? ''))}" /></div>
+            <div class="bo-field"><label>${escapeHtml(t('backoffice.gallerists.website'))}</label><input name="website" type="url" autocomplete="url" placeholder="https://…" value="${escapeHtml(String(selected?.website ?? ''))}" /></div>
+          </div>
+          <div class="bo-row bo-row--2">
+            <div class="bo-field"><label>${escapeHtml(t('backoffice.gallerists.address'))}</label><textarea name="address" rows="2" autocomplete="street-address">${escapeHtml(String(selected?.address ?? ''))}</textarea></div>
+            <div class="bo-field"><label>${escapeHtml(t('backoffice.gallerists.openingHours'))}</label><textarea name="openingHours" rows="2">${escapeHtml(String(selected?.openingHours ?? ''))}</textarea></div>
+          </div>
+        </fieldset>
+
+        <fieldset class="bo-fieldset">
+          <legend>${escapeHtml(t('backoffice.gallerists.legalSection'))}</legend>
+          <div class="bo-field"><label>${escapeHtml(t('backoffice.gallerists.imprintHtml'))}</label>${renderHtmlEditorField('imprintHtml', String(selected?.imprintHtml ?? ''), t)}</div>
+        </fieldset>
+
         <fieldset class="bo-fieldset">
           <legend>${escapeHtml(t('backoffice.gallerists.homepageStyling'))}</legend>
-          <div class="bo-row">
+          <div class="bo-row bo-row--3">
             <div class="bo-field"><label>${escapeHtml(t('backoffice.gallerists.backgroundColor'))}</label>${renderColorInput('backgroundColor', String(theme.backgroundColor ?? '#faf9f6'), '#faf9f6')}</div>
             <div class="bo-field"><label>${escapeHtml(t('backoffice.gallerists.surfaceColor'))}</label>${renderColorInput('surfaceColor', String(theme.surfaceColor ?? '#ffffff'), '#ffffff')}</div>
             <div class="bo-field"><label>${escapeHtml(t('backoffice.gallerists.textColor'))}</label>${renderColorInput('textColor', String(theme.textColor ?? '#18181b'), '#18181b')}</div>
           </div>
-          <div class="bo-row">
+          <div class="bo-row bo-row--compact">
             <div class="bo-field"><label>${escapeHtml(t('backoffice.gallerists.primaryColor'))}</label>${renderColorInput('primaryColor', String(theme.primaryColor ?? '#111111'), '#111111')}</div>
             <div class="bo-field"><label>${escapeHtml(t('backoffice.gallerists.accentColor'))}</label>${renderColorInput('accentColor', String(theme.accentColor ?? '#b45309'), '#b45309')}</div>
             <div class="bo-field"><label>${escapeHtml(t('backoffice.gallerists.buttonColor'))}</label>${renderColorInput('buttonColor', String(theme.buttonColor ?? '#e4e4e7'), '#e4e4e7')}</div>
             <div class="bo-field"><label>${escapeHtml(t('backoffice.gallerists.buttonTextColor'))}</label>${renderColorInput('buttonTextColor', String(theme.buttonTextColor ?? '#18181b'), '#18181b')}</div>
           </div>
-          <div class="bo-row">
+          <div class="bo-row bo-row--3">
             <div class="bo-field"><label>${escapeHtml(t('backoffice.gallerists.headingFont'))}</label><input name="fontFamilyHeading" value="${escapeHtml(String(theme.fontFamilyHeading ?? 'Georgia, serif'))}" /></div>
             <div class="bo-field"><label>${escapeHtml(t('backoffice.gallerists.bodyFont'))}</label><input name="fontFamilyBody" value="${escapeHtml(String(theme.fontFamilyBody ?? 'system-ui, -apple-system, sans-serif'))}" /></div>
             <div class="bo-field"><label>${escapeHtml(t('backoffice.gallerists.borderRadiusPx'))}</label><input name="borderRadiusPx" type="number" min="0" max="32" step="1" value="${escapeHtml(String(borderRadiusPx))}" /></div>
           </div>
         </fieldset>
-        <button type="submit" class="bo-btn bo-btn--primary">${escapeHtml(submitLabel)}</button>
+
+        <div class="bo-form-actions">
+          <button type="submit" class="bo-btn bo-btn--primary">${escapeHtml(submitLabel)}</button>
+        </div>
       </form>
     `;
   }
@@ -1804,23 +1914,26 @@ function renderMasterForm(
       <form class="bo-card" data-master-form>
         ${renderFormHeader(t(isEdit ? 'backoffice.artists.formEdit' : 'backoffice.artists.formCreate'))}
         ${editHeader}
-        <div class="bo-row">
-          <div class="bo-field"><label>${escapeHtml(t('columns.name'))}</label><input name="name" required value="${escapeHtml(String(selected?.name ?? ''))}" /></div>
-          <div class="bo-field"><label>${escapeHtml(t('columns.slug'))}</label><input name="slug" required value="${escapeHtml(String(selected?.slug ?? ''))}" /></div>
-          <div class="bo-field"><label>${escapeHtml(t('columns.email'))}</label><input name="email" type="email" placeholder="artist@example.com" value="${escapeHtml(String(selected?.email ?? ''))}" /></div>
-          <div class="bo-field"><label>${escapeHtml(t('backoffice.artists.location'))}</label><input name="location" value="${escapeHtml(String(selected?.location ?? ''))}" /></div>
-        </div>
-        ${
-          isEdit && selected?.email
-            ? `<div class="bo-inline-actions" style="margin-bottom: 12px;">
-                <button type="button" class="bo-btn bo-btn--secondary bo-btn--sm" data-invite-artist-btn>
-                  ${renderIcon('send', { size: 14 })} ${escapeHtml(t('backoffice.users.inviteArtist'))}
-                </button>
-              </div>`
-            : ''
-        }
-        <div class="bo-row">
-          <div class="bo-field"><label>${escapeHtml(t('backoffice.artists.website'))}</label><input name="website" type="url" placeholder="https://…" value="${escapeHtml(String(selected?.website ?? ''))}" /></div>
+        <fieldset class="bo-fieldset">
+          <legend>${escapeHtml(t('backoffice.artists.profileSection'))}</legend>
+          <div class="bo-row bo-row--2">
+            <div class="bo-field"><label>${escapeHtml(t('columns.name'))}</label><input name="name" required value="${escapeHtml(String(selected?.name ?? ''))}" /></div>
+            <div class="bo-field"><label>${escapeHtml(t('columns.slug'))}</label><input name="slug" required value="${escapeHtml(String(selected?.slug ?? ''))}" /></div>
+          </div>
+          <div class="bo-row bo-row--3">
+            <div class="bo-field"><label>${escapeHtml(t('columns.email'))}</label><input name="email" type="email" autocomplete="email" placeholder="artist@example.com" value="${escapeHtml(String(selected?.email ?? ''))}" /></div>
+            <div class="bo-field"><label>${escapeHtml(t('backoffice.artists.location'))}</label><input name="location" value="${escapeHtml(String(selected?.location ?? ''))}" /></div>
+            <div class="bo-field"><label>${escapeHtml(t('backoffice.artists.website'))}</label><input name="website" type="url" autocomplete="url" placeholder="https://…" value="${escapeHtml(String(selected?.website ?? ''))}" /></div>
+          </div>
+          ${
+            isEdit && selected?.email
+              ? `<div class="bo-inline-actions" style="margin-bottom: 12px;">
+                  <button type="button" class="bo-btn bo-btn--secondary bo-btn--sm" data-invite-artist-btn>
+                    ${renderIcon('send', { size: 14 })} ${escapeHtml(t('backoffice.users.inviteArtist'))}
+                  </button>
+                </div>`
+              : ''
+          }
           <div class="bo-field">
             <label>${escapeHtml(t('backoffice.artists.avatarFile'))}</label>
             ${renderFileDropzone({
@@ -1832,9 +1945,14 @@ function renderMasterForm(
               t,
             })}
           </div>
-        </div>
-        <div class="bo-field"><label>${escapeHtml(t('backoffice.artists.shortBio'))}</label>${renderHtmlEditorField('shortBio', String(selected?.shortBio ?? ''), t)}</div>
-        <div class="bo-field"><label>${escapeHtml(t('backoffice.artists.bio'))}</label>${renderHtmlEditorField('bio', String(selected?.bio ?? ''), t)}</div>
+        </fieldset>
+
+        <fieldset class="bo-fieldset">
+          <legend>${escapeHtml(t('backoffice.artists.biographySection'))}</legend>
+          <div class="bo-field"><label>${escapeHtml(t('backoffice.artists.shortBio'))}</label>${renderHtmlEditorField('shortBio', String(selected?.shortBio ?? ''), t)}</div>
+          <div class="bo-field"><label>${escapeHtml(t('backoffice.artists.bio'))}</label>${renderHtmlEditorField('bio', String(selected?.bio ?? ''), t)}</div>
+        </fieldset>
+
         <fieldset class="bo-fieldset">
           <legend>${escapeHtml(t('backoffice.artists.externalLinks'))}</legend>
           <div class="bo-links-list" data-artist-links-list>
@@ -1844,18 +1962,19 @@ function renderMasterForm(
               <div class="bo-link-row" data-artist-link-row>
                 <input name="linkLabel" type="text" placeholder="${escapeHtml(t('backoffice.artists.linkLabel'))}" value="${escapeHtml(link.label)}" />
                 <input name="linkUrl" type="url" placeholder="${escapeHtml(t('backoffice.artists.linkUrl'))}" value="${escapeHtml(link.url)}" />
-                <button type="button" class="bo-btn bo-btn--danger" data-remove-link-row>✕</button>
+                <button type="button" class="bo-btn bo-btn--danger bo-btn--sm" data-remove-link-row aria-label="${escapeHtml(t('common.delete'))}">✕</button>
               </div>
             `,
               )
               .join('')}
           </div>
-          <button type="button" class="bo-btn bo-btn--secondary" data-add-link-row>${escapeHtml(t('backoffice.artists.addLink'))}</button>
+          <button type="button" class="bo-btn bo-btn--secondary bo-btn--sm" style="margin-bottom:8px;" data-add-link-row>${escapeHtml(t('backoffice.artists.addLink'))}</button>
         </fieldset>
+
         <fieldset class="bo-fieldset">
           <legend>${escapeHtml(t('backoffice.artists.commissionSection'))}</legend>
           ${renderAlert({ variant: 'info', compact: true, message: t('backoffice.artists.defaultCommissionHint') })}
-          <div class="bo-row">
+          <div class="bo-row bo-row--2">
             <div class="bo-field">
               <label>${escapeHtml(t('backoffice.artists.defaultCommissionPct'))}</label>
               <input name="defaultCommissionPct" type="number" min="0" max="100" step="0.1" value="${typeof selected?.defaultCommissionBps === 'number' ? escapeHtml(String(selected.defaultCommissionBps / 100)) : ''}" />
@@ -1878,7 +1997,10 @@ function renderMasterForm(
             <textarea name="agreementNote" rows="2">${escapeHtml(String(selected?.agreementNote ?? ''))}</textarea>
           </div>
         </fieldset>
-        <button type="submit" class="bo-btn bo-btn--primary">${escapeHtml(submitLabel)}</button>
+
+        <div class="bo-form-actions">
+          <button type="submit" class="bo-btn bo-btn--primary">${escapeHtml(submitLabel)}</button>
+        </div>
       </form>
     `;
   }
@@ -1906,38 +2028,57 @@ function renderMasterForm(
       <form class="bo-card" data-master-form data-artwork-mode="${isEdit ? 'edit' : 'create'}">
         ${renderFormHeader(t(isEdit ? 'backoffice.artworks.formEdit' : 'backoffice.artworks.formCreate'))}
         ${editHeader}
-        <div class="bo-row">
-          <div class="bo-field"><label>${escapeHtml(t('backoffice.artworks.kind'))}</label>
-            <select name="kind" required>
-              ${!isEdit ? `<option value="" ${artworkKind === '' ? 'selected' : ''} disabled>${escapeHtml(t('backoffice.artworks.selectKindPlaceholder'))}</option>` : ''}
-              <option value="painting" ${artworkKind === 'painting' ? 'selected' : ''}>${escapeHtml(t('artworkKind.painting'))}</option>
-              <option value="sculpture" ${artworkKind === 'sculpture' ? 'selected' : ''}>${escapeHtml(t('artworkKind.sculpture'))}</option>
-            </select>
+
+        <fieldset class="bo-fieldset">
+          <legend>${escapeHtml(t('backoffice.artworks.basicsSection'))}</legend>
+          <div class="bo-row bo-row--2">
+            <div class="bo-field"><label>${escapeHtml(t('backoffice.artworks.kind'))}</label>
+              <select name="kind" required>
+                ${!isEdit ? `<option value="" ${artworkKind === '' ? 'selected' : ''} disabled>${escapeHtml(t('backoffice.artworks.selectKindPlaceholder'))}</option>` : ''}
+                <option value="painting" ${artworkKind === 'painting' ? 'selected' : ''}>${escapeHtml(t('artworkKind.painting'))}</option>
+                <option value="sculpture" ${artworkKind === 'sculpture' ? 'selected' : ''}>${escapeHtml(t('artworkKind.sculpture'))}</option>
+              </select>
+            </div>
+            <div class="bo-field" data-artwork-for="any"><label>${escapeHtml(t('backoffice.artworks.artist'))}</label>
+              <select name="artistId" required>${refs.artistsList.map((a) => `<option value="${a.id}" ${selected?.artistId === a.id ? 'selected' : ''}>${escapeHtml(String(a.name))}</option>`).join('')}</select>
+            </div>
           </div>
-          <div class="bo-field" data-artwork-for="any"><label>${escapeHtml(t('columns.title'))}</label><input name="title" required value="${escapeHtml(String(selected?.title ?? ''))}" /></div>
-          <div class="bo-field" data-artwork-for="any"><label>${escapeHtml(t('columns.slug'))}</label><input name="slug" required value="${escapeHtml(String(selected?.slug ?? ''))}" /></div>
-          <div class="bo-field" data-artwork-for="any"><label>${escapeHtml(t('backoffice.artworks.workNumber'))}</label><input name="workNumber" maxlength="80" value="${escapeHtml(String(selected?.workNumber ?? ''))}" /></div>
-        </div>
-        <div class="bo-row" data-artwork-for="any">
+          <div class="bo-row bo-row--3" data-artwork-for="any">
+            <div class="bo-field"><label>${escapeHtml(t('columns.title'))}</label><input name="title" required value="${escapeHtml(String(selected?.title ?? ''))}" /></div>
+            <div class="bo-field"><label>${escapeHtml(t('columns.slug'))}</label><input name="slug" required value="${escapeHtml(String(selected?.slug ?? ''))}" /></div>
+            <div class="bo-field"><label>${escapeHtml(t('backoffice.artworks.workNumber'))}</label><input name="workNumber" maxlength="80" value="${escapeHtml(String(selected?.workNumber ?? ''))}" /></div>
+          </div>
+          <div class="bo-row bo-row--3" data-artwork-for="any">
+            <div class="bo-field">
+              <label>${escapeHtml(t('backoffice.artworks.medium'))}</label>
+              <input name="medium" list="bo-medium-presets" placeholder="${escapeHtml(t('backoffice.artworks.mediumPlaceholder'))}" value="${escapeHtml(String(selected?.medium ?? ''))}" />
+              <datalist id="bo-medium-presets">
+                ${mediumPresetKeys.map((k) => `<option value="${escapeHtml(t(k))}"></option>`).join('')}
+              </datalist>
+            </div>
+            <div class="bo-field">
+              <label>${escapeHtml(t('backoffice.artworks.year'))}</label>
+              <input name="year" maxlength="40" placeholder="${escapeHtml(t('backoffice.artworks.yearPlaceholder'))}" value="${escapeHtml(String(selected?.year ?? ''))}" />
+            </div>
+            <div class="bo-field">
+              <label>${escapeHtml(t('backoffice.artworks.editionSize'))}</label>
+              <input name="editionSize" type="number" min="1" step="1" value="${String(selected?.editionSize ?? 1)}" required />
+            </div>
+          </div>
+          <div class="bo-field" data-artwork-for="any"><label>${escapeHtml(t('backoffice.artworks.description'))}</label><textarea name="description" rows="2">${escapeHtml(String(selected?.description ?? ''))}</textarea></div>
+        </fieldset>
+
+        <fieldset class="bo-fieldset" data-artwork-for="any">
+          <legend>${escapeHtml(t('backoffice.artworks.mediaSection'))}</legend>
           <div class="bo-field">
-            <label>${escapeHtml(t('backoffice.artworks.medium'))}</label>
-            <input name="medium" list="bo-medium-presets" placeholder="${escapeHtml(t('backoffice.artworks.mediumPlaceholder'))}" value="${escapeHtml(String(selected?.medium ?? ''))}" />
-            <datalist id="bo-medium-presets">
-              ${mediumPresetKeys.map((k) => `<option value="${escapeHtml(t(k))}"></option>`).join('')}
-            </datalist>
-          </div>
-          <div class="bo-field">
-            <label>${escapeHtml(t('backoffice.artworks.year'))}</label>
-            <input name="year" maxlength="40" placeholder="${escapeHtml(t('backoffice.artworks.yearPlaceholder'))}" value="${escapeHtml(String(selected?.year ?? ''))}" />
-          </div>
-          <div class="bo-field">
-            <label>${escapeHtml(t('backoffice.artworks.editionSize'))}</label>
-            <input name="editionSize" type="number" min="1" step="1" value="${String(selected?.editionSize ?? 1)}" required />
-          </div>
-        </div>
-        <div class="bo-row" data-artwork-for="any">
-          <div class="bo-field"><label>${escapeHtml(t('backoffice.artworks.artist'))}</label>
-            <select name="artistId" required>${refs.artistsList.map((a) => `<option value="${a.id}" ${selected?.artistId === a.id ? 'selected' : ''}>${escapeHtml(String(a.name))}</option>`).join('')}</select>
+            <label>${escapeHtml(t(isEdit ? 'backoffice.artworks.assetFileOptionalOnEdit' : 'backoffice.artworks.assetFile'))}</label>
+            ${renderFileDropzone({
+              name: 'assetFile',
+              required: !isEdit,
+              currentImageUrl: currentArtworkImageUrl,
+              currentLabel: String(selected?.title || ''),
+              t,
+            })}
           </div>
           <div class="bo-field" data-artwork-for="painting"><label>${escapeHtml(t('backoffice.artworks.defaultFrame'))}</label>
             <select name="defaultFrameId"><option value="">${escapeHtml(t('backoffice.artworks.noFrame'))}</option>${refs.framesList.map((f) => `<option value="${f.id}" ${selected?.defaultFrameId === f.id ? 'selected' : ''}>${escapeHtml(String(f.name))}</option>`).join('')}</select>
@@ -1945,74 +2086,79 @@ function renderMasterForm(
           <div class="bo-field" data-artwork-for="sculpture"><label>${escapeHtml(t('backoffice.artworks.defaultPedestal'))}</label>
             <select name="defaultPedestalId"><option value="">${escapeHtml(t('backoffice.artworks.noPedestal'))}</option>${refs.pedestalsList.map((p) => `<option value="${p.id}" ${selected?.defaultPedestalId === p.id ? 'selected' : ''}>${escapeHtml(String(p.name))}</option>`).join('')}</select>
           </div>
-        </div>
-        <div class="bo-row" data-artwork-for="any">
-          <div class="bo-field"><label>${escapeHtml(t('backoffice.artworks.widthCm'))}</label><input name="widthCm" type="number" step="any" value="${String(selected?.widthCm ?? 100)}" required /></div>
-          <div class="bo-field"><label>${escapeHtml(t('backoffice.artworks.heightCm'))}</label><input name="heightCm" type="number" step="any" value="${String(selected?.heightCm ?? 80)}" required /></div>
-          <div class="bo-field bo-field--checkbox-inline" data-artwork-for="painting">
+          <details class="bo-details" data-artwork-for="painting" style="margin-top:6px;">
+            <summary>
+              <span>${escapeHtml(t('backoffice.artworks.imageOptimizationSection'))}</span>
+              <span class="bo-details-tag">${escapeHtml(t('backoffice.forms.optionalTag'))}</span>
+            </summary>
+            <div class="bo-details-body">
+              <div class="bo-row bo-row--3">
+                <div class="bo-field">
+                  <label>${escapeHtml(t('backoffice.artworks.imageFormat'))}</label>
+                  <select name="imageFormat">
+                    <option value="webp" selected>${escapeHtml(t('backoffice.artworks.imageFormatWebp'))}</option>
+                    <option value="original">${escapeHtml(t('backoffice.artworks.imageFormatOriginal'))}</option>
+                  </select>
+                </div>
+                <div class="bo-field">
+                  <label>${escapeHtml(t('backoffice.artworks.imageMaxDim'))}</label>
+                  <select name="imageMaxDim">
+                    <option value="1024">${escapeHtml(t('backoffice.artworks.imageMaxDim1024'))}</option>
+                    <option value="2048" selected>${escapeHtml(t('backoffice.artworks.imageMaxDim2048'))}</option>
+                    <option value="4096">${escapeHtml(t('backoffice.artworks.imageMaxDim4096'))}</option>
+                    <option value="0">${escapeHtml(t('backoffice.artworks.imageMaxDimOriginal'))}</option>
+                  </select>
+                </div>
+                <div class="bo-field">
+                  <label>${escapeHtml(t('backoffice.artworks.imageQuality'))}</label>
+                  <input name="imageQuality" type="number" min="40" max="100" step="1" value="90" />
+                </div>
+              </div>
+            </div>
+          </details>
+        </fieldset>
+
+        <fieldset class="bo-fieldset" data-artwork-for="any">
+          <legend>${escapeHtml(t('backoffice.artworks.dimensionsSection'))}</legend>
+          <div class="bo-row bo-row--3">
+            <div class="bo-field"><label>${escapeHtml(t('backoffice.artworks.widthCm'))}</label><input name="widthCm" type="number" step="any" value="${String(selected?.widthCm ?? 100)}" required /></div>
+            <div class="bo-field"><label>${escapeHtml(t('backoffice.artworks.heightCm'))}</label><input name="heightCm" type="number" step="any" value="${String(selected?.heightCm ?? 80)}" required /></div>
+            <div class="bo-field"><label>${escapeHtml(t('backoffice.artworks.depthCm'))}</label><input name="depthCm" type="number" step="any" value="${String(selected?.depthCm ?? 3)}" required /></div>
+          </div>
+          <div class="bo-checkbox-row" data-artwork-for="painting">
             <label><input name="keepAspectRatio" type="checkbox" checked /> ${escapeHtml(t('backoffice.artworks.keepAspectRatio'))}</label>
           </div>
-          <div class="bo-field"><label>${escapeHtml(t('backoffice.artworks.depthCm'))}</label><input name="depthCm" type="number" step="any" value="${String(selected?.depthCm ?? 3)}" required /></div>
-          <div class="bo-field" data-artwork-for="painting"><label>${escapeHtml(t('backoffice.artworks.cornerRadiusMm'))}</label><input name="cornerRadiusMm" type="number" min="0" max="200" step="any" value="${String(selected?.cornerRadiusMm ?? 3)}" /></div>
-          <div class="bo-field" data-artwork-for="painting"><label>${escapeHtml(t('backoffice.artworks.canvasColor'))}</label>${renderColorInput('canvasColor', String(selected?.canvasColor ?? '#e6e2d8'), '#e6e2d8')}</div>
-        </div>
-        <div class="bo-row" data-artwork-for="any">
-          <div class="bo-field"><label>${escapeHtml(t('backoffice.artworks.saleStatus'))}</label>
-            <select name="saleStatus">
-              ${(['for_sale', 'not_for_sale', 'reserved', 'sold'] as const)
-                .map((s) => `<option value="${s}" ${selected?.saleStatus === s ? 'selected' : ''}>${escapeHtml(t(`saleStatus.${s}`))}</option>`)
-                .join('')}
-            </select>
+          <div class="bo-row bo-row--2" data-artwork-for="painting">
+            <div class="bo-field"><label>${escapeHtml(t('backoffice.artworks.cornerRadiusMm'))}</label><input name="cornerRadiusMm" type="number" min="0" max="200" step="any" value="${String(selected?.cornerRadiusMm ?? 3)}" /></div>
+            <div class="bo-field"><label>${escapeHtml(t('backoffice.artworks.canvasColor'))}</label>${renderColorInput('canvasColor', String(selected?.canvasColor ?? '#e6e2d8'), '#e6e2d8')}</div>
           </div>
-          <div class="bo-field"><label>${escapeHtml(t('backoffice.artworks.priceEur'))}</label><input name="priceEur" type="number" step="1" value="${escapeHtml(priceEur)}" /></div>
-          <div class="bo-field"><label>${escapeHtml(t('backoffice.artworks.shippingCostEur'))}</label><input name="shippingCostEur" type="number" min="0" step="0.01" value="${typeof selected?.shippingCostCents === 'number' ? escapeHtml(String(selected.shippingCostCents / 100)) : ''}" /></div>
-          <div class="bo-field"><label>${escapeHtml(t('backoffice.artworks.externalBuyUrl'))}</label><input name="externalBuyUrl" type="url" value="${escapeHtml(String(selected?.externalBuyUrl ?? ''))}" /></div>
-        </div>
-        <div class="bo-row" data-artwork-for="any">
-          <div class="bo-field bo-field--checkbox">
+        </fieldset>
+
+        <fieldset class="bo-fieldset" data-artwork-for="any">
+          <legend>${escapeHtml(t('backoffice.artworks.salesSection'))}</legend>
+          <div class="bo-row bo-row--3">
+            <div class="bo-field"><label>${escapeHtml(t('backoffice.artworks.saleStatus'))}</label>
+              <select name="saleStatus">
+                ${(['for_sale', 'not_for_sale', 'reserved', 'sold'] as const)
+                  .map((s) => `<option value="${s}" ${selected?.saleStatus === s ? 'selected' : ''}>${escapeHtml(t(`saleStatus.${s}`))}</option>`)
+                  .join('')}
+              </select>
+            </div>
+            <div class="bo-field"><label>${escapeHtml(t('backoffice.artworks.priceEur'))}</label><input name="priceEur" type="number" step="1" value="${escapeHtml(priceEur)}" /></div>
+            <div class="bo-field"><label>${escapeHtml(t('backoffice.artworks.shippingCostEur'))}</label><input name="shippingCostEur" type="number" min="0" step="0.01" value="${typeof selected?.shippingCostCents === 'number' ? escapeHtml(String(selected.shippingCostCents / 100)) : ''}" /></div>
+          </div>
+          <div class="bo-field"><label>${escapeHtml(t('backoffice.artworks.externalBuyUrl'))}</label><input name="externalBuyUrl" type="url" placeholder="https://…" value="${escapeHtml(String(selected?.externalBuyUrl ?? ''))}" /></div>
+          <div class="bo-checkbox-row">
             <label>
               <input name="directBuyEnabled" type="checkbox" ${selected?.directBuyEnabled ? 'checked' : ''} />
               ${escapeHtml(t('backoffice.artworks.directBuyEnabled'))}
             </label>
           </div>
-        </div>
-        <div class="bo-field" data-artwork-for="any">
-          <label>${escapeHtml(t(isEdit ? 'backoffice.artworks.assetFileOptionalOnEdit' : 'backoffice.artworks.assetFile'))}</label>
-          ${renderFileDropzone({
-            name: 'assetFile',
-            required: !isEdit,
-            currentImageUrl: currentArtworkImageUrl,
-            currentLabel: String(selected?.title || ''),
-            t,
-          })}
-        </div>
-        <fieldset class="bo-fieldset" data-artwork-for="painting">
-          <legend>${escapeHtml(t('backoffice.artworks.imageOptimizationSection'))}</legend>
-          <div class="bo-row">
-            <div class="bo-field">
-              <label>${escapeHtml(t('backoffice.artworks.imageFormat'))}</label>
-              <select name="imageFormat">
-                <option value="webp" selected>${escapeHtml(t('backoffice.artworks.imageFormatWebp'))}</option>
-                <option value="original">${escapeHtml(t('backoffice.artworks.imageFormatOriginal'))}</option>
-              </select>
-            </div>
-            <div class="bo-field">
-              <label>${escapeHtml(t('backoffice.artworks.imageMaxDim'))}</label>
-              <select name="imageMaxDim">
-                <option value="1024">${escapeHtml(t('backoffice.artworks.imageMaxDim1024'))}</option>
-                <option value="2048" selected>${escapeHtml(t('backoffice.artworks.imageMaxDim2048'))}</option>
-                <option value="4096">${escapeHtml(t('backoffice.artworks.imageMaxDim4096'))}</option>
-                <option value="0">${escapeHtml(t('backoffice.artworks.imageMaxDimOriginal'))}</option>
-              </select>
-            </div>
-            <div class="bo-field">
-              <label>${escapeHtml(t('backoffice.artworks.imageQuality'))}</label>
-              <input name="imageQuality" type="number" min="40" max="100" step="1" value="90" />
-            </div>
-          </div>
         </fieldset>
-        <div class="bo-field" data-artwork-for="any"><label>${escapeHtml(t('backoffice.artworks.description'))}</label><textarea name="description" rows="2">${escapeHtml(String(selected?.description ?? ''))}</textarea></div>
-        <button type="submit" class="bo-btn bo-btn--primary" data-artwork-for="any">${escapeHtml(submitLabel)}</button>
+
+        <div class="bo-form-actions" data-artwork-for="any">
+          <button type="submit" class="bo-btn bo-btn--primary">${escapeHtml(submitLabel)}</button>
+        </div>
       </form>
     `;
   }
@@ -2068,119 +2214,161 @@ function renderMasterForm(
       : selected?.posterAssetId
         ? `/api/assets/${String(selected.posterAssetId)}/file`
         : null;
+  const termsOverride = (selected?.purchaseTermsOverride as Record<string, unknown> | undefined) ?? {};
+  const hasTermsOverrides = Boolean(
+    termsOverride.termsDe ||
+      termsOverride.termsEn ||
+      termsOverride.shippingNoteDe ||
+      termsOverride.shippingNoteEn ||
+      termsOverride.pickupInfoDe ||
+      termsOverride.pickupInfoEn,
+  );
   return `
     <form class="bo-card" data-master-form>
       ${renderFormHeader(t(isEdit ? 'backoffice.exhibitions.formEdit' : 'backoffice.exhibitions.formCreate'))}
       ${editHeader}
-      <div class="bo-row">
-        <div class="bo-field"><label>${escapeHtml(t('columns.title'))}</label><input name="title" required value="${escapeHtml(String(selected?.title ?? ''))}" /></div>
-        <div class="bo-field"><label>${escapeHtml(t('columns.slug'))}</label><input name="slug" required value="${escapeHtml(String(selected?.slug ?? ''))}" /></div>
-        <div class="bo-field"><label>${escapeHtml(t('backoffice.exhibitions.gallery'))}</label>
-          <select name="galleryId" required>${refs.galleriesList.map((g) => `<option value="${g.id}" ${selected?.galleryId === g.id ? 'selected' : ''}>${escapeHtml(String(g.name))}</option>`).join('')}</select>
-        </div>
-      </div>
-      <div class="bo-row">
-        <div class="bo-field"><label>${escapeHtml(t('backoffice.exhibitions.status'))}</label>
-          <select name="status">
-            ${(['published', 'draft', 'scheduled', 'archived'] as const)
-              .map((s) => `<option value="${s}" ${selected?.status === s ? 'selected' : ''}>${escapeHtml(t(`exhibitionStatus.${s}`))}</option>`)
-              .join('')}
-          </select>
-        </div>
-        <div class="bo-field"><label>${escapeHtml(t('backoffice.exhibitions.primaryColor'))}</label>${renderColorInput('primaryColor', String(theme.primaryColor ?? '#111111'), '#111111')}</div>
-        <div class="bo-field"><label>${escapeHtml(t('backoffice.exhibitions.accentColor'))}</label>${renderColorInput('accentColor', String(theme.accentColor ?? '#b45309'), '#b45309')}</div>
-        <div class="bo-field"><label>${escapeHtml(t('backoffice.exhibitions.guiBackgroundColor'))}</label>${renderColorInput('surfaceColor', String(theme.surfaceColor ?? '#ffffff'), '#ffffff')}</div>
-      </div>
-      <div class="bo-row">
-        <div class="bo-field"><label>${escapeHtml(t('backoffice.exhibitions.buttonColor'))}</label>${renderColorInput('buttonColor', String(theme.buttonColor ?? '#e4e4e7'), '#e4e4e7')}</div>
-        <div class="bo-field"><label>${escapeHtml(t('backoffice.exhibitions.buttonTextColor'))}</label>${renderColorInput('buttonTextColor', String(theme.buttonTextColor ?? '#18181b'), '#18181b')}</div>
-        <div class="bo-field"><label>${escapeHtml(t('backoffice.exhibitions.headingFont'))}</label><input name="fontFamilyHeading" value="${escapeHtml(String(theme.fontFamilyHeading ?? 'Georgia, serif'))}" /></div>
-      </div>
-      <div class="bo-row">
-        <div class="bo-field"><label>${escapeHtml(t('backoffice.exhibitions.walkSpeed'))}</label><input name="walkSpeed" type="number" min="0.3" max="5" step="0.1" value="${escapeHtml(String(walkSpeed))}" /></div>
-        <div class="bo-field"><label>${escapeHtml(t('backoffice.exhibitions.guidedTourSpeed'))}</label><input name="guidedTourSpeed" type="number" min="0" max="5" step="0.1" value="${escapeHtml(String(guidedTourSpeed))}" /></div>
-        <div class="bo-field"><label>${escapeHtml(t('backoffice.exhibitions.guidedTourDwellSeconds'))}</label><input name="guidedTourDwellSeconds" type="number" min="0" max="120" step="0.5" value="${escapeHtml(String(guidedTourDwellSeconds))}" /></div>
-        <div class="bo-field"><label>${escapeHtml(t('backoffice.exhibitions.guidedTourTurnSpeed'))}</label><input name="guidedTourTurnSpeedDegPerSec" type="number" min="10" max="120" step="1" value="${escapeHtml(String(guidedTourTurnSpeedDegPerSec))}" /></div>
-        <div class="bo-field"><label>${escapeHtml(t('backoffice.exhibitions.guidedTourTurnArc'))}</label><input name="guidedTourTurnArcMeters" type="number" min="0" max="2.5" step="0.1" value="${escapeHtml(String(guidedTourTurnArcMeters))}" /></div>
-        <div class="bo-field"><label>${escapeHtml(t('backoffice.exhibitions.tourOrderMode'))}</label>
-          <select name="tourOrderMode">
-            ${tourOrderModes
-              .map((m) => `<option value="${m}" ${tourOrderMode === m ? 'selected' : ''}>${escapeHtml(t(`backoffice.exhibitions.tourOrderMode.${m}` as TranslationKey))}</option>`)
-              .join('')}
-          </select>
-        </div>
-      </div>
-      <div class="bo-field">
-        <label>${escapeHtml(t('backoffice.exhibitions.posterFile'))}</label>
-        ${renderFileDropzone({
-          name: 'posterFile',
-          accept: 'image/*',
-          currentImageUrl: posterUrl,
-          currentLabel: String(selected?.title || ''),
-          t,
-        })}
-      </div>
-      ${renderAudioPlaylistFieldset(ambientAudioPlaylist, ambientAudioVolume, t)}
       <fieldset class="bo-fieldset">
-        <legend>${escapeHtml(t('backoffice.exhibitions.commerceSection'))}</legend>
-        <div class="bo-row">
-          <div class="bo-field">
-            <label>${escapeHtml(t('backoffice.exhibitions.commerceMode'))}</label>
-            <select name="commerceMode">
-              ${(['inquiry', 'showcase', 'external', 'direct_stripe', 'mixed'] as const)
-                .map(
-                  (m) =>
-                    `<option value="${m}" ${(selected?.commerceMode ?? 'inquiry') === m ? 'selected' : ''}>${escapeHtml(t(`commerceMode.${m}`))}</option>`,
-                )
+        <legend>${escapeHtml(t('backoffice.exhibitions.basicsSection'))}</legend>
+        <div class="bo-row bo-row--2">
+          <div class="bo-field"><label>${escapeHtml(t('columns.title'))}</label><input name="title" required value="${escapeHtml(String(selected?.title ?? ''))}" /></div>
+          <div class="bo-field"><label>${escapeHtml(t('columns.slug'))}</label><input name="slug" required value="${escapeHtml(String(selected?.slug ?? ''))}" /></div>
+        </div>
+        <div class="bo-row bo-row--2">
+          <div class="bo-field"><label>${escapeHtml(t('backoffice.exhibitions.gallery'))}</label>
+            <select name="galleryId" required>${refs.galleriesList.map((g) => `<option value="${g.id}" ${selected?.galleryId === g.id ? 'selected' : ''}>${escapeHtml(String(g.name))}</option>`).join('')}</select>
+          </div>
+          <div class="bo-field"><label>${escapeHtml(t('backoffice.exhibitions.status'))}</label>
+            <select name="status">
+              ${(['published', 'draft', 'scheduled', 'archived'] as const)
+                .map((s) => `<option value="${s}" ${selected?.status === s ? 'selected' : ''}>${escapeHtml(t(`exhibitionStatus.${s}`))}</option>`)
                 .join('')}
             </select>
           </div>
-          <div class="bo-field bo-field--checkbox">
-            <label>
-              <input name="hidePrices" type="checkbox" ${selected?.hidePrices ? 'checked' : ''} />
-              ${escapeHtml(t('backoffice.exhibitions.hidePrices'))}
-            </label>
-          </div>
-          <div class="bo-field bo-field--checkbox">
-            <label>
-              <input name="allowGeneralInquiries" type="checkbox" ${selected?.allowGeneralInquiries !== false ? 'checked' : ''} />
-              ${escapeHtml(t('backoffice.exhibitions.allowGeneralInquiries'))}
-            </label>
-          </div>
         </div>
-        <div class="bo-row">
-          <div class="bo-field">
-            <label>${escapeHtml(t('backoffice.exhibitions.purchaseTermsDe'))}</label>
-            <textarea name="purchaseTermsDe" rows="2">${escapeHtml(String((selected?.purchaseTermsOverride as Record<string, unknown> | undefined)?.termsDe ?? ''))}</textarea>
-          </div>
-          <div class="bo-field">
-            <label>${escapeHtml(t('backoffice.exhibitions.purchaseTermsEn'))}</label>
-            <textarea name="purchaseTermsEn" rows="2">${escapeHtml(String((selected?.purchaseTermsOverride as Record<string, unknown> | undefined)?.termsEn ?? ''))}</textarea>
-          </div>
-        </div>
-        <div class="bo-row">
-          <div class="bo-field">
-            <label>${escapeHtml(t('backoffice.exhibitions.shippingNoteDe'))}</label>
-            <textarea name="shippingNoteDe" rows="2">${escapeHtml(String((selected?.purchaseTermsOverride as Record<string, unknown> | undefined)?.shippingNoteDe ?? ''))}</textarea>
-          </div>
-          <div class="bo-field">
-            <label>${escapeHtml(t('backoffice.exhibitions.shippingNoteEn'))}</label>
-            <textarea name="shippingNoteEn" rows="2">${escapeHtml(String((selected?.purchaseTermsOverride as Record<string, unknown> | undefined)?.shippingNoteEn ?? ''))}</textarea>
-          </div>
-        </div>
-        <div class="bo-row">
-          <div class="bo-field">
-            <label>${escapeHtml(t('backoffice.exhibitions.pickupInfoDe'))}</label>
-            <textarea name="pickupInfoDe" rows="2">${escapeHtml(String((selected?.purchaseTermsOverride as Record<string, unknown> | undefined)?.pickupInfoDe ?? ''))}</textarea>
-          </div>
-          <div class="bo-field">
-            <label>${escapeHtml(t('backoffice.exhibitions.pickupInfoEn'))}</label>
-            <textarea name="pickupInfoEn" rows="2">${escapeHtml(String((selected?.purchaseTermsOverride as Record<string, unknown> | undefined)?.pickupInfoEn ?? ''))}</textarea>
-          </div>
+        <div class="bo-field"><label>${escapeHtml(t('backoffice.exhibitions.description'))}</label><textarea name="description" rows="2">${escapeHtml(String(selected?.description ?? ''))}</textarea></div>
+      </fieldset>
+
+      <fieldset class="bo-fieldset">
+        <legend>${escapeHtml(t('backoffice.exhibitions.mediaSection'))}</legend>
+        <div class="bo-field">
+          <label>${escapeHtml(t('backoffice.exhibitions.posterFile'))}</label>
+          ${renderFileDropzone({
+            name: 'posterFile',
+            accept: 'image/*',
+            currentImageUrl: posterUrl,
+            currentLabel: String(selected?.title || ''),
+            t,
+          })}
         </div>
       </fieldset>
-      <div class="bo-field"><label>${escapeHtml(t('backoffice.exhibitions.description'))}</label><textarea name="description" rows="2">${escapeHtml(String(selected?.description ?? ''))}</textarea></div>
-      <button type="submit" class="bo-btn bo-btn--primary">${escapeHtml(submitLabel)}</button>
+
+      ${renderAudioPlaylistFieldset(ambientAudioPlaylist, ambientAudioVolume, t)}
+
+      <fieldset class="bo-fieldset">
+        <legend>${escapeHtml(t('backoffice.exhibitions.themeSection'))}</legend>
+        <div class="bo-row bo-row--3">
+          <div class="bo-field"><label>${escapeHtml(t('backoffice.exhibitions.primaryColor'))}</label>${renderColorInput('primaryColor', String(theme.primaryColor ?? '#111111'), '#111111')}</div>
+          <div class="bo-field"><label>${escapeHtml(t('backoffice.exhibitions.accentColor'))}</label>${renderColorInput('accentColor', String(theme.accentColor ?? '#b45309'), '#b45309')}</div>
+          <div class="bo-field"><label>${escapeHtml(t('backoffice.exhibitions.guiBackgroundColor'))}</label>${renderColorInput('surfaceColor', String(theme.surfaceColor ?? '#ffffff'), '#ffffff')}</div>
+        </div>
+        <div class="bo-row bo-row--3">
+          <div class="bo-field"><label>${escapeHtml(t('backoffice.exhibitions.buttonColor'))}</label>${renderColorInput('buttonColor', String(theme.buttonColor ?? '#e4e4e7'), '#e4e4e7')}</div>
+          <div class="bo-field"><label>${escapeHtml(t('backoffice.exhibitions.buttonTextColor'))}</label>${renderColorInput('buttonTextColor', String(theme.buttonTextColor ?? '#18181b'), '#18181b')}</div>
+          <div class="bo-field"><label>${escapeHtml(t('backoffice.exhibitions.headingFont'))}</label><input name="fontFamilyHeading" value="${escapeHtml(String(theme.fontFamilyHeading ?? 'Georgia, serif'))}" /></div>
+        </div>
+      </fieldset>
+
+      <details class="bo-details">
+        <summary>
+          <span>${escapeHtml(t('backoffice.exhibitions.navigationSection'))}</span>
+          <span class="bo-details-tag">${escapeHtml(t('backoffice.forms.advancedSection'))}</span>
+        </summary>
+        <div class="bo-details-body">
+          <div class="bo-row bo-row--2">
+            <div class="bo-field"><label>${escapeHtml(t('backoffice.exhibitions.walkSpeed'))}</label><input name="walkSpeed" type="number" min="0.3" max="5" step="0.1" value="${escapeHtml(String(walkSpeed))}" /></div>
+            <div class="bo-field"><label>${escapeHtml(t('backoffice.exhibitions.tourOrderMode'))}</label>
+              <select name="tourOrderMode">
+                ${tourOrderModes
+                  .map((m) => `<option value="${m}" ${tourOrderMode === m ? 'selected' : ''}>${escapeHtml(t(`backoffice.exhibitions.tourOrderMode.${m}` as TranslationKey))}</option>`)
+                  .join('')}
+              </select>
+            </div>
+          </div>
+          <div class="bo-row bo-row--compact">
+            <div class="bo-field"><label>${escapeHtml(t('backoffice.exhibitions.guidedTourSpeed'))}</label><input name="guidedTourSpeed" type="number" min="0" max="5" step="0.1" value="${escapeHtml(String(guidedTourSpeed))}" /></div>
+            <div class="bo-field"><label>${escapeHtml(t('backoffice.exhibitions.guidedTourDwellSeconds'))}</label><input name="guidedTourDwellSeconds" type="number" min="0" max="120" step="0.5" value="${escapeHtml(String(guidedTourDwellSeconds))}" /></div>
+            <div class="bo-field"><label>${escapeHtml(t('backoffice.exhibitions.guidedTourTurnSpeed'))}</label><input name="guidedTourTurnSpeedDegPerSec" type="number" min="10" max="120" step="1" value="${escapeHtml(String(guidedTourTurnSpeedDegPerSec))}" /></div>
+            <div class="bo-field"><label>${escapeHtml(t('backoffice.exhibitions.guidedTourTurnArc'))}</label><input name="guidedTourTurnArcMeters" type="number" min="0" max="2.5" step="0.1" value="${escapeHtml(String(guidedTourTurnArcMeters))}" /></div>
+          </div>
+        </div>
+      </details>
+
+      <fieldset class="bo-fieldset">
+        <legend>${escapeHtml(t('backoffice.exhibitions.commerceSection'))}</legend>
+        <div class="bo-field">
+          <label>${escapeHtml(t('backoffice.exhibitions.commerceMode'))}</label>
+          <select name="commerceMode">
+            ${(['inquiry', 'showcase', 'external', 'direct_stripe', 'mixed'] as const)
+              .map(
+                (m) =>
+                  `<option value="${m}" ${(selected?.commerceMode ?? 'inquiry') === m ? 'selected' : ''}>${escapeHtml(t(`commerceMode.${m}`))}</option>`,
+              )
+              .join('')}
+          </select>
+        </div>
+        <div class="bo-checkbox-row">
+          <label>
+            <input name="hidePrices" type="checkbox" ${selected?.hidePrices ? 'checked' : ''} />
+            ${escapeHtml(t('backoffice.exhibitions.hidePrices'))}
+          </label>
+          <label>
+            <input name="allowGeneralInquiries" type="checkbox" ${selected?.allowGeneralInquiries !== false ? 'checked' : ''} />
+            ${escapeHtml(t('backoffice.exhibitions.allowGeneralInquiries'))}
+          </label>
+        </div>
+        <details class="bo-details" ${hasTermsOverrides ? 'open' : ''} style="margin-top:6px;">
+          <summary>
+            <span>${escapeHtml(t('backoffice.exhibitions.termsOverridesSection'))}</span>
+            <span class="bo-details-tag">${escapeHtml(t('backoffice.forms.optionalTag'))}</span>
+          </summary>
+          <div class="bo-details-body">
+            <div class="bo-row bo-row--2">
+              <div class="bo-field">
+                <label>${escapeHtml(t('backoffice.exhibitions.purchaseTermsDe'))}</label>
+                <textarea name="purchaseTermsDe" rows="2">${escapeHtml(String(termsOverride.termsDe ?? ''))}</textarea>
+              </div>
+              <div class="bo-field">
+                <label>${escapeHtml(t('backoffice.exhibitions.purchaseTermsEn'))}</label>
+                <textarea name="purchaseTermsEn" rows="2">${escapeHtml(String(termsOverride.termsEn ?? ''))}</textarea>
+              </div>
+            </div>
+            <div class="bo-row bo-row--2">
+              <div class="bo-field">
+                <label>${escapeHtml(t('backoffice.exhibitions.shippingNoteDe'))}</label>
+                <textarea name="shippingNoteDe" rows="2">${escapeHtml(String(termsOverride.shippingNoteDe ?? ''))}</textarea>
+              </div>
+              <div class="bo-field">
+                <label>${escapeHtml(t('backoffice.exhibitions.shippingNoteEn'))}</label>
+                <textarea name="shippingNoteEn" rows="2">${escapeHtml(String(termsOverride.shippingNoteEn ?? ''))}</textarea>
+              </div>
+            </div>
+            <div class="bo-row bo-row--2">
+              <div class="bo-field">
+                <label>${escapeHtml(t('backoffice.exhibitions.pickupInfoDe'))}</label>
+                <textarea name="pickupInfoDe" rows="2">${escapeHtml(String(termsOverride.pickupInfoDe ?? ''))}</textarea>
+              </div>
+              <div class="bo-field">
+                <label>${escapeHtml(t('backoffice.exhibitions.pickupInfoEn'))}</label>
+                <textarea name="pickupInfoEn" rows="2">${escapeHtml(String(termsOverride.pickupInfoEn ?? ''))}</textarea>
+              </div>
+            </div>
+          </div>
+        </details>
+      </fieldset>
+
+      <div class="bo-form-actions">
+        <button type="submit" class="bo-btn bo-btn--primary">${escapeHtml(submitLabel)}</button>
+      </div>
     </form>
   `;
 }
@@ -2364,6 +2552,8 @@ function bindMasterFormEvents(
 ): void {
   bindColorControls(main);
   decorateFormLabelsWithPropertyIcons(main);
+  enhanceFormAccessibility(main);
+  bindConditionalFieldGroups(main);
   activeDropzoneCleanup = bindFileDropzones(main, t);
   bindHtmlEditors(main, t);
   bindHelpTriggers(main, t);
@@ -2517,6 +2707,7 @@ function bindMasterFormEvents(
       setMat('wall', cfg.wallMaterial);
       setMat('floor', cfg.floorMaterial);
       setMat('ceiling', cfg.ceilingMaterial);
+      syncConditionalFieldGroups(form);
     });
   }
 

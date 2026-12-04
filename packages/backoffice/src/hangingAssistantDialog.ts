@@ -137,117 +137,129 @@ export function openHangingAssistantDialog(opts: HangingAssistantDialogOptions):
       <div class="bo-assistant-body">
         <p class="bo-assistant-summary">${escapeHtml(summaryText)}</p>
 
-        <div class="bo-assistant-grid">
-          <label class="bo-assistant-field">
-            <span>${escapeHtml(t('backoffice.editor.assistantMaxPerWall'))}</span>
-            <input
-              type="number"
-              name="maxArtworksPerWall"
-              min="1"
-              max="20"
-              step="1"
-              value="${String(merged.maxArtworksPerWall)}"
-              autofocus
-            />
-          </label>
+        <fieldset class="bo-fieldset">
+          <legend>${escapeHtml(t('backoffice.editor.assistantWallsSection'))}</legend>
+          <div class="bo-assistant-grid">
+            <label class="bo-assistant-field">
+              <span>${escapeHtml(t('backoffice.editor.assistantMaxPerWall'))}</span>
+              <input
+                type="number"
+                name="maxArtworksPerWall"
+                min="1"
+                max="20"
+                step="1"
+                value="${String(merged.maxArtworksPerWall)}"
+                autofocus
+              />
+            </label>
 
-          <label class="bo-assistant-field">
-            <span>${escapeHtml(t('backoffice.editor.assistantMaxPerPassageWall'))}</span>
-            <input
-              type="number"
-              name="maxArtworksPerPassageWall"
-              min="0"
-              max="20"
-              step="1"
-              value="${String(merged.maxArtworksPerPassageWall)}"
-            />
-          </label>
+            <label class="bo-assistant-field">
+              <span>${escapeHtml(t('backoffice.editor.assistantMaxPerPassageWall'))}</span>
+              <input
+                type="number"
+                name="maxArtworksPerPassageWall"
+                min="0"
+                max="20"
+                step="1"
+                value="${String(merged.maxArtworksPerPassageWall)}"
+              />
+            </label>
 
-          <label class="bo-assistant-field">
-            <span>${escapeHtml(t('backoffice.editor.assistantMaxSpacing'))}</span>
-            <input
-              type="number"
-              name="maxSpacingMeters"
-              min="0.2"
-              max="10"
-              step="0.1"
-              value="${String(merged.maxSpacingMeters)}"
-            />
-          </label>
+            <label class="bo-assistant-field">
+              <span>${escapeHtml(t('backoffice.editor.assistantMinSpacing'))}</span>
+              <input
+                type="number"
+                name="minSpacingMeters"
+                min="0.1"
+                max="5"
+                step="0.1"
+                value="${String(merged.minSpacingMeters)}"
+              />
+            </label>
 
-          <label class="bo-assistant-field">
-            <span>${escapeHtml(t('backoffice.editor.assistantMinSpacing'))}</span>
-            <input
-              type="number"
-              name="minSpacingMeters"
-              min="0.1"
-              max="5"
-              step="0.1"
-              value="${String(merged.minSpacingMeters)}"
-            />
-          </label>
+            <label class="bo-assistant-field">
+              <span>${escapeHtml(t('backoffice.editor.assistantMaxSpacing'))}</span>
+              <input
+                type="number"
+                name="maxSpacingMeters"
+                min="0.2"
+                max="10"
+                step="0.1"
+                value="${String(merged.maxSpacingMeters)}"
+              />
+            </label>
 
-          <label class="bo-assistant-field">
-            <span>${escapeHtml(t('backoffice.editor.assistantVerticalAlign'))}</span>
-            <select name="verticalAlign" data-assistant-align>
-              <option value="top_line" ${merged.verticalAlign === 'top_line' ? 'selected' : ''}>${escapeHtml(t('backoffice.editor.assistantAlignTop'))}</option>
-              <option value="eye_level" ${merged.verticalAlign === 'eye_level' ? 'selected' : ''}>${escapeHtml(t('backoffice.editor.assistantAlignEye'))}</option>
-              <option value="bottom_line" ${merged.verticalAlign === 'bottom_line' ? 'selected' : ''}>${escapeHtml(t('backoffice.editor.assistantAlignBottom'))}</option>
-            </select>
-          </label>
+            <label class="bo-assistant-field">
+              <span>${escapeHtml(t('backoffice.editor.assistantWallMargin'))}</span>
+              <input
+                type="number"
+                name="wallMarginMeters"
+                min="0.1"
+                max="3"
+                step="0.1"
+                value="${String(merged.wallMarginMeters)}"
+              />
+            </label>
+          </div>
+        </fieldset>
 
-          <label class="bo-assistant-field">
-            <span>${escapeHtml(t('backoffice.editor.assistantHangingHeight'))}</span>
-            <input
-              type="number"
-              name="hangingHeightMeters"
-              data-assistant-height
-              min="0.5"
-              max="4.5"
-              step="0.05"
-              value="${String(merged.hangingHeightMeters)}"
-            />
-          </label>
+        <fieldset class="bo-fieldset">
+          <legend>${escapeHtml(t('backoffice.editor.assistantAlignSection'))}</legend>
+          <div class="bo-assistant-grid">
+            <label class="bo-assistant-field">
+              <span>${escapeHtml(t('backoffice.editor.assistantVerticalAlign'))}</span>
+              <select name="verticalAlign" data-assistant-align>
+                <option value="top_line" ${merged.verticalAlign === 'top_line' ? 'selected' : ''}>${escapeHtml(t('backoffice.editor.assistantAlignTop'))}</option>
+                <option value="eye_level" ${merged.verticalAlign === 'eye_level' ? 'selected' : ''}>${escapeHtml(t('backoffice.editor.assistantAlignEye'))}</option>
+                <option value="bottom_line" ${merged.verticalAlign === 'bottom_line' ? 'selected' : ''}>${escapeHtml(t('backoffice.editor.assistantAlignBottom'))}</option>
+              </select>
+            </label>
 
-          <label class="bo-assistant-field">
-            <span>${escapeHtml(t('backoffice.editor.assistantWallMargin'))}</span>
-            <input
-              type="number"
-              name="wallMarginMeters"
-              min="0.1"
-              max="3"
-              step="0.1"
-              value="${String(merged.wallMarginMeters)}"
-            />
-          </label>
+            <label class="bo-assistant-field">
+              <span>${escapeHtml(t('backoffice.editor.assistantHangingHeight'))}</span>
+              <input
+                type="number"
+                name="hangingHeightMeters"
+                data-assistant-height
+                min="0.5"
+                max="4.5"
+                step="0.05"
+                value="${String(merged.hangingHeightMeters)}"
+              />
+            </label>
+          </div>
+        </fieldset>
 
-          <label class="bo-assistant-field">
-            <span>${escapeHtml(t('backoffice.editor.assistantSortOrder'))}</span>
-            <select name="sortOrder">
-              <option value="work_number" ${merged.sortOrder === 'work_number' ? 'selected' : ''}>${escapeHtml(t('backoffice.editor.assistantSortWorkNumber'))}</option>
-              <option value="title_asc" ${merged.sortOrder === 'title_asc' ? 'selected' : ''}>${escapeHtml(t('backoffice.editor.assistantSortTitleAsc'))}</option>
-              <option value="year_asc" ${merged.sortOrder === 'year_asc' ? 'selected' : ''}>${escapeHtml(t('backoffice.editor.assistantSortYearAsc'))}</option>
-              <option value="year_desc" ${merged.sortOrder === 'year_desc' ? 'selected' : ''}>${escapeHtml(t('backoffice.editor.assistantSortYearDesc'))}</option>
-              <option value="size_desc" ${merged.sortOrder === 'size_desc' ? 'selected' : ''}>${escapeHtml(t('backoffice.editor.assistantSortSizeDesc'))}</option>
-              <option value="size_asc" ${merged.sortOrder === 'size_asc' ? 'selected' : ''}>${escapeHtml(t('backoffice.editor.assistantSortSizeAsc'))}</option>
-            </select>
-          </label>
-        </div>
-
-        <div class="bo-assistant-checks">
-          <label class="bo-assistant-check">
-            <input type="checkbox" name="clusterByMedium" ${merged.clusterByMedium ? 'checked' : ''} />
-            <span>${escapeHtml(t('backoffice.editor.assistantClusterByMedium'))}</span>
-          </label>
-          <label class="bo-assistant-check">
-            <input type="checkbox" name="clockwise" ${merged.clockwise ? 'checked' : ''} />
-            <span>${escapeHtml(t('backoffice.editor.assistantClockwise'))}</span>
-          </label>
-          <label class="bo-assistant-check">
-            <input type="checkbox" name="includePartitionWalls" ${merged.includePartitionWalls ? 'checked' : ''} />
-            <span>${escapeHtml(t('backoffice.editor.assistantIncludePartitions'))}</span>
-          </label>
-        </div>
+        <fieldset class="bo-fieldset">
+          <legend>${escapeHtml(t('backoffice.editor.assistantOrderSection'))}</legend>
+          <div class="bo-assistant-grid" style="margin-bottom:10px;">
+            <label class="bo-assistant-field">
+              <span>${escapeHtml(t('backoffice.editor.assistantSortOrder'))}</span>
+              <select name="sortOrder">
+                <option value="work_number" ${merged.sortOrder === 'work_number' ? 'selected' : ''}>${escapeHtml(t('backoffice.editor.assistantSortWorkNumber'))}</option>
+                <option value="title_asc" ${merged.sortOrder === 'title_asc' ? 'selected' : ''}>${escapeHtml(t('backoffice.editor.assistantSortTitleAsc'))}</option>
+                <option value="year_asc" ${merged.sortOrder === 'year_asc' ? 'selected' : ''}>${escapeHtml(t('backoffice.editor.assistantSortYearAsc'))}</option>
+                <option value="year_desc" ${merged.sortOrder === 'year_desc' ? 'selected' : ''}>${escapeHtml(t('backoffice.editor.assistantSortYearDesc'))}</option>
+                <option value="size_desc" ${merged.sortOrder === 'size_desc' ? 'selected' : ''}>${escapeHtml(t('backoffice.editor.assistantSortSizeDesc'))}</option>
+                <option value="size_asc" ${merged.sortOrder === 'size_asc' ? 'selected' : ''}>${escapeHtml(t('backoffice.editor.assistantSortSizeAsc'))}</option>
+              </select>
+            </label>
+          </div>
+          <div class="bo-assistant-checks">
+            <label class="bo-assistant-check">
+              <input type="checkbox" name="clusterByMedium" ${merged.clusterByMedium ? 'checked' : ''} />
+              <span>${escapeHtml(t('backoffice.editor.assistantClusterByMedium'))}</span>
+            </label>
+            <label class="bo-assistant-check">
+              <input type="checkbox" name="clockwise" ${merged.clockwise ? 'checked' : ''} />
+              <span>${escapeHtml(t('backoffice.editor.assistantClockwise'))}</span>
+            </label>
+            <label class="bo-assistant-check">
+              <input type="checkbox" name="includePartitionWalls" ${merged.includePartitionWalls ? 'checked' : ''} />
+              <span>${escapeHtml(t('backoffice.editor.assistantIncludePartitions'))}</span>
+            </label>
+          </div>
+        </fieldset>
       </div>
 
       <footer class="bo-assistant-footer">

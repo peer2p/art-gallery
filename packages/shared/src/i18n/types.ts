@@ -1248,6 +1248,49 @@ export interface TranslationDictionary {
   'viewer.checkoutUnavailable': string;
   'viewer.checkoutSuccessBanner': string;
   'viewer.checkoutCancelledBanner': string;
+
+  // Backoffice form clustering & UX sections
+  'backoffice.forms.optionalTag': string;
+  'backoffice.forms.advancedSection': string;
+  'backoffice.artworks.basicsSection': string;
+  'backoffice.artworks.dimensionsSection': string;
+  'backoffice.artworks.mediaSection': string;
+  'backoffice.artworks.salesSection': string;
+  'backoffice.galleries.identitySection': string;
+  'backoffice.galleries.corridorsWallsSub': string;
+  'backoffice.galleries.skirtingCoveSub': string;
+  'backoffice.galleries.tracksAccentsSub': string;
+  'backoffice.galleries.lightingAdvancedSection': string;
+  'backoffice.galleries.customModelSection': string;
+  'backoffice.exhibitions.basicsSection': string;
+  'backoffice.exhibitions.themeSection': string;
+  'backoffice.exhibitions.navigationSection': string;
+  'backoffice.exhibitions.mediaSection': string;
+  'backoffice.exhibitions.termsOverridesSection': string;
+  'backoffice.artists.profileSection': string;
+  'backoffice.artists.biographySection': string;
+  'backoffice.gallerists.brandingSection': string;
+  'backoffice.gallerists.contactSection': string;
+  'backoffice.gallerists.legalSection': string;
+  'backoffice.decorations.basicsSection': string;
+  'backoffice.decorations.decalSection': string;
+  'backoffice.decorations.placementSection': string;
+  'backoffice.frames.profileSection': string;
+  'backoffice.frames.finishSection': string;
+  'backoffice.pedestals.dimensionsSection': string;
+  'backoffice.inquiries.visitorSection': string;
+  'backoffice.inquiries.processingSection': string;
+  'backoffice.settings.googleOauthSection': string;
+  'backoffice.settings.oidcSection': string;
+  'backoffice.settings.currencyTaxSection': string;
+  'backoffice.settings.legalLinksSection': string;
+  'backoffice.settings.defaultTextsSummary': string;
+  'backoffice.sales.artworkSection': string;
+  'backoffice.sales.pricingSection': string;
+  'backoffice.sales.buyerSection': string;
+  'backoffice.editor.assistantWallsSection': string;
+  'backoffice.editor.assistantAlignSection': string;
+  'backoffice.editor.assistantOrderSection': string;
 }
 
 export type TranslationKey = keyof TranslationDictionary;

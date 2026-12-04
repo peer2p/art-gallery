@@ -12,6 +12,7 @@ import {
 } from '@art-gallery/shared';
 import { api, type ApiEntity } from './api.js';
 import { bindHelpTriggers, renderHelpButton } from './helpDialog.js';
+import { enhanceFormAccessibility } from './formUx.js';
 
 export interface SalePrefill {
   inquiryId?: string;
@@ -131,105 +132,130 @@ export async function mountSalesPanel(
             showForm
               ? `
                 <form class="bo-card" style="margin:0 0 18px;border:1px solid var(--bo-border,#ddd);" data-record-sale-form>
-                  <h3>${escapeHtml(t('backoffice.sales.formTitle'))}</h3>
+                  <div class="bo-form-header">
+                    <h3 class="bo-heading-icon">${renderIcon('euro', { size: 16 })} ${escapeHtml(t('backoffice.sales.formTitle'))}</h3>
+                  </div>
                   ${activePrefill?.inquiryId ? `<input type="hidden" name="inquiryId" value="${escapeHtml(activePrefill.inquiryId)}" />` : ''}
-                  <div class="bo-grid-2">
-                    <div class="bo-field">
-                      <label>${escapeHtml(t('backoffice.sales.fieldArtwork'))}</label>
-                      <select name="artworkId" required>
-                        ${artworkList
-                          .map(
-                            (a) =>
-                              `<option value="${escapeHtml(String(a.id))}" ${activePrefill?.artworkId === String(a.id) ? 'selected' : ''}>${escapeHtml(String(a.title ?? a.id))}</option>`,
-                          )
-                          .join('')}
-                      </select>
+
+                  <fieldset class="bo-fieldset">
+                    <legend>${escapeHtml(t('backoffice.sales.artworkSection'))}</legend>
+                    <div class="bo-row bo-row--2">
+                      <div class="bo-field">
+                        <label>${escapeHtml(t('backoffice.sales.fieldArtwork'))}</label>
+                        <select name="artworkId" required>
+                          ${artworkList
+                            .map(
+                              (a) =>
+                                `<option value="${escapeHtml(String(a.id))}" ${activePrefill?.artworkId === String(a.id) ? 'selected' : ''}>${escapeHtml(String(a.title ?? a.id))}</option>`,
+                            )
+                            .join('')}
+                        </select>
+                      </div>
+                      <div class="bo-field">
+                        <label>${escapeHtml(t('backoffice.sales.fieldExhibition'))}</label>
+                        <select name="exhibitionId">
+                          <option value="">${escapeHtml(t('backoffice.sales.fieldExhibitionNone'))}</option>
+                          ${exhibitionList
+                            .map(
+                              (ex) =>
+                                `<option value="${escapeHtml(String(ex.id))}" ${activePrefill?.exhibitionId === String(ex.id) ? 'selected' : ''}>${escapeHtml(String(ex.title ?? ex.id))}</option>`,
+                            )
+                            .join('')}
+                        </select>
+                      </div>
+                    </div>
+                    <div class="bo-row bo-row--2">
+                      <div class="bo-field">
+                        <label>${escapeHtml(t('backoffice.sales.fieldChannel'))}</label>
+                        <select name="channel">
+                          <option value="inquiry" ${activePrefill?.inquiryId ? 'selected' : ''}>${escapeHtml(t('saleChannel.inquiry'))}</option>
+                          <option value="offline">${escapeHtml(t('saleChannel.offline'))}</option>
+                          <option value="external">${escapeHtml(t('saleChannel.external'))}</option>
+                          <option value="direct_stripe">${escapeHtml(t('saleChannel.direct_stripe'))}</option>
+                        </select>
+                      </div>
+                      <div class="bo-field">
+                        <label>${escapeHtml(t('backoffice.sales.fieldQuantity'))}</label>
+                        <input name="quantity" type="number" min="1" step="1" value="1" required />
+                      </div>
+                    </div>
+                  </fieldset>
+
+                  <fieldset class="bo-fieldset">
+                    <legend>${escapeHtml(t('backoffice.sales.pricingSection'))}</legend>
+                    <div class="bo-row bo-row--3">
+                      <div class="bo-field">
+                        <label>${escapeHtml(t('backoffice.sales.fieldGrossPrice'))} (${escapeHtml(commerceSettings.defaultCurrency)})</label>
+                        <input name="grossEur" type="number" min="0" step="0.01" value="${escapeHtml(initialGrossEur)}" required />
+                      </div>
+                      <div class="bo-field">
+                        <label>${escapeHtml(t('backoffice.sales.fieldShipping'))} (${escapeHtml(commerceSettings.defaultCurrency)})</label>
+                        <input name="shippingEur" type="number" min="0" step="0.01" value="0" />
+                      </div>
+                      <div class="bo-field">
+                        <label>${escapeHtml(t('backoffice.sales.fieldPaymentFee'))} (${escapeHtml(commerceSettings.defaultCurrency)})</label>
+                        <input name="paymentFeeEur" type="number" min="0" step="0.01" value="0" />
+                      </div>
+                    </div>
+                    <div class="bo-row bo-row--3">
+                      <div class="bo-field">
+                        <label>${escapeHtml(t('backoffice.sales.fieldTaxRatePct'))}</label>
+                        <input name="taxRatePct" type="number" min="0" max="100" step="0.1" value="${escapeHtml(String(commerceSettings.defaultTaxRateBps / 100))}" />
+                      </div>
+                      <div class="bo-field">
+                        <label>${escapeHtml(t('backoffice.sales.fieldCommissionPct'))}</label>
+                        <input name="commissionPct" type="number" min="0" max="100" step="0.1" value="${escapeHtml(String(commerceSettings.defaultCommissionBps / 100))}" />
+                      </div>
+                      <div class="bo-field">
+                        <label>${escapeHtml(t('backoffice.sales.fieldCommissionBase'))}</label>
+                        <select name="commissionBase">
+                          <option value="net_after_tax" ${commerceSettings.defaultCommissionBase === 'net_after_tax' ? 'selected' : ''}>${escapeHtml(t('commissionBase.net_after_tax'))}</option>
+                          <option value="gross" ${commerceSettings.defaultCommissionBase === 'gross' ? 'selected' : ''}>${escapeHtml(t('commissionBase.gross'))}</option>
+                          <option value="net_after_fees" ${commerceSettings.defaultCommissionBase === 'net_after_fees' ? 'selected' : ''}>${escapeHtml(t('commissionBase.net_after_fees'))}</option>
+                        </select>
+                      </div>
+                    </div>
+                    <p class="bo-split-preview" data-split-preview role="status" aria-live="polite"></p>
+                  </fieldset>
+
+                  <fieldset class="bo-fieldset">
+                    <legend>${escapeHtml(t('backoffice.sales.buyerSection'))}</legend>
+                    <div class="bo-row bo-row--2">
+                      <div class="bo-field">
+                        <label>${escapeHtml(t('backoffice.sales.fieldBuyerName'))}</label>
+                        <input name="buyerName" type="text" autocomplete="name" value="${escapeHtml(activePrefill?.buyerName ?? '')}" required />
+                      </div>
+                      <div class="bo-field">
+                        <label>${escapeHtml(t('backoffice.sales.fieldBuyerEmail'))}</label>
+                        <input name="buyerEmail" type="email" autocomplete="email" value="${escapeHtml(activePrefill?.buyerEmail ?? '')}" />
+                      </div>
+                    </div>
+                    <div class="bo-row bo-row--2">
+                      <div class="bo-field">
+                        <label>${escapeHtml(t('backoffice.sales.fieldBuyerCountry'))}</label>
+                        <input name="buyerCountry" type="text" placeholder="DE" />
+                      </div>
+                      <div class="bo-field">
+                        <label>${escapeHtml(t('backoffice.sales.fieldPaymentStatus'))}</label>
+                        <select name="paymentStatus">
+                          <option value="paid">${escapeHtml(t('salePaymentStatus.paid'))}</option>
+                          <option value="pending">${escapeHtml(t('salePaymentStatus.pending'))}</option>
+                        </select>
+                      </div>
                     </div>
                     <div class="bo-field">
-                      <label>${escapeHtml(t('backoffice.sales.fieldExhibition'))}</label>
-                      <select name="exhibitionId">
-                        <option value="">${escapeHtml(t('backoffice.sales.fieldExhibitionNone'))}</option>
-                        ${exhibitionList
-                          .map(
-                            (ex) =>
-                              `<option value="${escapeHtml(String(ex.id))}" ${activePrefill?.exhibitionId === String(ex.id) ? 'selected' : ''}>${escapeHtml(String(ex.title ?? ex.id))}</option>`,
-                          )
-                          .join('')}
-                      </select>
+                      <label>${escapeHtml(t('backoffice.sales.fieldNotes'))}</label>
+                      <textarea name="notes" rows="2"></textarea>
                     </div>
-                    <div class="bo-field">
-                      <label>${escapeHtml(t('backoffice.sales.fieldChannel'))}</label>
-                      <select name="channel">
-                        <option value="inquiry" ${activePrefill?.inquiryId ? 'selected' : ''}>${escapeHtml(t('saleChannel.inquiry'))}</option>
-                        <option value="offline">${escapeHtml(t('saleChannel.offline'))}</option>
-                        <option value="external">${escapeHtml(t('saleChannel.external'))}</option>
-                        <option value="direct_stripe">${escapeHtml(t('saleChannel.direct_stripe'))}</option>
-                      </select>
+                    <div class="bo-checkbox-row">
+                      <label>
+                        <input name="markArtworkSold" type="checkbox" checked />
+                        ${escapeHtml(t('backoffice.sales.fieldMarkArtworkSold'))}
+                      </label>
                     </div>
-                    <div class="bo-field">
-                      <label>${escapeHtml(t('backoffice.sales.fieldQuantity'))}</label>
-                      <input name="quantity" type="number" min="1" step="1" value="1" required />
-                    </div>
-                    <div class="bo-field">
-                      <label>${escapeHtml(t('backoffice.sales.fieldGrossPrice'))} (${escapeHtml(commerceSettings.defaultCurrency)})</label>
-                      <input name="grossEur" type="number" min="0" step="0.01" value="${escapeHtml(initialGrossEur)}" required />
-                    </div>
-                    <div class="bo-field">
-                      <label>${escapeHtml(t('backoffice.sales.fieldShipping'))} (${escapeHtml(commerceSettings.defaultCurrency)})</label>
-                      <input name="shippingEur" type="number" min="0" step="0.01" value="0" />
-                    </div>
-                    <div class="bo-field">
-                      <label>${escapeHtml(t('backoffice.sales.fieldTaxRatePct'))}</label>
-                      <input name="taxRatePct" type="number" min="0" max="100" step="0.1" value="${escapeHtml(String(commerceSettings.defaultTaxRateBps / 100))}" />
-                    </div>
-                    <div class="bo-field">
-                      <label>${escapeHtml(t('backoffice.sales.fieldPaymentFee'))} (${escapeHtml(commerceSettings.defaultCurrency)})</label>
-                      <input name="paymentFeeEur" type="number" min="0" step="0.01" value="0" />
-                    </div>
-                    <div class="bo-field">
-                      <label>${escapeHtml(t('backoffice.sales.fieldCommissionPct'))}</label>
-                      <input name="commissionPct" type="number" min="0" max="100" step="0.1" value="${escapeHtml(String(commerceSettings.defaultCommissionBps / 100))}" />
-                    </div>
-                    <div class="bo-field">
-                      <label>${escapeHtml(t('backoffice.sales.fieldCommissionBase'))}</label>
-                      <select name="commissionBase">
-                        <option value="net_after_tax" ${commerceSettings.defaultCommissionBase === 'net_after_tax' ? 'selected' : ''}>${escapeHtml(t('commissionBase.net_after_tax'))}</option>
-                        <option value="gross" ${commerceSettings.defaultCommissionBase === 'gross' ? 'selected' : ''}>${escapeHtml(t('commissionBase.gross'))}</option>
-                        <option value="net_after_fees" ${commerceSettings.defaultCommissionBase === 'net_after_fees' ? 'selected' : ''}>${escapeHtml(t('commissionBase.net_after_fees'))}</option>
-                      </select>
-                    </div>
-                    <div class="bo-field">
-                      <label>${escapeHtml(t('backoffice.sales.fieldBuyerName'))}</label>
-                      <input name="buyerName" type="text" value="${escapeHtml(activePrefill?.buyerName ?? '')}" required />
-                    </div>
-                    <div class="bo-field">
-                      <label>${escapeHtml(t('backoffice.sales.fieldBuyerEmail'))}</label>
-                      <input name="buyerEmail" type="email" value="${escapeHtml(activePrefill?.buyerEmail ?? '')}" />
-                    </div>
-                    <div class="bo-field">
-                      <label>${escapeHtml(t('backoffice.sales.fieldBuyerCountry'))}</label>
-                      <input name="buyerCountry" type="text" placeholder="DE" />
-                    </div>
-                    <div class="bo-field">
-                      <label>${escapeHtml(t('backoffice.sales.fieldPaymentStatus'))}</label>
-                      <select name="paymentStatus">
-                        <option value="paid">${escapeHtml(t('salePaymentStatus.paid'))}</option>
-                        <option value="pending">${escapeHtml(t('salePaymentStatus.pending'))}</option>
-                      </select>
-                    </div>
-                  </div>
-                  <div class="bo-field">
-                    <label>${escapeHtml(t('backoffice.sales.fieldNotes'))}</label>
-                    <textarea name="notes" rows="2"></textarea>
-                  </div>
-                  <div class="bo-field bo-field--checkbox">
-                    <label>
-                      <input name="markArtworkSold" type="checkbox" checked />
-                      ${escapeHtml(t('backoffice.sales.fieldMarkArtworkSold'))}
-                    </label>
-                  </div>
-                  <p class="bo-muted" data-split-preview></p>
-                  <div class="bo-inline-actions">
+                  </fieldset>
+
+                  <div class="bo-form-actions">
                     <button type="submit" class="bo-btn bo-btn--primary">${renderIcon('save', { size: 15 })} ${escapeHtml(t('common.save'))}</button>
                     <button type="button" class="bo-btn bo-btn--secondary" data-cancel-sale-form>${escapeHtml(t('common.cancel'))}</button>
                   </div>
@@ -313,6 +339,7 @@ export async function mountSalesPanel(
     `;
 
     bindHelpTriggers(container, t);
+    enhanceFormAccessibility(container);
 
     container.querySelector('[data-toggle-sale-form]')?.addEventListener('click', () => {
       showForm = !showForm;

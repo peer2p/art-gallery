@@ -7,6 +7,7 @@ import {
 } from '@art-gallery/shared';
 import { api } from './api.js';
 import { bindHelpTriggers, renderHelpButton } from './helpDialog.js';
+import { bindConditionalFieldGroups, enhanceFormAccessibility } from './formUx.js';
 
 function escapeHtml(input: string): string {
   return String(input ?? '')
@@ -48,201 +49,240 @@ export async function mountSettingsPanel(
             ${renderHelpButton('settings', t)}
           </div>
 
-          <h3 class="bo-heading-icon">${renderIcon('mail', { size: 16 })} ${escapeHtml(t('backoffice.settings.smtpHeading'))}</h3>
-          ${renderAlert({
-            variant: 'info',
-            message: t('backoffice.settings.gmailAppPasswordHint'),
-          })}
-
-          <div class="bo-grid-2">
-            <div class="bo-field">
-              <label>${renderIcon('globe', { size: 14 })} ${escapeHtml(t('backoffice.settings.smtpHost'))}</label>
-              <input name="smtpHost" type="text" value="${escapeHtml(data.smtpConfig.host)}" placeholder="smtp.gmail.com" />
+          <fieldset class="bo-fieldset">
+            <legend>${escapeHtml(t('backoffice.settings.smtpHeading'))}</legend>
+            ${renderAlert({
+              variant: 'info',
+              compact: true,
+              message: t('backoffice.settings.gmailAppPasswordHint'),
+            })}
+            <div class="bo-row bo-row--2">
+              <div class="bo-field">
+                <label>${renderIcon('globe', { size: 14 })} ${escapeHtml(t('backoffice.settings.smtpHost'))}</label>
+                <input name="smtpHost" type="text" value="${escapeHtml(data.smtpConfig.host)}" placeholder="smtp.gmail.com" />
+              </div>
+              <div class="bo-field">
+                <label>${renderIcon('hash', { size: 14 })} ${escapeHtml(t('backoffice.settings.smtpPort'))}</label>
+                <input name="smtpPort" type="number" value="${escapeHtml(String(data.smtpConfig.port))}" min="1" max="65535" />
+              </div>
             </div>
-            <div class="bo-field">
-              <label>${renderIcon('hash', { size: 14 })} ${escapeHtml(t('backoffice.settings.smtpPort'))}</label>
-              <input name="smtpPort" type="number" value="${escapeHtml(String(data.smtpConfig.port))}" min="1" max="65535" />
+            <div class="bo-row bo-row--3">
+              <div class="bo-field">
+                <label>${renderIcon('user', { size: 14 })} ${escapeHtml(t('backoffice.settings.smtpUser'))}</label>
+                <input name="smtpUser" type="text" value="${escapeHtml(data.smtpConfig.user)}" />
+              </div>
+              <div class="bo-field">
+                <label>${renderIcon('lock', { size: 14 })} ${escapeHtml(t('backoffice.settings.smtpPass'))}</label>
+                <input name="smtpPass" type="password" placeholder="${data.smtpConfig.hasPass ? '••••••••' : ''}" autocomplete="new-password" />
+              </div>
+              <div class="bo-field">
+                <label>${renderIcon('mail', { size: 14 })} ${escapeHtml(t('backoffice.settings.smtpFrom'))}</label>
+                <input name="smtpFrom" type="text" value="${escapeHtml(data.smtpConfig.from)}" />
+              </div>
             </div>
-            <div class="bo-field">
-              <label>${renderIcon('user', { size: 14 })} ${escapeHtml(t('backoffice.settings.smtpUser'))}</label>
-              <input name="smtpUser" type="text" value="${escapeHtml(data.smtpConfig.user)}" />
-            </div>
-            <div class="bo-field">
-              <label>${renderIcon('lock', { size: 14 })} ${escapeHtml(t('backoffice.settings.smtpPass'))}</label>
-              <input name="smtpPass" type="password" placeholder="${data.smtpConfig.hasPass ? '••••••••' : ''}" autocomplete="new-password" />
-            </div>
-            <div class="bo-field">
-              <label>${renderIcon('mail', { size: 14 })} ${escapeHtml(t('backoffice.settings.smtpFrom'))}</label>
-              <input name="smtpFrom" type="text" value="${escapeHtml(data.smtpConfig.from)}" />
-            </div>
-            <div class="bo-field bo-field--checkbox">
+            <div class="bo-checkbox-row">
               <label>
                 <input name="smtpSecure" type="checkbox" ${data.smtpConfig.secure ? 'checked' : ''} />
                 ${escapeHtml(t('backoffice.settings.smtpSecure'))}
               </label>
             </div>
-          </div>
+          </fieldset>
 
-          <hr />
+          <fieldset class="bo-fieldset">
+            <legend>${escapeHtml(t('backoffice.settings.oauthHeading'))}</legend>
+            ${renderAlert({
+              variant: 'info',
+              compact: true,
+              html: `${escapeHtml(t('backoffice.settings.callbackHint'))}<br /><code>${escapeHtml(data.callbackUrls.google)}</code><br /><code>${escapeHtml(data.callbackUrls.oidc)}</code>`,
+            })}
+            <div class="bo-subgroup-title" style="border-top:0;padding-top:0;margin-top:4px;">${escapeHtml(t('backoffice.settings.googleOauthSection'))}</div>
+            <div class="bo-row bo-row--2">
+              <div class="bo-field">
+                <label>${renderIcon('globe', { size: 14 })} ${escapeHtml(t('backoffice.settings.googleClientId'))}</label>
+                <input name="googleClientId" type="text" value="${escapeHtml(data.oauthConfig.googleClientId)}" />
+              </div>
+              <div class="bo-field">
+                <label>${renderIcon('lock', { size: 14 })} ${escapeHtml(t('backoffice.settings.googleClientSecret'))}</label>
+                <input name="googleClientSecret" type="password" placeholder="${data.oauthConfig.hasGoogleClientSecret ? '••••••••' : ''}" autocomplete="new-password" />
+              </div>
+            </div>
+            <div class="bo-subgroup-title">${escapeHtml(t('backoffice.settings.oidcSection'))}</div>
+            <div class="bo-row bo-row--2">
+              <div class="bo-field">
+                <label>${renderIcon('type', { size: 14 })} ${escapeHtml(t('backoffice.settings.oidcDisplayName'))}</label>
+                <input name="oidcDisplayName" type="text" value="${escapeHtml(data.oauthConfig.oidcDisplayName)}" />
+              </div>
+              <div class="bo-field">
+                <label>${renderIcon('link', { size: 14 })} ${escapeHtml(t('backoffice.settings.oidcIssuer'))}</label>
+                <input name="oidcIssuer" type="url" value="${escapeHtml(data.oauthConfig.oidcIssuer)}" placeholder="https://auth.example.com/realms/gallery" />
+              </div>
+            </div>
+            <div class="bo-row bo-row--2">
+              <div class="bo-field">
+                <label>${renderIcon('user', { size: 14 })} ${escapeHtml(t('backoffice.settings.oidcClientId'))}</label>
+                <input name="oidcClientId" type="text" value="${escapeHtml(data.oauthConfig.oidcClientId)}" />
+              </div>
+              <div class="bo-field">
+                <label>${renderIcon('lock', { size: 14 })} ${escapeHtml(t('backoffice.settings.oidcClientSecret'))}</label>
+                <input name="oidcClientSecret" type="password" placeholder="${data.oauthConfig.hasOidcClientSecret ? '••••••••' : ''}" autocomplete="new-password" />
+              </div>
+            </div>
+          </fieldset>
 
-          <h3 class="bo-heading-icon">${renderIcon('lock', { size: 16 })} ${escapeHtml(t('backoffice.settings.oauthHeading'))}</h3>
-          ${renderAlert({
-            variant: 'info',
-            html: `${escapeHtml(t('backoffice.settings.callbackHint'))}<br /><code>${escapeHtml(data.callbackUrls.google)}</code><br /><code>${escapeHtml(data.callbackUrls.oidc)}</code>`,
-          })}
-
-          <div class="bo-grid-2">
-            <div class="bo-field">
-              <label>${renderIcon('globe', { size: 14 })} ${escapeHtml(t('backoffice.settings.googleClientId'))}</label>
-              <input name="googleClientId" type="text" value="${escapeHtml(data.oauthConfig.googleClientId)}" />
-            </div>
-            <div class="bo-field">
-              <label>${renderIcon('lock', { size: 14 })} ${escapeHtml(t('backoffice.settings.googleClientSecret'))}</label>
-              <input name="googleClientSecret" type="password" placeholder="${data.oauthConfig.hasGoogleClientSecret ? '••••••••' : ''}" autocomplete="new-password" />
-            </div>
-            <div class="bo-field">
-              <label>${renderIcon('type', { size: 14 })} ${escapeHtml(t('backoffice.settings.oidcDisplayName'))}</label>
-              <input name="oidcDisplayName" type="text" value="${escapeHtml(data.oauthConfig.oidcDisplayName)}" />
-            </div>
-            <div class="bo-field">
-              <label>${renderIcon('link', { size: 14 })} ${escapeHtml(t('backoffice.settings.oidcIssuer'))}</label>
-              <input name="oidcIssuer" type="url" value="${escapeHtml(data.oauthConfig.oidcIssuer)}" placeholder="https://auth.example.com/realms/gallery" />
-            </div>
-            <div class="bo-field">
-              <label>${renderIcon('user', { size: 14 })} ${escapeHtml(t('backoffice.settings.oidcClientId'))}</label>
-              <input name="oidcClientId" type="text" value="${escapeHtml(data.oauthConfig.oidcClientId)}" />
-            </div>
-            <div class="bo-field">
-              <label>${renderIcon('lock', { size: 14 })} ${escapeHtml(t('backoffice.settings.oidcClientSecret'))}</label>
-              <input name="oidcClientSecret" type="password" placeholder="${data.oauthConfig.hasOidcClientSecret ? '••••••••' : ''}" autocomplete="new-password" />
-            </div>
-          </div>
-
-          <div class="bo-inline-actions">
+          <div class="bo-form-actions">
             <button type="submit" class="bo-btn bo-btn--primary">${renderIcon('save', { size: 15 })} ${escapeHtml(t('common.save'))}</button>
             <button type="button" class="bo-btn bo-btn--secondary" data-send-test-mail>${renderIcon('send', { size: 15 })} ${escapeHtml(t('backoffice.emailTemplates.sendTest'))}</button>
           </div>
         </form>
 
         <form class="bo-card" data-commerce-settings-form>
-          <h3 class="bo-heading-icon">${renderIcon('euro', { size: 16 })} ${escapeHtml(t('backoffice.settings.commerceHeading'))}</h3>
-
-          <div class="bo-grid-2">
-            <div class="bo-field">
-              <label>${escapeHtml(t('backoffice.settings.defaultCurrency'))}</label>
-              <input name="defaultCurrency" type="text" maxlength="3" value="${escapeHtml(commerce.defaultCurrency)}" />
-            </div>
-            <div class="bo-field">
-              <label>${escapeHtml(t('backoffice.settings.defaultTaxRatePct'))}</label>
-              <input name="defaultTaxRatePct" type="number" min="0" max="100" step="0.1" value="${escapeHtml(String(commerce.defaultTaxRateBps / 100))}" />
-            </div>
-            <div class="bo-field">
-              <label>${escapeHtml(t('backoffice.settings.defaultCommissionPct'))}</label>
-              <input name="defaultCommissionPct" type="number" min="0" max="100" step="0.1" value="${escapeHtml(String(commerce.defaultCommissionBps / 100))}" />
-            </div>
-            <div class="bo-field">
-              <label>${escapeHtml(t('backoffice.settings.defaultCommissionBase'))}</label>
-              <select name="defaultCommissionBase">
-                <option value="net_after_tax" ${commerce.defaultCommissionBase === 'net_after_tax' ? 'selected' : ''}>${escapeHtml(t('commissionBase.net_after_tax'))}</option>
-                <option value="gross" ${commerce.defaultCommissionBase === 'gross' ? 'selected' : ''}>${escapeHtml(t('commissionBase.gross'))}</option>
-                <option value="net_after_fees" ${commerce.defaultCommissionBase === 'net_after_fees' ? 'selected' : ''}>${escapeHtml(t('commissionBase.net_after_fees'))}</option>
-              </select>
-            </div>
-            <div class="bo-field">
-              <label>${escapeHtml(t('backoffice.settings.termsUrl'))}</label>
-              <input name="termsUrl" type="url" value="${escapeHtml(commerce.termsUrl ?? '')}" placeholder="https://..." />
-            </div>
-            <div class="bo-field">
-              <label>${escapeHtml(t('backoffice.settings.withdrawalPolicyUrl'))}</label>
-              <input name="withdrawalPolicyUrl" type="url" value="${escapeHtml(commerce.withdrawalPolicyUrl ?? '')}" placeholder="https://..." />
-            </div>
-            <div class="bo-field">
-              <label>${escapeHtml(t('backoffice.settings.defaultPurchaseTermsDe'))}</label>
-              <textarea name="termsDe" rows="3">${escapeHtml(commerce.defaultPurchaseTerms?.termsDe ?? '')}</textarea>
-            </div>
-            <div class="bo-field">
-              <label>${escapeHtml(t('backoffice.settings.defaultPurchaseTermsEn'))}</label>
-              <textarea name="termsEn" rows="3">${escapeHtml(commerce.defaultPurchaseTerms?.termsEn ?? '')}</textarea>
-            </div>
-            <div class="bo-field">
-              <label>${escapeHtml(t('backoffice.settings.defaultShippingNoteDe'))}</label>
-              <textarea name="shippingNoteDe" rows="2">${escapeHtml(commerce.defaultPurchaseTerms?.shippingNoteDe ?? '')}</textarea>
-            </div>
-            <div class="bo-field">
-              <label>${escapeHtml(t('backoffice.settings.defaultShippingNoteEn'))}</label>
-              <textarea name="shippingNoteEn" rows="2">${escapeHtml(commerce.defaultPurchaseTerms?.shippingNoteEn ?? '')}</textarea>
-            </div>
-            <div class="bo-field">
-              <label>${escapeHtml(t('backoffice.settings.defaultPickupInfoDe'))}</label>
-              <textarea name="pickupInfoDe" rows="2">${escapeHtml(commerce.defaultPurchaseTerms?.pickupInfoDe ?? '')}</textarea>
-            </div>
-            <div class="bo-field">
-              <label>${escapeHtml(t('backoffice.settings.defaultPickupInfoEn'))}</label>
-              <textarea name="pickupInfoEn" rows="2">${escapeHtml(commerce.defaultPurchaseTerms?.pickupInfoEn ?? '')}</textarea>
-            </div>
+          <div class="bo-form-header">
+            <h2 class="bo-heading-icon">${renderIcon('euro', { size: 18 })} ${escapeHtml(t('backoffice.settings.commerceHeading'))}</h2>
           </div>
 
-          <hr />
+          <fieldset class="bo-fieldset">
+            <legend>${escapeHtml(t('backoffice.settings.currencyTaxSection'))}</legend>
+            <div class="bo-row bo-row--compact">
+              <div class="bo-field">
+                <label>${escapeHtml(t('backoffice.settings.defaultCurrency'))}</label>
+                <input name="defaultCurrency" type="text" maxlength="3" value="${escapeHtml(commerce.defaultCurrency)}" />
+              </div>
+              <div class="bo-field">
+                <label>${escapeHtml(t('backoffice.settings.defaultTaxRatePct'))}</label>
+                <input name="defaultTaxRatePct" type="number" min="0" max="100" step="0.1" value="${escapeHtml(String(commerce.defaultTaxRateBps / 100))}" />
+              </div>
+              <div class="bo-field">
+                <label>${escapeHtml(t('backoffice.settings.defaultCommissionPct'))}</label>
+                <input name="defaultCommissionPct" type="number" min="0" max="100" step="0.1" value="${escapeHtml(String(commerce.defaultCommissionBps / 100))}" />
+              </div>
+              <div class="bo-field">
+                <label>${escapeHtml(t('backoffice.settings.defaultCommissionBase'))}</label>
+                <select name="defaultCommissionBase">
+                  <option value="net_after_tax" ${commerce.defaultCommissionBase === 'net_after_tax' ? 'selected' : ''}>${escapeHtml(t('commissionBase.net_after_tax'))}</option>
+                  <option value="gross" ${commerce.defaultCommissionBase === 'gross' ? 'selected' : ''}>${escapeHtml(t('commissionBase.gross'))}</option>
+                  <option value="net_after_fees" ${commerce.defaultCommissionBase === 'net_after_fees' ? 'selected' : ''}>${escapeHtml(t('commissionBase.net_after_fees'))}</option>
+                </select>
+              </div>
+            </div>
+          </fieldset>
 
-          <h4 class="bo-heading-icon">${renderIcon('link', { size: 15 })} ${escapeHtml(t('backoffice.settings.webhooksHeading'))}</h4>
-          ${renderAlert({
-            variant: 'info',
-            html: `${escapeHtml(t('backoffice.settings.webhooksHint'))}<br /><strong>${escapeHtml(t('backoffice.settings.inboundWebhookEndpoint'))}:</strong> <code>POST ${escapeHtml(window.location.origin)}/api/webhooks/external-sale</code>`,
-          })}
+          <fieldset class="bo-fieldset">
+            <legend>${escapeHtml(t('backoffice.settings.legalLinksSection'))}</legend>
+            <div class="bo-row bo-row--2">
+              <div class="bo-field">
+                <label>${escapeHtml(t('backoffice.settings.termsUrl'))}</label>
+                <input name="termsUrl" type="url" value="${escapeHtml(commerce.termsUrl ?? '')}" placeholder="https://..." />
+              </div>
+              <div class="bo-field">
+                <label>${escapeHtml(t('backoffice.settings.withdrawalPolicyUrl'))}</label>
+                <input name="withdrawalPolicyUrl" type="url" value="${escapeHtml(commerce.withdrawalPolicyUrl ?? '')}" placeholder="https://..." />
+              </div>
+            </div>
+            <details class="bo-details" style="margin-top:4px;">
+              <summary>
+                <span>${escapeHtml(t('backoffice.settings.defaultTextsSummary'))}</span>
+                <span class="bo-details-tag">${escapeHtml(t('backoffice.forms.optionalTag'))}</span>
+              </summary>
+              <div class="bo-details-body">
+                <div class="bo-row bo-row--2">
+                  <div class="bo-field">
+                    <label>${escapeHtml(t('backoffice.settings.defaultPurchaseTermsDe'))}</label>
+                    <textarea name="termsDe" rows="3">${escapeHtml(commerce.defaultPurchaseTerms?.termsDe ?? '')}</textarea>
+                  </div>
+                  <div class="bo-field">
+                    <label>${escapeHtml(t('backoffice.settings.defaultPurchaseTermsEn'))}</label>
+                    <textarea name="termsEn" rows="3">${escapeHtml(commerce.defaultPurchaseTerms?.termsEn ?? '')}</textarea>
+                  </div>
+                </div>
+                <div class="bo-row bo-row--2">
+                  <div class="bo-field">
+                    <label>${escapeHtml(t('backoffice.settings.defaultShippingNoteDe'))}</label>
+                    <textarea name="shippingNoteDe" rows="2">${escapeHtml(commerce.defaultPurchaseTerms?.shippingNoteDe ?? '')}</textarea>
+                  </div>
+                  <div class="bo-field">
+                    <label>${escapeHtml(t('backoffice.settings.defaultShippingNoteEn'))}</label>
+                    <textarea name="shippingNoteEn" rows="2">${escapeHtml(commerce.defaultPurchaseTerms?.shippingNoteEn ?? '')}</textarea>
+                  </div>
+                </div>
+                <div class="bo-row bo-row--2">
+                  <div class="bo-field">
+                    <label>${escapeHtml(t('backoffice.settings.defaultPickupInfoDe'))}</label>
+                    <textarea name="pickupInfoDe" rows="2">${escapeHtml(commerce.defaultPurchaseTerms?.pickupInfoDe ?? '')}</textarea>
+                  </div>
+                  <div class="bo-field">
+                    <label>${escapeHtml(t('backoffice.settings.defaultPickupInfoEn'))}</label>
+                    <textarea name="pickupInfoEn" rows="2">${escapeHtml(commerce.defaultPurchaseTerms?.pickupInfoEn ?? '')}</textarea>
+                  </div>
+                </div>
+              </div>
+            </details>
+          </fieldset>
 
-          <div class="bo-grid-2">
+          <fieldset class="bo-fieldset">
+            <legend>${escapeHtml(t('backoffice.settings.webhooksHeading'))}</legend>
+            ${renderAlert({
+              variant: 'info',
+              compact: true,
+              html: `${escapeHtml(t('backoffice.settings.webhooksHint'))}<br /><strong>${escapeHtml(t('backoffice.settings.inboundWebhookEndpoint'))}:</strong> <code>POST ${escapeHtml(window.location.origin)}/api/webhooks/external-sale</code>`,
+            })}
             <div class="bo-field">
               <label>${escapeHtml(t('backoffice.settings.outboundWebhookUrls'))}</label>
-              <textarea name="outboundWebhookUrls" rows="3" placeholder="https://shop.example.com/wp-json/art-gallery/v1/webhook">${escapeHtml((commerce.outboundWebhookUrls ?? []).join('\n'))}</textarea>
+              <textarea name="outboundWebhookUrls" rows="2" placeholder="https://shop.example.com/wp-json/art-gallery/v1/webhook">${escapeHtml((commerce.outboundWebhookUrls ?? []).join('\n'))}</textarea>
             </div>
-            <div class="bo-field">
-              <label>${escapeHtml(t('backoffice.settings.webhookSecret'))}</label>
-              <input name="webhookSecret" type="text" value="${escapeHtml(commerce.webhookSecret ?? '')}" autocomplete="off" />
+            <div class="bo-row bo-row--3">
+              <div class="bo-field">
+                <label>${escapeHtml(t('backoffice.settings.webhookSecret'))}</label>
+                <input name="webhookSecret" type="text" value="${escapeHtml(commerce.webhookSecret ?? '')}" autocomplete="off" />
+              </div>
+              <div class="bo-field">
+                <label>${escapeHtml(t('backoffice.settings.utmSource'))}</label>
+                <input name="utmSource" type="text" value="${escapeHtml(commerce.utmSource ?? 'art-gallery')}" />
+              </div>
+              <div class="bo-field">
+                <label>${escapeHtml(t('backoffice.settings.utmMedium'))}</label>
+                <input name="utmMedium" type="text" value="${escapeHtml(commerce.utmMedium ?? '3d-exhibition')}" />
+              </div>
             </div>
-            <div class="bo-field">
-              <label>${escapeHtml(t('backoffice.settings.utmSource'))}</label>
-              <input name="utmSource" type="text" value="${escapeHtml(commerce.utmSource ?? 'art-gallery')}" />
-            </div>
-            <div class="bo-field">
-              <label>${escapeHtml(t('backoffice.settings.utmMedium'))}</label>
-              <input name="utmMedium" type="text" value="${escapeHtml(commerce.utmMedium ?? '3d-exhibition')}" />
-            </div>
-          </div>
+          </fieldset>
 
-          <hr />
-
-          <h4 class="bo-heading-icon">${renderIcon('shopping-bag', { size: 15 })} ${escapeHtml(t('backoffice.settings.stripeHeading'))}</h4>
-          ${renderAlert({
-            variant: 'info',
-            html: `${escapeHtml(t('backoffice.settings.stripeHint'))}<br /><strong>${escapeHtml(t('backoffice.settings.stripeWebhookEndpoint'))}:</strong> <code>POST ${escapeHtml(window.location.origin)}/api/webhooks/stripe</code>`,
-          })}
-
-          <div class="bo-grid-2">
-            <div class="bo-field bo-field--checkbox">
+          <fieldset class="bo-fieldset">
+            <legend>${escapeHtml(t('backoffice.settings.stripeHeading'))}</legend>
+            ${renderAlert({
+              variant: 'info',
+              compact: true,
+              html: `${escapeHtml(t('backoffice.settings.stripeHint'))}<br /><strong>${escapeHtml(t('backoffice.settings.stripeWebhookEndpoint'))}:</strong> <code>POST ${escapeHtml(window.location.origin)}/api/webhooks/stripe</code>`,
+            })}
+            <div class="bo-checkbox-row">
               <label>
                 <input name="stripeEnabled" type="checkbox" ${commerce.stripeEnabled ? 'checked' : ''} />
                 ${escapeHtml(t('backoffice.settings.stripeEnabled'))}
               </label>
             </div>
-            <div class="bo-field">
-              <label>${escapeHtml(t('backoffice.settings.defaultShippingEur'))}</label>
-              <input name="defaultShippingEur" type="number" min="0" step="0.01" value="${escapeHtml(String((commerce.defaultShippingCents ?? 0) / 100))}" />
+            <div data-depends-on="stripeEnabled">
+              <div class="bo-row bo-row--2">
+                <div class="bo-field">
+                  <label>${escapeHtml(t('backoffice.settings.stripeSecretKey'))}</label>
+                  <input name="stripeSecretKey" type="password" placeholder="${commerce.hasStripeSecretKey ? '••••••••' : 'sk_live_...'}" autocomplete="new-password" />
+                </div>
+                <div class="bo-field">
+                  <label>${escapeHtml(t('backoffice.settings.stripeWebhookSecret'))}</label>
+                  <input name="stripeWebhookSecret" type="password" placeholder="${commerce.hasStripeWebhookSecret ? '••••••••' : 'whsec_...'}" autocomplete="new-password" />
+                </div>
+              </div>
+              <div class="bo-row bo-row--2">
+                <div class="bo-field">
+                  <label>${escapeHtml(t('backoffice.settings.defaultShippingEur'))}</label>
+                  <input name="defaultShippingEur" type="number" min="0" step="0.01" value="${escapeHtml(String((commerce.defaultShippingCents ?? 0) / 100))}" />
+                </div>
+                <div class="bo-field">
+                  <label>${escapeHtml(t('backoffice.settings.reservationMinutes'))}</label>
+                  <input name="reservationMinutes" type="number" min="5" max="120" step="1" value="${escapeHtml(String(commerce.reservationMinutes ?? 20))}" />
+                </div>
+              </div>
             </div>
-            <div class="bo-field">
-              <label>${escapeHtml(t('backoffice.settings.stripeSecretKey'))}</label>
-              <input name="stripeSecretKey" type="password" placeholder="${commerce.hasStripeSecretKey ? '••••••••' : 'sk_live_...'}" autocomplete="new-password" />
-            </div>
-            <div class="bo-field">
-              <label>${escapeHtml(t('backoffice.settings.stripeWebhookSecret'))}</label>
-              <input name="stripeWebhookSecret" type="password" placeholder="${commerce.hasStripeWebhookSecret ? '••••••••' : 'whsec_...'}" autocomplete="new-password" />
-            </div>
-            <div class="bo-field">
-              <label>${escapeHtml(t('backoffice.settings.reservationMinutes'))}</label>
-              <input name="reservationMinutes" type="number" min="5" max="120" step="1" value="${escapeHtml(String(commerce.reservationMinutes ?? 20))}" />
-            </div>
-          </div>
+          </fieldset>
 
-          <div class="bo-inline-actions">
+          <div class="bo-form-actions">
             <button type="submit" class="bo-btn bo-btn--primary">${renderIcon('save', { size: 15 })} ${escapeHtml(t('common.save'))}</button>
           </div>
         </form>
@@ -250,6 +290,8 @@ export async function mountSettingsPanel(
     `;
 
     bindHelpTriggers(container, t);
+    enhanceFormAccessibility(container);
+    bindConditionalFieldGroups(container);
 
     container.querySelector<HTMLFormElement>('[data-auth-mail-form]')?.addEventListener('submit', async (e) => {
       e.preventDefault();
