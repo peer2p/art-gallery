@@ -10,6 +10,7 @@ import {
 import { api } from './api.js';
 import { bindHelpTriggers, renderHelpButton } from './helpDialog.js';
 import { bindHtmlEditors, insertHtmlEditorText, renderHtmlEditorField } from './htmlEditor.js';
+import { showToast } from './toast.js';
 
 export interface MasterLayoutColors {
   headerBg: string;
@@ -459,9 +460,11 @@ export async function mountEmailTemplatesPanel(
         });
         statusMsg = t('backoffice.emailTemplates.saved');
         statusIsError = false;
+        showToast({ variant: 'success', message: statusMsg });
       } catch (err) {
         statusMsg = err instanceof Error ? err.message : 'Save failed';
         statusIsError = true;
+        showToast({ variant: 'error', message: statusMsg });
       }
       await loadData();
       render();
@@ -472,9 +475,11 @@ export async function mountEmailTemplatesPanel(
         await api.resetEmailTemplate(selectedKey, activeLocale);
         statusMsg = t('backoffice.emailTemplates.resetDone');
         statusIsError = false;
+        showToast({ variant: 'success', message: statusMsg });
       } catch (err) {
         statusMsg = err instanceof Error ? err.message : 'Reset failed';
         statusIsError = true;
+        showToast({ variant: 'error', message: statusMsg });
       }
       await loadData();
       render();
@@ -487,9 +492,11 @@ export async function mountEmailTemplatesPanel(
         await api.sendTestEmail({ to: to.trim(), templateKey: selectedKey, locale: activeLocale });
         statusMsg = t('backoffice.emailTemplates.testSent', { email: to.trim() });
         statusIsError = false;
+        showToast({ variant: 'success', message: statusMsg });
       } catch (err) {
         statusMsg = err instanceof Error ? err.message : 'Test email failed';
         statusIsError = true;
+        showToast({ variant: 'error', message: statusMsg });
       }
       await loadData();
       render();

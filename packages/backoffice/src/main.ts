@@ -50,6 +50,7 @@ import {
 import { openBatchImportDialog } from './batchImportDialog.js';
 import { bindColorControls, getTextureDisplayName, openPbrMaterialDialog, renderColorInput } from './materialDialog.js';
 import { bindConditionalFieldGroups, enhanceFormAccessibility, syncConditionalFieldGroups } from './formUx.js';
+import { configureToastLabels, showToast } from './toast.js';
 import { generateDerivedTextureFiles, type DerivedTextureMapMode } from './normalMapGenerator.js';
 import { bindFileDropzones, renderFileDropzone } from './fileDropzone.js';
 import { bindHtmlEditors, renderHtmlEditorField } from './htmlEditor.js';
@@ -110,6 +111,15 @@ const BASE_PATH = normalizeBasePath(
 const root = document.querySelector<HTMLDivElement>('#backoffice-root')!;
 const activityTracker = new ActivityTracker();
 mountActivityBanner(activityTracker, document.body);
+configureToastLabels({
+  regionLabel: t('backoffice.toast.regionLabel'),
+  closeLabel: t('common.close'),
+});
+activityTracker.subscribe((state) => {
+  if ((state.kind === 'success' || state.kind === 'error') && state.message) {
+    showToast({ variant: state.kind, message: state.message });
+  }
+});
 initGlobalTooltips(document.body);
 let isAuthenticated = false;
 let activeRoute: BackofficeRoute = parseBackofficeRoute(
@@ -351,15 +361,26 @@ async function mountSection(main: HTMLElement, route: BackofficeRoute, token: nu
         bindHelpTriggers(main, t);
         form?.addEventListener('submit', async (event) => {
           event.preventDefault();
+          const submitBtn = form.querySelector<HTMLButtonElement>('button[type="submit"]');
+          if (submitBtn?.disabled) return;
+          const restoreBtn = setButtonBusy(submitBtn, t('backoffice.status.saving'));
           try {
-            const saved = await activityTracker.track(t('backoffice.status.saving'), async () => {
-              const data = await buildFormPayload('gallerists', new FormData(form), gallerist);
-              return api.saveGallerist(data);
-            });
+            const saved = await activityTracker.track(
+              t('backoffice.status.saving'),
+              async () => {
+                const data = await buildFormPayload('gallerists', new FormData(form), gallerist);
+                return api.saveGallerist(data);
+              },
+              {
+                successMessage: t('backoffice.status.saved'),
+                formatError: (err) => t('backoffice.status.actionError', { details: String(err) }),
+              },
+            );
             gallerist = saved;
             rerenderGallerist();
-          } catch (err) {
-            alert(t('backoffice.status.actionError', { details: String(err) }));
+            scrollToTopFast();
+          } catch {
+            restoreBtn();
           }
         });
       };
@@ -3414,6 +3435,7 @@ function bindTableEvents(
       controller.selectRow(id);
       syncUrl(buildCurrentListRoute(id), 'push');
       rerender();
+      scrollToTopFast();
     });
   });
 

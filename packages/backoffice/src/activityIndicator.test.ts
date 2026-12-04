@@ -1,5 +1,6 @@
+// @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest';
-import { ActivityTracker } from './activityIndicator.js';
+import { ActivityTracker, mountActivityBanner } from './activityIndicator.js';
 
 describe('@art-gallery/backoffice ActivityTracker', () => {
   it('transitions idle -> busy -> success -> idle for tracked server actions', async () => {
@@ -61,5 +62,30 @@ describe('@art-gallery/backoffice ActivityTracker', () => {
 
     tracker.dispose();
     vi.useRealTimers();
+  });
+
+  it('shows the bottom activity banner only while busy and hides it on success/error', async () => {
+    const tracker = new ActivityTracker();
+    const host = document.createElement('div');
+    const unmount = mountActivityBanner(tracker, host);
+    const pill = host.querySelector<HTMLElement>('.bo-activity-pill')!;
+
+    expect(pill.hidden).toBe(true);
+
+    let resolveSave!: () => void;
+    const p = tracker.track(
+      'Saving…',
+      () => new Promise<void>((r) => { resolveSave = r; }),
+      { successMessage: 'Saved', successDurationMs: 2000 },
+    );
+    expect(pill.hidden).toBe(false);
+    expect(pill.dataset.state).toBe('busy');
+
+    resolveSave();
+    await p;
+    expect(pill.hidden).toBe(true);
+
+    unmount();
+    tracker.dispose();
   });
 });

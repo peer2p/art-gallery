@@ -1,6 +1,7 @@
 import { renderAlert, type Translator } from '@art-gallery/shared';
 import { api } from './api.js';
 import { enhanceFormAccessibility } from './formUx.js';
+import { showToast } from './toast.js';
 
 function escapeHtml(input: string): string {
   return String(input ?? '')
@@ -133,9 +134,11 @@ export async function mountExhibitionCallsPanel(
         });
         statusMsg = t('backoffice.calls.created');
         statusIsError = false;
+        showToast({ variant: 'success', message: statusMsg });
       } catch (err) {
         statusMsg = err instanceof Error ? err.message : 'Failed to create call';
         statusIsError = true;
+        showToast({ variant: 'error', message: statusMsg });
       }
       await render();
     });

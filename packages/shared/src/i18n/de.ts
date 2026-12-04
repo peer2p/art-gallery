@@ -1289,4 +1289,5 @@ export const de: TranslationDictionary = {
   'backoffice.editor.assistantWallsSection': 'Wandbelegung & Abstände',
   'backoffice.editor.assistantAlignSection': 'Ausrichtung & Hängehöhe',
   'backoffice.editor.assistantOrderSection': 'Reihenfolge & Optionen',
+  'backoffice.toast.regionLabel': 'Benachrichtigungen',
 };

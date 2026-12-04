@@ -1291,6 +1291,7 @@ export interface TranslationDictionary {
   'backoffice.editor.assistantWallsSection': string;
   'backoffice.editor.assistantAlignSection': string;
   'backoffice.editor.assistantOrderSection': string;
+  'backoffice.toast.regionLabel': string;
 }
 
 export type TranslationKey = keyof TranslationDictionary;

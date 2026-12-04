@@ -8,6 +8,7 @@ import {
 import { api } from './api.js';
 import { bindHelpTriggers, renderHelpButton } from './helpDialog.js';
 import { bindConditionalFieldGroups, enhanceFormAccessibility } from './formUx.js';
+import { showToast } from './toast.js';
 
 function escapeHtml(input: string): string {
   return String(input ?? '')
@@ -317,9 +318,11 @@ export async function mountSettingsPanel(
         });
         statusMsg = t('backoffice.settings.saved');
         statusIsError = false;
+        showToast({ variant: 'success', message: statusMsg });
       } catch (err) {
         statusMsg = err instanceof Error ? err.message : 'Save failed';
         statusIsError = true;
+        showToast({ variant: 'error', message: statusMsg });
       }
       await render();
     });
@@ -358,9 +361,11 @@ export async function mountSettingsPanel(
         });
         statusMsg = t('backoffice.settings.saved');
         statusIsError = false;
+        showToast({ variant: 'success', message: statusMsg });
       } catch (err) {
         statusMsg = err instanceof Error ? err.message : 'Save failed';
         statusIsError = true;
+        showToast({ variant: 'error', message: statusMsg });
       }
       await render();
     });
@@ -372,9 +377,11 @@ export async function mountSettingsPanel(
         await api.sendTestEmail({ to: to.trim(), locale });
         statusMsg = t('backoffice.emailTemplates.testSent', { email: to.trim() });
         statusIsError = false;
+        showToast({ variant: 'success', message: statusMsg });
       } catch (err) {
         statusMsg = err instanceof Error ? err.message : 'Test email failed';
         statusIsError = true;
+        showToast({ variant: 'error', message: statusMsg });
       }
       await render();
     });

@@ -9,6 +9,7 @@ import {
 import { api, type ApiEntity } from './api.js';
 import { bindHelpTriggers, renderHelpButton } from './helpDialog.js';
 import { enhanceFormAccessibility } from './formUx.js';
+import { showToast } from './toast.js';
 
 function escapeHtml(input: string): string {
   return String(input ?? '')
@@ -266,9 +267,11 @@ export async function mountUsersPanel(
         await api.inviteUser({ email, name, role: 'staff' });
         statusMsg = t('backoffice.users.inviteSent', { email });
         statusIsError = false;
+        showToast({ variant: 'success', message: statusMsg });
       } catch (err) {
         statusMsg = err instanceof Error ? err.message : 'Failed to invite staff';
         statusIsError = true;
+        showToast({ variant: 'error', message: statusMsg });
       }
       await fetchData();
       render();
@@ -283,9 +286,11 @@ export async function mountUsersPanel(
         const res = await api.inviteArtistById(artistId);
         statusMsg = t('backoffice.users.inviteSent', { email: String(res.user.email ?? '') });
         statusIsError = false;
+        showToast({ variant: 'success', message: statusMsg });
       } catch (err) {
         statusMsg = err instanceof Error ? err.message : 'Failed to invite artist';
         statusIsError = true;
+        showToast({ variant: 'error', message: statusMsg });
       }
       await fetchData();
       render();

@@ -107,7 +107,9 @@ export class ActivityTracker {
 }
 
 /**
- * Mounts a floating status pill in `host` backed by a native indeterminate `<progress>` spinner.
+ * Mounts a floating loading indicator pill in `host` backed by a native indeterminate
+ * `<progress>` spinner. Only displays while `state.kind === 'busy'`; success/error
+ * outcomes are surfaced via the dedicated toast notification region instead.
  */
 export function mountActivityBanner(tracker: ActivityTracker, host: HTMLElement): () => void {
   const el = document.createElement('div');
@@ -119,18 +121,14 @@ export function mountActivityBanner(tracker: ActivityTracker, host: HTMLElement)
   const spinner = document.createElement('progress');
   spinner.className = 'bo-spinner';
 
-  const icon = document.createElement('span');
-  icon.className = 'bo-activity-icon';
-  icon.setAttribute('aria-hidden', 'true');
-
   const text = document.createElement('span');
   text.className = 'bo-activity-text';
 
-  el.append(spinner, icon, text);
+  el.append(spinner, text);
   host.appendChild(el);
 
   const unsubscribe = tracker.subscribe((state) => {
-    if (state.kind === 'idle') {
+    if (state.kind !== 'busy') {
       el.hidden = true;
       el.dataset.state = 'idle';
       text.textContent = '';
@@ -138,23 +136,9 @@ export function mountActivityBanner(tracker: ActivityTracker, host: HTMLElement)
     }
 
     el.hidden = false;
-    el.dataset.state = state.kind;
+    el.dataset.state = 'busy';
     text.textContent = state.message;
-
-    if (state.kind === 'busy') {
-      spinner.hidden = false;
-      spinner.setAttribute('aria-label', state.message);
-      icon.hidden = true;
-      icon.textContent = '';
-    } else if (state.kind === 'success') {
-      spinner.hidden = true;
-      icon.hidden = false;
-      icon.textContent = '✓';
-    } else {
-      spinner.hidden = true;
-      icon.hidden = false;
-      icon.textContent = '!';
-    }
+    spinner.setAttribute('aria-label', state.message);
   });
 
   return () => {

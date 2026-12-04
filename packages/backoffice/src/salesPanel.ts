@@ -13,6 +13,7 @@ import {
 import { api, type ApiEntity } from './api.js';
 import { bindHelpTriggers, renderHelpButton } from './helpDialog.js';
 import { enhanceFormAccessibility } from './formUx.js';
+import { showToast } from './toast.js';
 
 export interface SalePrefill {
   inquiryId?: string;
@@ -421,10 +422,12 @@ export async function mountSalesPanel(
           statusIsError = false;
           showForm = false;
           activePrefill = undefined;
+          showToast({ variant: 'success', message: statusMsg });
           await render();
         } catch (err) {
           statusMsg = err instanceof Error ? err.message : String(err);
           statusIsError = true;
+          showToast({ variant: 'error', message: statusMsg });
           await render();
         }
       });
@@ -442,10 +445,12 @@ export async function mountSalesPanel(
           });
           statusMsg = t('backoffice.sales.updated');
           statusIsError = false;
+          showToast({ variant: 'success', message: statusMsg });
           await render();
         } catch (err) {
           statusMsg = err instanceof Error ? err.message : String(err);
           statusIsError = true;
+          showToast({ variant: 'error', message: statusMsg });
           await render();
         }
       });
