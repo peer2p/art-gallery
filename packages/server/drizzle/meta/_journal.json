@@ -134,6 +134,13 @@
       "when": 1796408180028,
       "tag": "0018_new_black_cat",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796425692417,
+      "tag": "0019_smiling_infant_terrible",
+      "breakpoints": true
     }
   ]
 }

@@ -1,7 +1,9 @@
 import type {
   ExhibitionCommerceMode,
   ExhibitionSceneConfig,
+  ExhibitionSeoConfig,
   ExhibitionThemeConfig,
+  GalleristSeoConfig,
   GalleryModelMetadata,
   MaterialConfig,
   ProceduralDecorationKind,
@@ -38,6 +40,8 @@ export interface PublicGallerist {
   website: string | null;
   imprintHtml: string;
   themeConfig: ExhibitionThemeConfig;
+  seoConfig?: GalleristSeoConfig | null;
+  seoOgImageUrl?: string | null;
 }
 
 export interface FrameSpec {
@@ -203,6 +207,7 @@ export interface ExhibitionPayload {
     description: string;
     startsAt: string | null;
     endsAt: string | null;
+    visibility?: 'public' | 'unlisted' | 'password';
     posterUrl: string | null;
     commerceMode?: ExhibitionCommerceMode;
     hidePrices?: boolean;
@@ -217,8 +222,15 @@ export interface ExhibitionPayload {
     defaultShippingCents?: number;
     themeConfig: ExhibitionThemeConfig;
     sceneConfig: ExhibitionSceneConfig;
+    seoConfig?: ExhibitionSeoConfig | null;
     ambientAudioTracks?: AmbientAudioTrackSpec[];
   };
+  galleristSeo?: {
+    title: string;
+    titleTemplate: string | null;
+    indexingEnabled: boolean;
+    ogImageUrl: string | null;
+  } | null;
   gallery: GallerySpec;
   placements: ResolvedPlacement[];
   galleryDecorations?: DecorationSpec[];

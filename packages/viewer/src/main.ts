@@ -36,7 +36,7 @@ async function renderRoute(): Promise<void> {
 
   document.body.style.overflow = 'hidden';
   const slug = pathname.slice(1);
-  appEl.innerHTML = `<art-gallery exhibition="${slug}" locale="${locale}"></art-gallery>`;
+  appEl.innerHTML = `<art-gallery exhibition="${slug}" locale="${locale}" update-seo="true"></art-gallery>`;
 
   appEl.querySelector<HTMLAnchorElement>('[data-back-dir]')?.addEventListener('click', (e) => {
     e.preventDefault();

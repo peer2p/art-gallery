@@ -198,6 +198,9 @@ export function registerAdminRoutes(app: FastifyInstance, db: Database, config: 
     return {
       ...row,
       logoUrl: row.logoAssetId ? `/api/assets/${row.logoAssetId}/file` : null,
+      seoOgImageUrl: row.seoConfig?.ogImageAssetId
+        ? `/api/assets/${row.seoConfig.ogImageAssetId}/file`
+        : null,
     };
   });
 
@@ -220,6 +223,9 @@ export function registerAdminRoutes(app: FastifyInstance, db: Database, config: 
     return {
       ...saved,
       logoUrl: saved.logoAssetId ? `/api/assets/${saved.logoAssetId}/file` : null,
+      seoOgImageUrl: saved.seoConfig?.ogImageAssetId
+        ? `/api/assets/${saved.seoConfig.ogImageAssetId}/file`
+        : null,
     };
   });
 

@@ -1418,6 +1418,31 @@ export interface TranslationDictionary {
   'ai.descriptionGenerateFailed': string;
   'ai.notConfiguredHint': string;
   'ai.noImageWarning': string;
+  'backoffice.gallerists.seoSection': string;
+  'backoffice.gallerists.seoMetaTitle': string;
+  'backoffice.gallerists.seoMetaTitlePlaceholder': string;
+  'backoffice.gallerists.seoTitleTemplate': string;
+  'backoffice.gallerists.seoTitleTemplatePlaceholder': string;
+  'backoffice.gallerists.seoTitleTemplateHint': string;
+  'backoffice.gallerists.seoMetaDescription': string;
+  'backoffice.gallerists.seoMetaDescriptionPlaceholder': string;
+  'backoffice.gallerists.seoMetaDescriptionHint': string;
+  'backoffice.gallerists.seoOgImageFile': string;
+  'backoffice.gallerists.seoOgImageHint': string;
+  'backoffice.gallerists.seoIndexingEnabled': string;
+  'backoffice.gallerists.seoIndexingEnabledHint': string;
+  'backoffice.gallerists.seoSocialLinks': string;
+  'backoffice.gallerists.seoSocialLinksPlaceholder': string;
+  'backoffice.gallerists.seoSocialLinksHint': string;
+  'backoffice.gallerists.seoTwitterHandle': string;
+  'backoffice.gallerists.seoTwitterHandlePlaceholder': string;
+  'backoffice.exhibitions.seoSection': string;
+  'backoffice.exhibitions.seoMetaTitle': string;
+  'backoffice.exhibitions.seoMetaTitlePlaceholder': string;
+  'backoffice.exhibitions.seoMetaDescription': string;
+  'backoffice.exhibitions.seoMetaDescriptionPlaceholder': string;
+  'backoffice.exhibitions.seoNoIndex': string;
+  'backoffice.exhibitions.seoNoIndexHint': string;
 }
 
 export type TranslationKey = keyof TranslationDictionary;

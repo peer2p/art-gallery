@@ -224,6 +224,39 @@ describe('@art-gallery/shared schemas', () => {
     expect(parsed.isActive).toBe(true);
     expect(parsed.themeConfig.backgroundColor).toBe('#faf9f6');
     expect(parsed.themeConfig.surfaceColor).toBe('#ffffff');
+    expect(parsed.seoConfig.indexingEnabled).toBe(true);
+    expect(parsed.seoConfig.socialLinks).toEqual([]);
+  });
+
+  it('validates gallerist and exhibition SEO configurations', () => {
+    const gallerist = createGalleristSchema.parse({
+      title: 'Atelier Nord',
+      seoConfig: {
+        metaTitle: 'Atelier Nord — Contemporary Art',
+        metaDescription: 'Virtual 3D exhibitions in Hamburg.',
+        titleTemplate: '%s | Atelier Nord',
+        ogImageAssetId: '44444444-4444-4444-8444-444444444444',
+        indexingEnabled: false,
+        socialLinks: ['https://instagram.com/ateliernord'],
+        twitterHandle: '@ateliernord',
+      },
+    });
+    expect(gallerist.seoConfig.indexingEnabled).toBe(false);
+    expect(gallerist.seoConfig.titleTemplate).toBe('%s | Atelier Nord');
+    expect(gallerist.seoConfig.socialLinks).toEqual(['https://instagram.com/ateliernord']);
+
+    const exhibition = createExhibitionSchema.parse({
+      galleryId: '33333333-3333-4333-8333-333333333333',
+      slug: 'light-and-form',
+      title: 'Light & Form',
+      seoConfig: {
+        metaTitle: 'Light & Form 3D Show',
+        metaDescription: 'Curated group show.',
+        noIndex: true,
+      },
+    });
+    expect(exhibition.seoConfig.noIndex).toBe(true);
+    expect(exhibition.seoConfig.metaTitle).toBe('Light & Form 3D Show');
   });
 
   it('validates exhibition ambient audio playlist and volume bounds', () => {

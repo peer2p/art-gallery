@@ -26,6 +26,7 @@ import { registerStripeCheckoutRoutes } from './routes/stripeCheckout.js';
 import { registerArtistRoutes } from './routes/artist.js';
 import { registerAIRoutes } from './routes/ai.js';
 import { registerPublicRoutes } from './routes/public.js';
+import { registerSeoRoutes, renderSeoViewerHtml } from './seo.js';
 
 export interface BuildAppOptions {
   db?: Database;
@@ -82,6 +83,7 @@ export async function buildApp(config: AppConfig, options: BuildAppOptions = {})
   registerArtistRoutes(app, db, storage, config);
   registerAIRoutes(app, db, storage, config);
   registerPublicRoutes(app, db, config, mailer);
+  registerSeoRoutes(app, db, config);
 
   // Automatic migrations, first-admin onboarding, and starter dataset in non-test environments
   if (!options.skipBootstrap && config.NODE_ENV !== 'test') {
@@ -152,22 +154,59 @@ export async function buildApp(config: AppConfig, options: BuildAppOptions = {})
       await app.register(fastifyStatic, {
         root: viewerDist,
         prefix: '/',
+        index: false,
         decorateReply: true,
       });
+
+      const viewerIndexPath = path.join(viewerDist, 'index.html');
+      if (fs.existsSync(viewerIndexPath)) {
+        const viewerBaseHtml = fs.readFileSync(viewerIndexPath, 'utf8');
+        app.get('/', async (request, reply) => {
+          const rendered = await renderSeoViewerHtml(
+            db,
+            config,
+            viewerBaseHtml,
+            '/',
+            request.headers['accept-language'],
+          );
+          if (rendered.robotsHeader) {
+            reply.header('X-Robots-Tag', rendered.robotsHeader);
+          }
+          return reply.status(rendered.statusCode).type('text/html; charset=utf-8').send(rendered.html);
+        });
+      }
     }
 
-    app.setNotFoundHandler((request, reply) => {
+    app.setNotFoundHandler(async (request, reply) => {
       if (request.url.startsWith('/api/')) {
         return reply.status(404).send({ error: 'Not found' });
       }
       if (request.url.startsWith('/backoffice') && fs.existsSync(path.join(backofficeDist, 'index.html'))) {
-        return reply.type('text/html').send(fs.readFileSync(path.join(backofficeDist, 'index.html')));
+        return reply
+          .header('X-Robots-Tag', 'noindex, nofollow')
+          .type('text/html; charset=utf-8')
+          .send(fs.readFileSync(path.join(backofficeDist, 'index.html')));
       }
       if (request.url.startsWith('/artist') && fs.existsSync(path.join(artistDist, 'index.html'))) {
-        return reply.type('text/html').send(fs.readFileSync(path.join(artistDist, 'index.html')));
+        return reply
+          .header('X-Robots-Tag', 'noindex, nofollow')
+          .type('text/html; charset=utf-8')
+          .send(fs.readFileSync(path.join(artistDist, 'index.html')));
       }
-      if (fs.existsSync(path.join(viewerDist, 'index.html'))) {
-        return reply.type('text/html').send(fs.readFileSync(path.join(viewerDist, 'index.html')));
+      const viewerIndexPath = path.join(viewerDist, 'index.html');
+      if (fs.existsSync(viewerIndexPath)) {
+        const viewerBaseHtml = fs.readFileSync(viewerIndexPath, 'utf8');
+        const rendered = await renderSeoViewerHtml(
+          db,
+          config,
+          viewerBaseHtml,
+          request.url,
+          request.headers['accept-language'],
+        );
+        if (rendered.robotsHeader) {
+          reply.header('X-Robots-Tag', rendered.robotsHeader);
+        }
+        return reply.status(rendered.statusCode).type('text/html; charset=utf-8').send(rendered.html);
       }
       return reply.status(404).send({ error: 'Not found' });
     });

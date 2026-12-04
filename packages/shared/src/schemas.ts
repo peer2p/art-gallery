@@ -555,6 +555,12 @@ export const exhibitionSceneConfigSchema = z.object({
   tourOrderMode: tourOrderModeSchema.default('room_clockwise'),
 });
 
+export const exhibitionSeoConfigSchema = z.object({
+  metaTitle: z.string().trim().max(160).nullable().optional(),
+  metaDescription: z.string().trim().max(320).nullable().optional(),
+  noIndex: z.boolean().default(false),
+});
+
 export const createExhibitionSchema = z.object({
   galleryId: uuidSchema,
   slug: slugSchema,
@@ -574,6 +580,7 @@ export const createExhibitionSchema = z.object({
   purchaseTermsOverride: purchaseTermsConfigSchema.nullable().optional(),
   themeConfig: exhibitionThemeConfigSchema.default({}),
   sceneConfig: exhibitionSceneConfigSchema.default({}),
+  seoConfig: exhibitionSeoConfigSchema.default({}),
 });
 
 // --- Exhibition Placement ---
@@ -682,6 +689,16 @@ export const commerceActionSchema = z.discriminatedUnion('kind', [
 
 // --- Gallerist (Homepage / Gallery Owner) ---
 
+export const galleristSeoConfigSchema = z.object({
+  metaTitle: z.string().trim().max(160).nullable().optional(),
+  metaDescription: z.string().trim().max(320).nullable().optional(),
+  titleTemplate: z.string().trim().max(120).nullable().optional(),
+  ogImageAssetId: uuidSchema.nullable().optional(),
+  indexingEnabled: z.boolean().default(true),
+  socialLinks: z.array(z.string().trim().url()).max(12).default([]),
+  twitterHandle: z.string().trim().max(60).nullable().optional(),
+});
+
 export const createGalleristSchema = z.object({
   title: z.string().min(1).max(200),
   subtitle: z.string().max(300).default(''),
@@ -696,6 +713,7 @@ export const createGalleristSchema = z.object({
   imprintHtml: z.string().max(50000).default(''),
   isActive: z.boolean().default(true),
   themeConfig: exhibitionThemeConfigSchema.default({}),
+  seoConfig: galleristSeoConfigSchema.default({}),
 });
 
 // --- Inferred Types ---
@@ -732,10 +750,12 @@ export type AmbientAudioTrack = z.infer<typeof ambientAudioTrackSchema>;
 export type ExhibitionThemeConfig = z.infer<typeof exhibitionThemeConfigSchema>;
 export type TourOrderMode = z.infer<typeof tourOrderModeSchema>;
 export type ExhibitionSceneConfig = z.infer<typeof exhibitionSceneConfigSchema>;
+export type ExhibitionSeoConfig = z.infer<typeof exhibitionSeoConfigSchema>;
 export type CreateExhibitionInput = z.infer<typeof createExhibitionSchema>;
 export type SpotlightConfig = z.infer<typeof spotlightConfigSchema>;
 export type CreatePlacementInput = z.infer<typeof createPlacementSchema>;
 export type CreateInquiryInput = z.infer<typeof createInquirySchema>;
+export type GalleristSeoConfig = z.infer<typeof galleristSeoConfigSchema>;
 export type CreateGalleristInput = z.infer<typeof createGalleristSchema>;
 export type SubscribeNewsletterInput = z.infer<typeof subscribeNewsletterSchema>;
 export type CommerceAction = z.infer<typeof commerceActionSchema>;

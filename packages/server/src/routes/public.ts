@@ -53,6 +53,10 @@ export function registerPublicRoutes(
       website: row.website,
       imprintHtml: row.imprintHtml,
       themeConfig: row.themeConfig,
+      seoConfig: row.seoConfig ?? null,
+      seoOgImageUrl: row.seoConfig?.ogImageAssetId
+        ? `/api/assets/${row.seoConfig.ogImageAssetId}/file`
+        : null,
     };
   });
 
@@ -267,6 +271,16 @@ export function registerPublicRoutes(
       .where(eq(instanceSettings.id, 1))
       .limit(1);
 
+    const [galleristRow] = await db
+      .select({
+        title: gallerists.title,
+        logoAssetId: gallerists.logoAssetId,
+        seoConfig: gallerists.seoConfig,
+      })
+      .from(gallerists)
+      .where(eq(gallerists.isActive, true))
+      .limit(1);
+
     const commerceDefaults = settingsRow?.commerceSettings ?? null;
 
     return {
@@ -278,6 +292,7 @@ export function registerPublicRoutes(
         description: exhibition.description,
         startsAt: exhibition.startsAt,
         endsAt: exhibition.endsAt,
+        visibility: exhibition.visibility,
         posterUrl: exhibition.posterAssetId ? `/api/assets/${exhibition.posterAssetId}/file` : null,
         commerceMode: exhibition.commerceMode,
         hidePrices: exhibition.hidePrices,
@@ -292,8 +307,21 @@ export function registerPublicRoutes(
         defaultShippingCents: commerceDefaults?.defaultShippingCents ?? 0,
         themeConfig: exhibition.themeConfig,
         sceneConfig: exhibition.sceneConfig,
+        seoConfig: exhibition.seoConfig ?? null,
         ambientAudioTracks,
       },
+      galleristSeo: galleristRow
+        ? {
+            title: galleristRow.title,
+            titleTemplate: galleristRow.seoConfig?.titleTemplate ?? null,
+            indexingEnabled: galleristRow.seoConfig?.indexingEnabled !== false,
+            ogImageUrl: galleristRow.seoConfig?.ogImageAssetId
+              ? `/api/assets/${galleristRow.seoConfig.ogImageAssetId}/file`
+              : galleristRow.logoAssetId
+                ? `/api/assets/${galleristRow.logoAssetId}/file`
+                : null,
+          }
+        : null,
       gallery: {
         ...gallery,
         modelAssetUrl: gallery.modelAssetId ? `/api/assets/${gallery.modelAssetId}/file` : null,

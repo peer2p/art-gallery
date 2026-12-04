@@ -1882,7 +1882,18 @@ function renderMasterForm(
 
   if (section === 'gallerists') {
     const theme = (selected?.themeConfig ?? {}) as Record<string, unknown>;
+    const seo = (selected?.seoConfig ?? {}) as Record<string, unknown>;
     const logoUrl = typeof selected?.logoUrl === 'string' ? selected.logoUrl : '';
+    const seoOgImageUrl =
+      typeof selected?.seoOgImageUrl === 'string'
+        ? selected.seoOgImageUrl
+        : typeof seo.ogImageAssetId === 'string' && seo.ogImageAssetId
+          ? `/api/assets/${seo.ogImageAssetId}/file`
+          : '';
+    const seoSocialLinksText = Array.isArray(seo.socialLinks)
+      ? (seo.socialLinks as unknown[]).map((u) => String(u)).join('\n')
+      : '';
+    const seoIndexingEnabled = seo.indexingEnabled !== false;
     const rawRadius = Number(theme.borderRadiusPx);
     const borderRadiusPx = Number.isFinite(rawRadius) ? rawRadius : 10;
     return `
@@ -1925,6 +1936,55 @@ function renderMasterForm(
         <fieldset class="bo-fieldset">
           <legend>${escapeHtml(t('backoffice.gallerists.legalSection'))}</legend>
           <div class="bo-field"><label>${escapeHtml(t('backoffice.gallerists.imprintHtml'))}</label>${renderHtmlEditorField('imprintHtml', String(selected?.imprintHtml ?? ''), t)}</div>
+        </fieldset>
+
+        <fieldset class="bo-fieldset">
+          <legend>${escapeHtml(t('backoffice.gallerists.seoSection'))}</legend>
+          <div class="bo-row bo-row--2">
+            <div class="bo-field">
+              <label>${escapeHtml(t('backoffice.gallerists.seoMetaTitle'))}</label>
+              <input name="seoMetaTitle" maxlength="160" placeholder="${escapeHtml(t('backoffice.gallerists.seoMetaTitlePlaceholder'))}" value="${escapeHtml(String(seo.metaTitle ?? ''))}" />
+            </div>
+            <div class="bo-field">
+              <label>${escapeHtml(t('backoffice.gallerists.seoTitleTemplate'))}</label>
+              <input name="seoTitleTemplate" maxlength="120" placeholder="${escapeHtml(t('backoffice.gallerists.seoTitleTemplatePlaceholder'))}" value="${escapeHtml(String(seo.titleTemplate ?? ''))}" />
+              <small class="bo-field-hint">${escapeHtml(t('backoffice.gallerists.seoTitleTemplateHint'))}</small>
+            </div>
+          </div>
+          <div class="bo-field">
+            <label>${escapeHtml(t('backoffice.gallerists.seoMetaDescription'))}</label>
+            <textarea name="seoMetaDescription" rows="2" maxlength="320" placeholder="${escapeHtml(t('backoffice.gallerists.seoMetaDescriptionPlaceholder'))}">${escapeHtml(String(seo.metaDescription ?? ''))}</textarea>
+            <small class="bo-field-hint">${escapeHtml(t('backoffice.gallerists.seoMetaDescriptionHint'))}</small>
+          </div>
+          <div class="bo-field">
+            <label>${escapeHtml(t('backoffice.gallerists.seoOgImageFile'))}</label>
+            ${renderFileDropzone({
+              name: 'seoOgImageFile',
+              accept: 'image/*',
+              currentImageUrl: seoOgImageUrl,
+              currentLabel: String(selected?.title || t('backoffice.gallerists.seoOgImageFile')),
+              t,
+            })}
+            <small class="bo-field-hint">${escapeHtml(t('backoffice.gallerists.seoOgImageHint'))}</small>
+          </div>
+          <div class="bo-row bo-row--2">
+            <div class="bo-field">
+              <label>${escapeHtml(t('backoffice.gallerists.seoSocialLinks'))}</label>
+              <textarea name="seoSocialLinks" rows="3" placeholder="${escapeHtml(t('backoffice.gallerists.seoSocialLinksPlaceholder'))}">${escapeHtml(seoSocialLinksText)}</textarea>
+              <small class="bo-field-hint">${escapeHtml(t('backoffice.gallerists.seoSocialLinksHint'))}</small>
+            </div>
+            <div class="bo-field">
+              <label>${escapeHtml(t('backoffice.gallerists.seoTwitterHandle'))}</label>
+              <input name="seoTwitterHandle" maxlength="60" placeholder="${escapeHtml(t('backoffice.gallerists.seoTwitterHandlePlaceholder'))}" value="${escapeHtml(String(seo.twitterHandle ?? ''))}" />
+              <div class="bo-checkbox-row" style="margin-top:12px;">
+                <label>
+                  <input name="seoIndexingEnabled" type="checkbox" ${seoIndexingEnabled ? 'checked' : ''} />
+                  ${escapeHtml(t('backoffice.gallerists.seoIndexingEnabled'))}
+                </label>
+              </div>
+              <small class="bo-field-hint">${escapeHtml(t('backoffice.gallerists.seoIndexingEnabledHint'))}</small>
+            </div>
+          </div>
         </fieldset>
 
         <fieldset class="bo-fieldset">
@@ -2426,6 +2486,35 @@ function renderMasterForm(
           </div>
         </details>
       </fieldset>
+
+      ${(() => {
+        const exSeo = (selected?.seoConfig ?? {}) as Record<string, unknown>;
+        const hasExSeo = Boolean(exSeo.metaTitle || exSeo.metaDescription || exSeo.noIndex);
+        return `
+      <details class="bo-details" ${hasExSeo ? 'open' : ''}>
+        <summary>
+          <span>${escapeHtml(t('backoffice.exhibitions.seoSection'))}</span>
+          <span class="bo-details-tag">${escapeHtml(t('backoffice.forms.optionalTag'))}</span>
+        </summary>
+        <div class="bo-details-body">
+          <div class="bo-field">
+            <label>${escapeHtml(t('backoffice.exhibitions.seoMetaTitle'))}</label>
+            <input name="seoMetaTitle" maxlength="160" placeholder="${escapeHtml(t('backoffice.exhibitions.seoMetaTitlePlaceholder'))}" value="${escapeHtml(String(exSeo.metaTitle ?? ''))}" />
+          </div>
+          <div class="bo-field">
+            <label>${escapeHtml(t('backoffice.exhibitions.seoMetaDescription'))}</label>
+            <textarea name="seoMetaDescription" rows="2" maxlength="320" placeholder="${escapeHtml(t('backoffice.exhibitions.seoMetaDescriptionPlaceholder'))}">${escapeHtml(String(exSeo.metaDescription ?? ''))}</textarea>
+          </div>
+          <div class="bo-checkbox-row">
+            <label>
+              <input name="seoNoIndex" type="checkbox" ${exSeo.noIndex === true ? 'checked' : ''} />
+              ${escapeHtml(t('backoffice.exhibitions.seoNoIndex'))}
+            </label>
+          </div>
+          <small class="bo-field-hint">${escapeHtml(t('backoffice.exhibitions.seoNoIndexHint'))}</small>
+        </div>
+      </details>`;
+      })()}
 
       <div class="bo-form-actions">
         <button type="submit" class="bo-btn bo-btn--primary">${escapeHtml(submitLabel)}</button>
@@ -3187,6 +3276,17 @@ async function buildFormPayload(
       const uploaded = await api.uploadAsset(logoFile, 'image');
       logoAssetId = uploaded.id;
     }
+    const prevSeo = (selected?.seoConfig ?? {}) as Record<string, unknown>;
+    const seoOgImageFile = fd.get('seoOgImageFile') as File | null;
+    let ogImageAssetId = (prevSeo.ogImageAssetId as string | null) ?? null;
+    if (seoOgImageFile && seoOgImageFile.size > 0) {
+      const uploaded = await api.uploadAsset(seoOgImageFile, 'image');
+      ogImageAssetId = uploaded.id;
+    }
+    const socialLinks = String(fd.get('seoSocialLinks') || '')
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter((line) => line.length > 0);
     const prevTheme = (selected?.themeConfig ?? {}) as Record<string, unknown>;
     const rawRadius = Number(fd.get('borderRadiusPx'));
     const borderRadiusPx = Number.isFinite(rawRadius) ? Math.max(0, Math.min(32, Math.round(rawRadius))) : 10;
@@ -3203,6 +3303,15 @@ async function buildFormPayload(
       website: fd.get('website') ? String(fd.get('website')).trim() : null,
       imprintHtml: String(fd.get('imprintHtml') || ''),
       isActive: true,
+      seoConfig: {
+        metaTitle: fd.get('seoMetaTitle') ? String(fd.get('seoMetaTitle')).trim() || null : null,
+        metaDescription: fd.get('seoMetaDescription') ? String(fd.get('seoMetaDescription')).trim() || null : null,
+        titleTemplate: fd.get('seoTitleTemplate') ? String(fd.get('seoTitleTemplate')).trim() || null : null,
+        ogImageAssetId,
+        indexingEnabled: fd.get('seoIndexingEnabled') === 'on',
+        socialLinks,
+        twitterHandle: fd.get('seoTwitterHandle') ? String(fd.get('seoTwitterHandle')).trim() || null : null,
+      },
       themeConfig: {
         ...prevTheme,
         backgroundColor: String(fd.get('backgroundColor')),
@@ -3370,6 +3479,11 @@ async function buildFormPayload(
       guidedTourTurnSpeedDegPerSec,
       guidedTourTurnArcMeters,
       tourOrderMode,
+    },
+    seoConfig: {
+      metaTitle: fd.get('seoMetaTitle') ? String(fd.get('seoMetaTitle')).trim() || null : null,
+      metaDescription: fd.get('seoMetaDescription') ? String(fd.get('seoMetaDescription')).trim() || null : null,
+      noIndex: fd.get('seoNoIndex') === 'on',
     },
   };
 }

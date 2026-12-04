@@ -16,7 +16,9 @@ import type {
   AssetVariants,
   CommerceSettings,
   ExhibitionSceneConfig,
+  ExhibitionSeoConfig,
   ExhibitionThemeConfig,
+  GalleristSeoConfig,
   GalleryModelMetadata,
   MaterialConfig,
   OAuthConfig,
@@ -269,6 +271,7 @@ export const exhibitions = pgTable('exhibitions', {
   purchaseTermsOverride: jsonb('purchase_terms_override').$type<PurchaseTermsConfig>(),
   themeConfig: jsonb('theme_config').$type<ExhibitionThemeConfig>().notNull(),
   sceneConfig: jsonb('scene_config').$type<ExhibitionSceneConfig>().notNull(),
+  seoConfig: jsonb('seo_config').$type<ExhibitionSeoConfig>(),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
 });
@@ -407,6 +410,7 @@ export const gallerists = pgTable('gallerists', {
   imprintHtml: text('imprint_html').notNull().default(''),
   isActive: boolean('is_active').notNull().default(true),
   themeConfig: jsonb('theme_config').$type<ExhibitionThemeConfig>().notNull(),
+  seoConfig: jsonb('seo_config').$type<GalleristSeoConfig>(),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
 });

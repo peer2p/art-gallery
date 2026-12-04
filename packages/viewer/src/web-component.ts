@@ -10,6 +10,7 @@ import { sortPlacementsForTour, type GuidedTourState } from './scene/CameraTourC
 import { GalleryEngine } from './scene/GalleryEngine.js';
 import { prefersReducedMotion } from './scene/SceneIntro.js';
 import { isVrSupported } from './scene/vrSupport.js';
+import { applyClientSeoHead, buildClientExhibitionSeo } from './seo.js';
 import type { ExhibitionPayload } from './types.js';
 import { ArtworkModal } from './ui/ArtworkModal.js';
 import { applyExhibitionTheme } from './ui/dialogUtils.js';
@@ -83,6 +84,17 @@ export class ArtGalleryElement extends HTMLElement {
 
     applyExhibitionTheme(this, this.payload.exhibition.themeConfig);
 
+    if (
+      this.hasAttribute('update-seo') &&
+      typeof document !== 'undefined' &&
+      typeof window !== 'undefined'
+    ) {
+      applyClientSeoHead(
+        buildClientExhibitionSeo(this.payload, window.location.origin, t('common.appName')),
+        document,
+      );
+    }
+
     const rawTourSpeed = this.payload.exhibition.sceneConfig.guidedTourSpeed;
     const guidedTourSpeed =
       typeof rawTourSpeed === 'number' && Number.isFinite(rawTourSpeed)
@@ -108,6 +120,20 @@ export class ArtGalleryElement extends HTMLElement {
     const safeSubtitle = this.payload.exhibition.subtitle
       ? escapeHtml(this.payload.exhibition.subtitle)
       : '';
+    const safeDescription = this.payload.exhibition.description
+      ? escapeHtml(this.payload.exhibition.description)
+      : '';
+    const semanticWorksHtml = this.payload.placements
+      .map((placement) => {
+        const workTitle = escapeHtml(placement.artwork.title);
+        const artistName = placement.artist?.name ? ` — ${escapeHtml(placement.artist.name)}` : '';
+        const metaParts = [placement.artwork.year, placement.artwork.medium]
+          .filter((v): v is string => Boolean(v))
+          .map(escapeHtml)
+          .join(', ');
+        return `<li>${workTitle}${artistName}${metaParts ? ` (${metaParts})` : ''}</li>`;
+      })
+      .join('');
 
     this.innerHTML = `
       <div class="ag-stage ag-stage--loading">
@@ -177,6 +203,10 @@ export class ArtGalleryElement extends HTMLElement {
             <p class="ag-curtain-status">${escapeHtml(t('viewer.preparingExhibition'))}</p>
           </div>
         </div>
+        <section class="ag-sr-only" aria-label="${safeTitle}">
+          ${safeDescription ? `<p>${safeDescription}</p>` : ''}
+          ${semanticWorksHtml ? `<ul>${semanticWorksHtml}</ul>` : ''}
+        </section>
       </div>
     `;
 

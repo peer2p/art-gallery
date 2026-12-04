@@ -1,4 +1,5 @@
 import { renderIcon, renderPropertyIcon, sanitizeHtml, type Translator } from '@art-gallery/shared';
+import { applyClientSeoHead, buildClientHomepageSeo } from '../seo.js';
 import type { ExhibitionListItem, PublicGallerist } from '../types.js';
 import { applyExhibitionTheme } from './dialogUtils.js';
 
@@ -41,6 +42,12 @@ export async function renderExhibitionDirectory(
 
   const pageTitle = gallerist?.title || t('viewer.directoryTitle');
   const pageSubtitle = gallerist?.subtitle || t('viewer.directorySubtitle');
+  if (typeof document !== 'undefined' && typeof window !== 'undefined') {
+    applyClientSeoHead(
+      buildClientHomepageSeo(gallerist, exhibitions, window.location.origin, pageTitle, pageSubtitle),
+      document,
+    );
+  }
   const introHtml = gallerist?.introHtml ? sanitizeHtml(gallerist.introHtml) : '';
   const imprintHtml = gallerist?.imprintHtml ? sanitizeHtml(gallerist.imprintHtml) : '';
   const hasContact = Boolean(
@@ -53,7 +60,7 @@ export async function renderExhibitionDirectory(
   );
 
   container.innerHTML = `
-    <div class="ag-directory">
+    <main class="ag-directory">
       ${
         setupRequired
           ? `<section class="ag-onboarding-banner" role="region" aria-label="${escapeHtml(t('viewer.onboarding.setupBannerTitle'))}">
@@ -95,17 +102,21 @@ export async function renderExhibitionDirectory(
                 .map(
                   (ex) => `
                 <article class="ag-ex-card">
-                  <div class="ag-ex-poster" ${ex.posterUrl ? `style="background-image:url('${ex.posterUrl}')"` : ''}>
-                    ${!ex.posterUrl ? `<span>${escapeHtml(ex.title)}</span>` : ''}
+                  <div class="ag-ex-poster${ex.posterUrl ? ' ag-ex-poster--has-img' : ''}">
+                    ${
+                      ex.posterUrl
+                        ? `<img class="ag-ex-poster-img" src="${escapeHtml(ex.posterUrl)}" alt="${escapeHtml(ex.title)}" loading="lazy" decoding="async" />`
+                        : `<span>${escapeHtml(ex.title)}</span>`
+                    }
                   </div>
                   <div class="ag-ex-content">
                     <h2>${escapeHtml(ex.title)}</h2>
                     ${ex.subtitle ? `<p class="ag-ex-sub">${escapeHtml(ex.subtitle)}</p>` : ''}
                     <p class="ag-ex-desc">${escapeHtml(ex.description)}</p>
-                    <button type="button" class="ag-btn ag-btn--primary" data-open-slug="${escapeHtml(ex.slug)}">
+                    <a class="ag-btn ag-btn--primary" href="/${encodeURIComponent(ex.slug)}" data-open-slug="${escapeHtml(ex.slug)}">
                       ${renderIcon('door-open', { size: 17 })}
                       <span>${escapeHtml(t('viewer.enterExhibition'))}</span>
-                    </button>
+                    </a>
                   </div>
                 </article>
               `,
@@ -154,13 +165,19 @@ export async function renderExhibitionDirectory(
             </footer>`
           : ''
       }
-    </div>
+    </main>
   `;
 
-  container.querySelectorAll<HTMLButtonElement>('[data-open-slug]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const slug = btn.dataset.openSlug;
-      if (slug) onSelectSlug(slug);
+  container.querySelectorAll<HTMLAnchorElement>('[data-open-slug]').forEach((link) => {
+    link.addEventListener('click', (event) => {
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) {
+        return;
+      }
+      const slug = link.dataset.openSlug;
+      if (slug) {
+        event.preventDefault();
+        onSelectSlug(slug);
+      }
     });
   });
 
