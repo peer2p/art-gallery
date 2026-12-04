@@ -1,6 +1,6 @@
 import Quill from 'quill';
 import 'quill/dist/quill.snow.css';
-import { sanitizeHtml, type Translator } from '@art-gallery/shared';
+import { formatRichTextHtml, sanitizeHtml, type Translator } from '@art-gallery/shared';
 
 function escapeHtml(input: string): string {
   return input
@@ -11,10 +11,21 @@ function escapeHtml(input: string): string {
     .replaceAll("'", '&#39;');
 }
 
-export function renderHtmlEditorField(name: string, initialHtml: string, t: Translator): string {
+export interface RenderHtmlEditorOptions {
+  /** Optional extra action buttons rendered in the same row as the HTML source toggle. */
+  actionsHtml?: string;
+}
+
+export function renderHtmlEditorField(
+  name: string,
+  initialHtml: string,
+  t: Translator,
+  options?: RenderHtmlEditorOptions,
+): string {
   return `
     <div class="bo-html-editor" data-html-editor data-field-name="${escapeHtml(name)}">
       <div class="bo-html-editor-bar">
+        ${options?.actionsHtml ?? ''}
         <button type="button" class="bo-btn bo-btn--secondary bo-btn--sm" data-html-toggle-source>
           ${escapeHtml(t('backoffice.htmlEditor.sourceToggle'))}
         </button>
@@ -45,6 +56,27 @@ export function normalizeQuillHtml(rawHtml: string): string {
 }
 
 const editorInserters = new WeakMap<HTMLElement, (text: string) => void>();
+const editorSetters = new WeakMap<HTMLElement, (html: string) => void>();
+
+/**
+ * Replaces the entire HTML content of a bound HTML editor (syncing both the visual Quill view
+ * and the underlying `<textarea>` used for `FormData` submission).
+ */
+export function setHtmlEditorValue(root: ParentNode, fieldName: string, html: string): boolean {
+  const wrapper = root.querySelector<HTMLElement>(`[data-html-editor][data-field-name="${fieldName}"]`);
+  if (!wrapper) return false;
+  const setter = editorSetters.get(wrapper);
+  if (setter) {
+    setter(html);
+    return true;
+  }
+  const textarea = wrapper.querySelector<HTMLTextAreaElement>('[data-html-textarea]');
+  if (!textarea) return false;
+  textarea.value = normalizeQuillHtml(formatRichTextHtml(html));
+  textarea.dispatchEvent(new Event('input', { bubbles: true }));
+  textarea.focus();
+  return true;
+}
 
 /**
  * Inserts plain text (e.g. a template placeholder like `{{artistName}}`) at the current cursor
@@ -102,7 +134,7 @@ export function bindHtmlEditors(root: ParentNode, t: Translator): void {
       return;
     }
 
-    const initial = normalizeQuillHtml(textarea.value);
+    const initial = normalizeQuillHtml(formatRichTextHtml(textarea.value));
     if (initial) {
       quill.clipboard.dangerouslyPasteHTML(initial);
       textarea.value = initial;
@@ -116,6 +148,27 @@ export function bindHtmlEditors(root: ParentNode, t: Translator): void {
     quill.on('text-change', syncFromQuill);
 
     let showingSource = false;
+
+    editorSetters.set(wrapper, (html: string) => {
+      const safe = normalizeQuillHtml(formatRichTextHtml(html));
+      if (showingSource || !quill) {
+        textarea.value = safe;
+        textarea.dispatchEvent(new Event('input', { bubbles: true }));
+        textarea.focus();
+      } else {
+        quill.setText('');
+        if (safe) {
+          quill.clipboard.dangerouslyPasteHTML(safe);
+        }
+        syncFromQuill();
+        textarea.dispatchEvent(new Event('input', { bubbles: true }));
+        try {
+          quill.focus();
+        } catch {
+          // Ignore focus errors in minimal DOM environments (e.g. jsdom without Range.getBoundingClientRect)
+        }
+      }
+    });
 
     editorInserters.set(wrapper, (text: string) => {
       if (showingSource || !quill) {

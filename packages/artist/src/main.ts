@@ -18,6 +18,10 @@ import {
 import { bindFileDropzones, renderFileDropzone } from '../../backoffice/src/fileDropzone.js';
 import { bindHtmlEditors, renderHtmlEditorField } from '../../backoffice/src/htmlEditor.js';
 import { bindArtworkFormControls } from '../../backoffice/src/artworkForm.js';
+import {
+  bindGenerateArtworkDescriptionButton,
+  renderGenerateDescriptionButton,
+} from '../../backoffice/src/aiArtworkDescription.js';
 import { mountArtworkImageEditor } from '../../backoffice/src/artworkImageEditor.js';
 import {
   classifyArtworkFile,
@@ -872,8 +876,10 @@ async function renderPortalShell(root: HTMLElement): Promise<void> {
           </fieldset>
 
           <div class="bo-field" data-artwork-for="any">
-            <label>${escapeHtml(t('backoffice.exhibitions.description'))}</label>
-            <textarea name="description" rows="3">${escapeHtml(editingArtwork?.description ?? '')}</textarea>
+            <label>${escapeHtml(t('backoffice.artworks.description'))}</label>
+            ${renderHtmlEditorField('description', editingArtwork?.description ?? '', t, {
+              actionsHtml: renderGenerateDescriptionButton(t, { hidden: true }),
+            })}
           </div>
 
           <div class="ap-row" data-artwork-for="any">
@@ -923,7 +929,29 @@ async function renderPortalShell(root: HTMLElement): Promise<void> {
 
     const form = main.querySelector<HTMLFormElement>('[data-artwork-form]')!;
     activeDropzoneCleanup = bindFileDropzones(main, t);
+    bindHtmlEditors(main, t);
     bindArtworkFormControls(form);
+    bindGenerateArtworkDescriptionButton({
+      form,
+      artworkId: editingArtwork?.id ?? null,
+      primaryAssetId: editingArtwork?.primaryAssetId ?? null,
+      artistId: profileData.artist.id,
+      locale,
+      t,
+      checkConfigured: () => artistApi.getAIStatus().then((s) => s.configured),
+      generate: (payload) => artistApi.generateArtworkDescription(payload),
+      onSuccess: (message) => {
+        statusBanner = message;
+        statusIsError = false;
+        const bannerHost = main.querySelector('.ap-banner');
+        if (bannerHost) {
+          bannerHost.textContent = message;
+        }
+      },
+      onError: (message) => {
+        alert(message);
+      },
+    });
 
     // Bind Backoffice Artwork Image Editor (crop, contrast, saturation) when editing a 2D painting
     if (editingArtwork && editingArtwork.kind !== 'sculpture' && editingArtwork.imageUrl) {

@@ -42,6 +42,7 @@
         <li><a href="#configuration">Environment Variables</a></li>
         <li><a href="#storage-mail-auth">Storage, Auth &amp; Mail</a></li>
         <li><a href="#commerce-analytics-webhooks">Commerce, Telemetry &amp; Webhooks</a></li>
+        <li><a href="#ai-integration">Optional AI Integration</a></li>
         <li><a href="#development">Local Development</a></li>
       </ul>
     </aside>
@@ -360,6 +361,41 @@ NODE_ENV=production node packages/server/dist/index.js</code></pre>
     "buyerEmail": "clara@example.com",
     "markArtworkSold": true
   }'</code></pre>
+
+      <h2 id="ai-integration">Optional AI Integration</h2>
+      <p>
+        AI assistance in <strong>3D Art Gallery</strong> is <strong>strictly opt-in and disabled by default</strong>.
+        No data is sent to any external or local model &mdash; and all AI UI buttons remain hidden &mdash; until an
+        administrator enables and saves a provider under <strong>Backoffice &gt; Settings &gt; LLM Provider &amp; API Endpoint</strong>.
+      </p>
+      <ul>
+        <li>
+          <strong>Supported Protocols &amp; Presets:</strong> Choose a quick preset or configure any custom endpoint
+          using <strong>OpenAI Chat Completions</strong> (<code>/v1/chat/completions</code>),
+          <strong>Anthropic / Claude Messages</strong> (<code>/v1/messages</code>),
+          <strong>Google Gemini Native</strong> (<code>:generateContent</code>),
+          <strong>OpenAI Responses API</strong> (<code>/v1/responses</code>),
+          <strong>Ollama Native</strong> (<code>/api/chat</code> with custom <code>num_ctx</code>), or
+          <strong>Azure OpenAI / AI Foundry</strong> (<code>api-key</code>). Use the built-in model discovery button
+          and <strong>Test Connection</strong> button to verify your configuration before saving.
+        </li>
+        <li>
+          <strong>Server-Side Key Protection &amp; Docker-Ready:</strong> All LLM requests are sent server-side by
+          Fastify over HTTP/HTTPS (no browser CORS restrictions). API keys are stored solely on the server in
+          <code>instance_settings.ai_settings</code> and never sent to browsers, allowing both curators and artists
+          to use enabled AI features without exposing credentials. Both cloud APIs and self-hosted servers (such as
+          an Ollama container on the same Docker network, e.g. <code>http://ollama:11434</code>, or any custom
+          OpenAI-compatible HTTP endpoint) work directly out of the box.
+        </li>
+        <li>
+          <strong>Multimodal Artwork Description Generator:</strong> When AI is enabled, a
+          <strong>Generate with AI</strong> button appears above the artwork description field in both
+          <strong>Backoffice &gt; Artworks</strong> and <strong>Artist Portal &gt; My Artworks</strong>. It sends the
+          artwork metadata, the artist&rsquo;s biography, the resized artwork image (Vision), and your gallery&rsquo;s
+          optional <strong>User Prompt Suffix</strong> (configured in Settings to define tone, length, and curatorial
+          style) to the LLM. The generated draft is placed into the textarea for review and manual editing before saving.
+        </li>
+      </ul>
 
       <h2 id="development">Local Development</h2>
       <p>

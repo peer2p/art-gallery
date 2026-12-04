@@ -1,4 +1,5 @@
 export * from './schemas.js';
+export * from './ai.js';
 export * from './commerce.js';
 export * from './analytics.js';
 export * from './alert.js';

@@ -118,8 +118,9 @@ export function mountActivityBanner(tracker: ActivityTracker, host: HTMLElement)
   el.setAttribute('aria-live', 'polite');
   el.hidden = true;
 
-  const spinner = document.createElement('progress');
+  const spinner = document.createElement('span');
   spinner.className = 'bo-spinner';
+  spinner.setAttribute('aria-hidden', 'true');
 
   const text = document.createElement('span');
   text.className = 'bo-activity-text';
@@ -138,7 +139,6 @@ export function mountActivityBanner(tracker: ActivityTracker, host: HTMLElement)
     el.hidden = false;
     el.dataset.state = 'busy';
     text.textContent = state.message;
-    spinner.setAttribute('aria-label', state.message);
   });
 
   return () => {
@@ -160,9 +160,9 @@ export function setButtonBusy(button: HTMLButtonElement | null, busyLabel: strin
   button.setAttribute('aria-busy', 'true');
   button.textContent = '';
 
-  const spinner = document.createElement('progress');
+  const spinner = document.createElement('span');
   spinner.className = 'bo-spinner bo-spinner--sm';
-  spinner.setAttribute('aria-label', busyLabel);
+  spinner.setAttribute('aria-hidden', 'true');
 
   const labelSpan = document.createElement('span');
   labelSpan.textContent = busyLabel;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { sanitizeHtml, stripHtmlTags } from './html.js';
+import { formatRichTextHtml, sanitizeHtml, stripHtmlTags } from './html.js';
 
 describe('sanitizeHtml', () => {
   it('preserves safe formatting markup', () => {
@@ -27,5 +27,23 @@ describe('stripHtmlTags', () => {
   it('returns empty string for empty or tag-only HTML', () => {
     expect(stripHtmlTags('')).toBe('');
     expect(stripHtmlTags('<p><br></p>')).toBe('');
+  });
+});
+
+describe('formatRichTextHtml', () => {
+  it('sanitizes existing HTML markup without altering safe tags', () => {
+    expect(formatRichTextHtml('<p>Warm <strong>ochre</strong> tones.</p><script>alert(1)</script>')).toBe(
+      '<p>Warm <strong>ochre</strong> tones.</p>',
+    );
+  });
+
+  it('wraps legacy plain-text paragraphs into <p> elements', () => {
+    expect(formatRichTextHtml('First paragraph.\nLine two.\n\nSecond paragraph & notes.')).toBe(
+      '<p>First paragraph.<br>Line two.</p><p>Second paragraph &amp; notes.</p>',
+    );
+  });
+
+  it('returns empty string for blank input', () => {
+    expect(formatRichTextHtml('   ')).toBe('');
   });
 });

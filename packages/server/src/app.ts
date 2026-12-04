@@ -24,6 +24,7 @@ import { registerAnalyticsRoutes } from './routes/analytics.js';
 import { registerInboundWebhookRoutes } from './routes/webhooksInbound.js';
 import { registerStripeCheckoutRoutes } from './routes/stripeCheckout.js';
 import { registerArtistRoutes } from './routes/artist.js';
+import { registerAIRoutes } from './routes/ai.js';
 import { registerPublicRoutes } from './routes/public.js';
 
 export interface BuildAppOptions {
@@ -79,6 +80,7 @@ export async function buildApp(config: AppConfig, options: BuildAppOptions = {})
   registerInboundWebhookRoutes(app, db, config);
   registerStripeCheckoutRoutes(app, db, config, mailer);
   registerArtistRoutes(app, db, storage, config);
+  registerAIRoutes(app, db, storage, config);
   registerPublicRoutes(app, db, config, mailer);
 
   // Automatic migrations, first-admin onboarding, and starter dataset in non-test environments

@@ -1529,100 +1529,58 @@ hr {
   initial-value:  bo-progress-dash 3s ease-in-out infinite;
 }
 
-progress.bo-spinner:indeterminate::-webkit-progress-bar,
-progress.bo-spinner:indeterminate::-webkit-progress-value,
-progress.bo-spinner:indeterminate::-moz-progress-bar,
-progress.bo-spinner:indeterminate::slider-fill {
-  display: none;
-  background: none;
-}
-
-progress.bo-spinner:indeterminate {
-  --_from: calc(90deg + var(--arc-start, 0deg));
-  --_to: calc(90deg + var(--arc-end, 158deg));
+.bo-spinner {
   --size: 18px;
   --thickness: 2.5px;
   --spinner-color: #ffffff;
-  --track-color: rgba(255, 255, 255, 0.25);
-  --spinner-duration: 1.2s;
-  --_used-spinner-duration: var(--spinner-duration);
+  --track-color: rgba(255, 255, 255, 0.28);
+  --spinner-duration: 0.8s;
 
   display: inline-block;
-  position: relative;
   width: var(--size);
   height: var(--size);
   flex-shrink: 0;
   border-radius: 50%;
-  appearance: none;
-  background: conic-gradient(
-      from var(--_from),
-      var(--spinner-color) calc(var(--_to) - var(--_from)),
-      transparent 0
-    )
-    var(--track-color);
-
-  @supports (background-clip: border-area) {
-    background-clip: border-area;
-    border: var(--thickness) solid transparent;
-    background-origin: border-box;
-  }
-
-  @supports not (background-clip: border-area) {
-    --clip-boundary: calc(100% - var(--thickness));
-    mask-image: radial-gradient(
-      farthest-side,
-      transparent var(--clip-boundary),
-      black var(--clip-boundary)
-    );
-    border: 0;
-  }
-
-  @media (forced-colors: active) {
-    forced-color-adjust: none;
-    --spinner-color: CanvasText;
-    --track-color: Canvas;
-  }
-
-  animation:
-    bo-progress-spin var(--_used-spinner-duration) linear infinite
-    var(--progress-dash-animation, );
+  background: transparent;
+  border: var(--thickness) solid var(--track-color);
+  border-top-color: var(--spinner-color);
+  animation: bo-progress-spin var(--spinner-duration) linear infinite;
 }
 
-progress.bo-spinner.bo-spinner--sm:indeterminate {
+.bo-spinner.bo-spinner--sm {
   --size: 14px;
   --thickness: 2px;
 }
 
-progress.bo-spinner[hidden] {
+.bo-btn--secondary .bo-spinner {
+  --spinner-color: #f59e0b;
+  --track-color: rgba(245, 158, 11, 0.25);
+}
+
+.bo-btn[data-ai-generate-description][aria-busy='true'] {
+  background: #f59e0b;
+  color: #ffffff;
+  opacity: 1;
+}
+
+.bo-btn[data-ai-generate-description][aria-busy='true'] .bo-spinner {
+  --spinner-color: #ffffff;
+  --track-color: rgba(255, 255, 255, 0.35);
+}
+
+.bo-spinner[hidden] {
   display: none;
 }
 
 @keyframes bo-progress-spin {
   to {
-    rotate: 1turn;
-  }
-}
-
-@keyframes bo-progress-dash {
-  from {
-    --arc-start: 0deg;
-    --arc-end: 3deg;
-  }
-  50% {
-    --arc-start: 100deg;
-    --arc-end: 358deg;
-  }
-  to {
-    --arc-start: 360deg;
-    --arc-end: 363deg;
+    transform: rotate(360deg);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  progress.bo-spinner:indeterminate {
-    --_used-spinner-duration: 6s;
-    --progress-dash-animation: ;
-    --arc-end: 158deg;
+  .bo-spinner {
+    --spinner-duration: 2.5s;
   }
 }
 
@@ -1987,7 +1945,10 @@ progress.bo-spinner[hidden] {
 
 .bo-html-editor-bar {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: flex-end;
+  gap: 8px;
 }
 
 .bo-html-editor .ql-toolbar.ql-snow {
@@ -2013,6 +1974,43 @@ progress.bo-spinner[hidden] {
 .bo-html-source {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 13px;
+}
+
+.bo-prose {
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.bo-prose > :first-child {
+  margin-top: 0;
+}
+
+.bo-prose > :last-child {
+  margin-bottom: 0;
+}
+
+.bo-prose p,
+.bo-prose ul,
+.bo-prose ol,
+.bo-prose blockquote {
+  margin: 0.5em 0;
+}
+
+.bo-prose h2,
+.bo-prose h3 {
+  margin: 0.75em 0 0.35em;
+  font-size: 1.05em;
+  line-height: 1.35;
+}
+
+.bo-prose ul,
+.bo-prose ol {
+  padding-left: 1.35em;
+}
+
+.bo-prose blockquote {
+  padding-left: 10px;
+  border-left: 3px solid #d4d4d8;
 }
 
 /* List Table Controls & Per-Column Filter Row */
@@ -3105,4 +3103,153 @@ progress.bo-spinner[hidden] {
   font-size: 12px;
   color: #52525b;
   line-height: 1.4;
+}
+
+/* --- AI Provider & Endpoint Settings --- */
+
+.bo-ai-presets-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.bo-ai-presets-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.bo-ai-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: #27272a;
+}
+
+.bo-ai-hint {
+  font-size: 12px;
+  color: #71717a;
+}
+
+.bo-ai-quick-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.bo-ai-preset-pill {
+  appearance: none;
+  border: 1px solid #d4d4d8;
+  background: #f4f4f5;
+  color: #27272a;
+  border-radius: 6px;
+  padding: 5px 11px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.bo-ai-preset-pill:hover {
+  background: #e4e4e7;
+  border-color: #a1a1aa;
+}
+
+.bo-ai-preset-pill[data-active='true'] {
+  background: #2563eb;
+  border-color: #2563eb;
+  color: #ffffff;
+}
+
+.bo-ai-info-banner {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.bo-ai-auth-badge {
+  align-self: flex-start;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: #dbeafe;
+  color: #1e40af;
+}
+
+.bo-ai-info-desc {
+  margin: 0;
+  font-size: 12px;
+  color: #1e3a8a;
+  line-height: 1.45;
+}
+
+.bo-ai-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.bo-ai-input-group {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.bo-ai-input-group > input,
+.bo-ai-input-group > select {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.bo-ai-icon-btn {
+  flex: 0 0 auto;
+  padding: 0 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.bo-ai-link-btn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: #2563eb;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0;
+}
+
+.bo-ai-link-btn:hover {
+  text-decoration: underline;
+}
+
+.bo-ai-clear-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  font-size: 12px;
+  color: #71717a;
+  cursor: pointer;
+}
+
+.bo-field-label-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.bo-field-label-bar > label {
+  margin-bottom: 0;
 }

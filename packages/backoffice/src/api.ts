@@ -1,3 +1,10 @@
+import type {
+  AIEndpointProbeInput,
+  AISettingsPublicResponse,
+  AISettingsUpdateInput,
+  GenerateArtworkDescriptionInput,
+} from '@art-gallery/shared';
+
 export interface ApiEntity {
   id: string;
   [key: string]: unknown;
@@ -519,4 +526,28 @@ export const api = {
       };
     }>(`/api/admin/dashboard${qs ? `?${qs}` : ''}`);
   },
+
+  // --- AI Settings & Generation ---
+  getAISettings: () => request<AISettingsPublicResponse>('/api/admin/settings/ai'),
+  saveAISettings: (payload: AISettingsUpdateInput) =>
+    request<AISettingsPublicResponse>('/api/admin/settings/ai', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+  testAIConnection: (payload: AIEndpointProbeInput) =>
+    request<{ ok: boolean; latencyMs: number; model: string; reply?: string; error?: string }>(
+      '/api/admin/settings/ai/test',
+      { method: 'POST', body: JSON.stringify(payload) },
+    ),
+  discoverAIModels: (payload: AIEndpointProbeInput) =>
+    request<{ models: string[] }>('/api/admin/settings/ai/models', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  getAIStatus: () => request<{ configured: boolean; model: string }>('/api/ai/status'),
+  generateArtworkDescription: (payload: GenerateArtworkDescriptionInput) =>
+    request<{ description: string; model: string; usedImage: boolean }>(
+      '/api/admin/ai/generate-artwork-description',
+      { method: 'POST', body: JSON.stringify(payload) },
+    ),
 };

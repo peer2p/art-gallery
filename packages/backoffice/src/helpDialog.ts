@@ -1,7 +1,7 @@
 import { renderIcon, type TranslationKey, type Translator } from '@art-gallery/shared';
 import type { SectionId } from './router.js';
 
-export type HelpTopic = SectionId | 'editor3d';
+export type HelpTopic = SectionId | 'editor3d' | 'ai';
 
 function escapeHtml(input: string): string {
   return input

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
 import { createTranslator } from '@art-gallery/shared';
-import { bindHtmlEditors, normalizeQuillHtml, renderHtmlEditorField } from './htmlEditor.js';
+import { bindHtmlEditors, normalizeQuillHtml, renderHtmlEditorField, setHtmlEditorValue } from './htmlEditor.js';
 
 describe('htmlEditor', () => {
   const t = createTranslator('en');
@@ -28,5 +28,38 @@ describe('htmlEditor', () => {
     );
     expect(normalizeQuillHtml('<p>&nbsp;</p>')).toBe('');
     expect(normalizeQuillHtml('<p><br></p>')).toBe('');
+  });
+
+  it('updates editor content programmatically via setHtmlEditorValue and sanitizes HTML', () => {
+    const form = document.createElement('form');
+    form.innerHTML = renderHtmlEditorField('description', '<p>Initial</p>', t);
+    document.body.appendChild(form);
+
+    bindHtmlEditors(form, t);
+
+    const updated = setHtmlEditorValue(
+      form,
+      'description',
+      '<p>Generated <strong>artwork</strong> description.</p><script>alert(1)</script>',
+    );
+    expect(updated).toBe(true);
+
+    const fd = new FormData(form);
+    const value = String(fd.get('description'));
+    expect(value).toContain('<strong>artwork</strong>');
+    expect(value).not.toContain('<script');
+    form.remove();
+  });
+
+  it('renders optional extra action buttons in the same bar as the HTML source toggle', () => {
+    const html = renderHtmlEditorField('description', '<p>Test</p>', t, {
+      actionsHtml: '<button type="button" data-ai-generate-description>Generate with AI</button>',
+    });
+    const container = document.createElement('div');
+    container.innerHTML = html;
+
+    const bar = container.querySelector('.bo-html-editor-bar');
+    expect(bar?.querySelector('[data-ai-generate-description]')).not.toBeNull();
+    expect(bar?.querySelector('[data-html-toggle-source]')).not.toBeNull();
   });
 });

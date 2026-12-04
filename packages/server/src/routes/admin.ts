@@ -670,7 +670,7 @@ export function registerAdminRoutes(app: FastifyInstance, db: Database, config: 
 
     const [created] = await db
       .insert(artworks)
-      .values({ ...parsed.data, slug })
+      .values({ ...parsed.data, slug, description: sanitizeHtml(parsed.data.description) })
       .returning();
     return reply.status(201).send({
       ...created,
@@ -683,7 +683,11 @@ export function registerAdminRoutes(app: FastifyInstance, db: Database, config: 
     if (!parsed.success) return reply.status(400).send({ error: 'Validation failed', details: parsed.error.flatten() });
     const [updated] = await db
       .update(artworks)
-      .set({ ...parsed.data, updatedAt: new Date() })
+      .set({
+        ...parsed.data,
+        ...(parsed.data.description !== undefined ? { description: sanitizeHtml(parsed.data.description) } : {}),
+        updatedAt: new Date(),
+      })
       .where(eq(artworks.id, request.params.id))
       .returning();
     if (!updated) return reply.status(404).send({ error: 'Artwork not found' });

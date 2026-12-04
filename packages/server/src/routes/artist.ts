@@ -273,6 +273,7 @@ export function registerArtistRoutes(
       .values({
         ...parsed.data,
         artistId,
+        description: sanitizeHtml(parsed.data.description),
         externalBuyUrl: parsed.data.externalBuyUrl || null,
       })
       .returning();
@@ -314,6 +315,7 @@ export function registerArtistRoutes(
       .update(artworks)
       .set({
         ...updateData,
+        ...(updateData.description !== undefined ? { description: sanitizeHtml(updateData.description) } : {}),
         ...(updateData.externalBuyUrl !== undefined ? { externalBuyUrl: updateData.externalBuyUrl || null } : {}),
         updatedAt: new Date(),
       })

@@ -6,6 +6,7 @@ import {
   type Translator,
 } from '@art-gallery/shared';
 import { api } from './api.js';
+import { bindAISettingsCard, renderAISettingsCard } from './aiSettingsSection.js';
 import { bindHelpTriggers, renderHelpButton } from './helpDialog.js';
 import { bindConditionalFieldGroups, enhanceFormAccessibility } from './formUx.js';
 import { showToast } from './toast.js';
@@ -28,9 +29,10 @@ export async function mountSettingsPanel(
   let statusIsError = false;
 
   const render = async () => {
-    const [data, commerce] = await Promise.all([
+    const [data, commerce, aiSettings] = await Promise.all([
       api.getAuthMailSettings(),
       api.getCommerceSettings(),
+      api.getAISettings(),
     ]);
 
     container.innerHTML = `
@@ -287,12 +289,19 @@ export async function mountSettingsPanel(
             <button type="submit" class="bo-btn bo-btn--primary">${renderIcon('save', { size: 15 })} ${escapeHtml(t('common.save'))}</button>
           </div>
         </form>
+
+        ${renderAISettingsCard(aiSettings, t)}
       </div>
     `;
 
     bindHelpTriggers(container, t);
     enhanceFormAccessibility(container);
     bindConditionalFieldGroups(container);
+    bindAISettingsCard(container, aiSettings, t, async () => {
+      statusMsg = t('backoffice.settings.aiSaved');
+      statusIsError = false;
+      await render();
+    });
 
     container.querySelector<HTMLFormElement>('[data-auth-mail-form]')?.addEventListener('submit', async (e) => {
       e.preventDefault();

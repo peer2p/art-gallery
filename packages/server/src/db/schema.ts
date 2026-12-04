@@ -11,6 +11,7 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core';
 import type {
+  AISettings,
   ArtistLink,
   AssetVariants,
   CommerceSettings,
@@ -387,6 +388,7 @@ export const instanceSettings = pgTable('instance_settings', {
   smtpConfig: jsonb('smtp_config').$type<SmtpConfig>(),
   oauthConfig: jsonb('oauth_config').$type<OAuthConfig>(),
   commerceSettings: jsonb('commerce_settings').$type<CommerceSettings>(),
+  aiSettings: jsonb('ai_settings').$type<AISettings>(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
 });
 

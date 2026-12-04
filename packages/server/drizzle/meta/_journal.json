@@ -127,6 +127,13 @@
       "when": 1796337624649,
       "tag": "0017_oval_giant_girl",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1796408180028,
+      "tag": "0018_new_black_cat",
+      "breakpoints": true
     }
   ]
 }

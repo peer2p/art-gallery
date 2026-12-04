@@ -1,4 +1,8 @@
-import type { ProfileCompletenessResult, UploadQualityDiagnostics } from '@art-gallery/shared';
+import type {
+  GenerateArtworkDescriptionInput,
+  ProfileCompletenessResult,
+  UploadQualityDiagnostics,
+} from '@art-gallery/shared';
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const hasJson = init?.body !== undefined && !(init.body instanceof FormData);
@@ -230,4 +234,10 @@ export const artistApi = {
       }>;
     }>('/api/artist/stats-and-sales'),
   getSalesCsvExportUrl: (locale: 'en' | 'de') => `/api/artist/sales/export.csv?locale=${locale}`,
+  getAIStatus: () => request<{ configured: boolean; model: string }>('/api/ai/status'),
+  generateArtworkDescription: (payload: GenerateArtworkDescriptionInput) =>
+    request<{ description: string; model: string; usedImage: boolean }>(
+      '/api/artist/ai/generate-artwork-description',
+      { method: 'POST', body: JSON.stringify(payload) },
+    ),
 };

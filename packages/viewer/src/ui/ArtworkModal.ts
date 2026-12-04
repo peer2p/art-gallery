@@ -1,7 +1,7 @@
-import { marked } from 'marked';
 import {
   appendUtmParams,
   formatCents,
+  formatRichTextHtml,
   renderAlert,
   renderIcon,
   renderPropertyIcon,
@@ -165,7 +165,7 @@ export class ArtworkModal {
           })
         : null;
 
-    const descHtml = marked.parse(artwork.description || '', { async: false }) as string;
+    const descHtml = formatRichTextHtml(artwork.description || '');
     const artistShortBioHtml = artist?.shortBio ? sanitizeHtml(artist.shortBio).trim() : '';
     const artistBioHtml = artist?.bio ? sanitizeHtml(artist.bio).trim() : '';
 
@@ -202,7 +202,7 @@ export class ArtworkModal {
             ${!hidePrices ? `<div><dt class="ag-meta-dt-icon">${renderPropertyIcon('price')} ${escapeHtml(this.t('viewer.metaPriceStatus'))}</dt><dd><strong>${escapeHtml(priceLabel)}</strong></dd></div>` : ''}
           </dl>
 
-          <div class="ag-prose">${descHtml}</div>
+          ${descHtml ? '<div class="ag-prose ag-artwork-description" data-artwork-description></div>' : ''}
           ${placement.curatorialNote ? `<blockquote class="ag-note">${escapeHtml(placement.curatorialNote)}</blockquote>` : ''}
           ${
             artist &&
@@ -378,6 +378,16 @@ export class ArtworkModal {
         </div>
       </div>
     `;
+
+    const descEl = this.dialog.querySelector<HTMLElement>('[data-artwork-description]');
+    if (descEl && descHtml) {
+      const setHtmlFn = (descEl as HTMLElement & { setHTML?: (html: string) => void }).setHTML;
+      if ('setHTML' in Element.prototype && typeof setHtmlFn === 'function') {
+        setHtmlFn.call(descEl, descHtml);
+      } else {
+        descEl.innerHTML = descHtml;
+      }
+    }
 
     if (typeof this.dialog.showModal === 'function') {
       this.dialog.showModal();

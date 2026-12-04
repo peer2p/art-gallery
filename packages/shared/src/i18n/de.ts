@@ -791,7 +791,7 @@ export const de: TranslationDictionary = {
   'backoffice.help.artists.tips': 'Der URL-Slug wird automatisch aus dem Künstlernamen generiert.\nLaden Sie ein Porträtbild über die Dropzone hoch und klicken Sie auf das Vorschaubild für eine Großansicht.\nFügen Sie unter „Externe Links“ Website-, Social-Media- oder Portfolio-Links hinzu.',
   'backoffice.help.artworks.title': 'Kunstwerke-Editor',
   'backoffice.help.artworks.intro': 'Katalogisieren Sie Gemälde (2D) und Skulpturen (3D) mit physischen Abmessungen, Rahmen, Preisen und Verkaufsstatus.',
-  'backoffice.help.artworks.tips': 'Ziehen Sie eine Bild- oder 3D-Modelldatei in die Dropzone; Titel und Slug werden automatisch vorbelegt.\nGeben Sie Breite, Höhe und Tiefe exakt in Zentimetern an, damit das Werk im 3D-Raum maßstabsgetreu erscheint.\nNutzen Sie die Spaltenfilter in der Liste, um nach Künstler, Platzierung, Technik, Maßen oder Verkaufsstatus zu filtern.',
+  'backoffice.help.artworks.tips': 'Ziehen Sie eine Bild- oder 3D-Modelldatei in die Dropzone; Titel und Slug werden automatisch vorbelegt.\nGeben Sie Breite, Höhe und Tiefe exakt in Zentimetern an, damit das Werk im 3D-Raum maßstabsgetreu erscheint.\nWenn die optionale KI-Integration in den Einstellungen aktiviert ist, erscheint über dem Beschreibungsfeld der Button „Mit KI erzeugen“: Die KI analysiert Werkdaten, Künstlerprofil und Werkbild und schlägt einen Text vor, den Sie vor dem Speichern frei anpassen können.\nNutzen Sie die Spaltenfilter in der Liste, um nach Künstler, Platzierung, Technik, Maßen oder Verkaufsstatus zu filtern.',
   'backoffice.help.frames.title': '3D-Rahmen-Editor',
   'backoffice.help.frames.intro': 'Definieren Sie wiederverwendbare prozedurale 3D-Rahmenprofile mit Breite, Tiefe, Passepartout, Glas und PBR-Materialien.',
   'backoffice.help.frames.tips': 'Wählen Sie eine Profilform (Abgeschrägt, Schattenfuge, Flach oder Verziert) und legen Sie Profil- und Passepartoutmaße fest.\nÜber „Material bearbeiten…“ weisen Sie Holz-, Metall- oder eigene Texturen zu.\nWeisen Sie Rahmen als Standard-Rahmen bei Kunstwerken zu.',
@@ -929,9 +929,14 @@ export const de: TranslationDictionary = {
   'backoffice.help.emailTemplates.tips': 'Bearbeiten Sie das Master-HTML-Layout einmalig für ein einheitliches Branding aller E-Mails.\nKlicken Sie auf die Platzhalter-Chips, um dynamische Felder sicher einzufügen.\nPrüfen Sie das Ergebnis mit der Desktop-/Mobil-Vorschau und dem Test-E-Mail-Button.',
   'backoffice.help.settings.title': 'Galerie-Einstellungen',
   'backoffice.help.settings.intro':
-    'Zentrale Konfiguration für SMTP-Mailversand, Single Sign-On (Google OAuth / OpenID Connect), Standard-Währung, USt.-Satz, Galerie-Provision, Standard-Kaufmodalitäten (DE/EN) sowie externe Shop-Webhooks (WordPress / WooCommerce).',
+    'Zentrale Konfiguration für SMTP-Mailversand, Single Sign-On (Google OAuth / OpenID Connect), Standard-Währung, USt.-Satz, Galerie-Provision, Standard-Kaufmodalitäten (DE/EN), externe Shop-Webhooks (WordPress / WooCommerce) sowie die optionale KI-Integration.',
   'backoffice.help.settings.tips':
-    'Hier gespeicherte Werte überschreiben die Umgebungsvariablen aus der .env-Datei.\nLassen Sie Passwort-/Secret-Felder leer, um bestehende Geheimnisse beizubehalten.\nStandard-Provision und USt. gelten als Vorgabe und können pro Künstler oder Ausstellung überschrieben werden.\nNutzen Sie den eingehenden Webhook-Endpunkt samt HMAC-Secret, um externe Shop-Bestellungen (z. B. WooCommerce) automatisch zu synchronisieren.',
+    'Hier gespeicherte Werte überschreiben die Umgebungsvariablen aus der .env-Datei.\nLassen Sie Passwort-/Secret-Felder leer, um bestehende Geheimnisse beizubehalten.\nStandard-Provision und USt. gelten als Vorgabe und können pro Künstler oder Ausstellung überschrieben werden.\nNutzen Sie den eingehenden Webhook-Endpunkt samt HMAC-Secret, um externe Shop-Bestellungen (z. B. WooCommerce) automatisch zu synchronisieren.\nDie KI-Integration ist vollständig optional und standardmäßig deaktiviert. Aktivieren Sie sie nur bei Bedarf für KI-gestützte Funktionen wie die Werkbeschreibungs-Erzeugung.',
+  'backoffice.help.ai.title': 'Optionale KI-Integration (Anbieter & Endpunkt)',
+  'backoffice.help.ai.intro':
+    'Verbinden Sie optional einen Cloud- oder selbst gehosteten HTTP-KI-Anbieter (OpenAI, Claude, Google Gemini, OpenRouter, Azure OpenAI, Ollama, LM Studio, llama.cpp oder beliebige OpenAI-kompatible Endpunkte), um KI-gestützte Workflows zu aktivieren. Die KI-Integration ist standardmäßig deaktiviert — es werden keinerlei Daten an ein Modell gesendet, solange sie nicht hier aktiviert und aktiv ausgelöst wird.',
+  'backoffice.help.ai.tips':
+    'Nutzen Sie die Schnellauswahl oder die Anbieter-Vorlagen, um Protokoll, Endpunkt-URL und Standardmodell automatisch auszufüllen.\nAPI-Schlüssel werden ausschließlich serverseitig gespeichert und niemals an den Browser ausgeliefert; lassen Sie das Feld leer, um einen gespeicherten Schlüssel zu behalten.\nAlle Anfragen laufen serverseitig über HTTP/HTTPS — Cloud-APIs sowie selbst gehostete Server (z. B. Ollama im Docker-Netzwerk oder eigene OpenAI-kompatible HTTP-Endpunkte) funktionieren direkt ohne Browser-CORS-Probleme.\nÜber den „User-Prompt-Suffix (Werkbeschreibungen)“ bestimmen Sie Stil, Tonfall und Länge (z. B. poetischer Ausstellungskatalog-Stil, 3–4 Sätze).\nSobald die KI aktiviert ist, erscheint in Backoffice und Künstlerportal über dem Beschreibungsfeld der Button „Mit KI erzeugen“. Werkdaten, Künstlerinfos und das Werkbild werden gesendet und der erzeugte Text kann vor dem Speichern frei bearbeitet werden.',
 
   // --- Artist Portal (/artist) ---
   'artist.portalTitle': 'Künstlerportal',
@@ -1324,7 +1329,7 @@ export const de: TranslationDictionary = {
   'backoffice.navTooltip.emailTemplates':
     'Gemeinsames E-Mail-Layout und mehrsprachige Vorlagen anpassen, damit alle Benachrichtigungen zu Ihrer Galerie passen.',
   'backoffice.navTooltip.settings':
-    'E-Mail-Versand (SMTP), Single Sign-On, Währung, Steuern, Standard-Provisionen und Shop-Webhooks zentral einrichten.',
+    'E-Mail-Versand (SMTP), Single Sign-On, Währung, Steuern, Standard-Provisionen, Shop-Webhooks und optionale KI-Anbieter zentral einrichten.',
   'backoffice.navTooltip.openArtistPortal':
     'Zum Künstlerportal wechseln, um den Self-Service-Bereich für Künstler anzusehen oder zu testen.',
   'backoffice.navTooltip.openGallery':
@@ -1367,4 +1372,58 @@ export const de: TranslationDictionary = {
   'backoffice.onboarding.stepUsersDesc':
     'Mitarbeiter einladen oder Künstlern Zugang zum Self-Service-Künstlerportal geben.',
   'backoffice.onboarding.dismiss': 'Anleitung ausblenden',
+
+  // AI Integration & Settings
+  'backoffice.settings.aiHeading': 'KI-Anbieter & API-Endpunkt',
+  'backoffice.settings.aiEnabled': 'KI-Funktionen aktivieren (z. B. Werkbeschreibung generieren)',
+  'backoffice.settings.aiTestConnection': 'Verbindung testen',
+  'backoffice.settings.aiTesting': 'Teste...',
+  'backoffice.settings.aiTestSuccess': 'Verbindung erfolgreich ({{model}}, {{ms}} ms)',
+  'backoffice.settings.aiTestFailed': 'Verbindung fehlgeschlagen: {{error}}',
+  'backoffice.settings.aiQuickPresets': 'Schnellauswahl',
+  'backoffice.settings.aiQuickPresetsHint':
+    'Anbieter wählen, um Protokoll, Endpunkt-URL und Standardmodell automatisch auszufüllen.',
+  'backoffice.settings.aiAllPresets': 'Alle Anbieter-Vorlagen',
+  'backoffice.settings.aiPresetGroupNative': 'Native & primäre APIs',
+  'backoffice.settings.aiPresetGroupCloud': 'Cloud & Gateways',
+  'backoffice.settings.aiPresetGroupLocal': 'Lokale & selbst gehostete Server',
+  'backoffice.settings.aiPresetCustom': 'Benutzerdefinierter Endpunkt',
+  'backoffice.settings.aiProtocol': 'API-Protokoll',
+  'backoffice.settings.aiBaseUrl': 'Basis-URL',
+  'backoffice.settings.aiApiKey': 'API-Schlüssel',
+  'backoffice.settings.aiApiKeyOptionalHint': 'Optional (Lokaler Server)',
+  'backoffice.settings.aiApiKeyRequiredHint': 'Erforderlich für Cloud-Anbieter',
+  'backoffice.settings.aiApiKeySavedPlaceholder': '•••••••• (gespeichert — leer lassen zum Behalten)',
+  'backoffice.settings.aiApiKeyClear': 'Gespeicherten API-Schlüssel löschen',
+  'backoffice.settings.aiToggleKeyVisibility': 'API-Schlüssel anzeigen oder verbergen',
+  'backoffice.settings.aiModel': 'Modell',
+  'backoffice.settings.aiCustomModelId': 'Eigene ID...',
+  'backoffice.settings.aiUsePresetList': 'Modellliste...',
+  'backoffice.settings.aiRefreshModels': 'Verfügbare Modelle vom Endpunkt laden',
+  'backoffice.settings.aiModelsLoaded': '{{count}} Modelle vom Endpunkt geladen',
+  'backoffice.settings.aiModelsFailed': 'Modelle konnten nicht geladen werden: {{error}}',
+  'backoffice.settings.aiAzureApiVersion': 'Azure API-Version',
+  'backoffice.settings.aiOllamaNumCtx': 'Ollama Kontextfenster (num_ctx)',
+  'backoffice.settings.aiReasoningEffort': 'Reasoning-Aufwand',
+  'backoffice.settings.aiReasoningEffortDefault': 'Standard',
+  'backoffice.settings.aiVisionMaxDim': 'Max. Bildauflösung (KI-Bildanalyse)',
+  'backoffice.settings.aiVisionMaxDimHint':
+    'Werkbilder werden vor dem Senden an die KI proportional (verzerrungsfrei) verkleinert. Kleinere Werte sind spürbar schneller.',
+  'backoffice.settings.aiVisionMaxDim512': '512 px — Schnell (empfohlen für lokale Modelle)',
+  'backoffice.settings.aiVisionMaxDim768': '768 px — Ausgewogen (Standard)',
+  'backoffice.settings.aiVisionMaxDim1024': '1024 px — Detailreich',
+  'backoffice.settings.aiVisionMaxDim2048': '2048 px — Sehr detailreich (langsamer)',
+  'backoffice.settings.aiPromptsSection': 'Prompt-Stil & Anpassung',
+  'backoffice.settings.aiDescriptionPromptSuffix': 'User-Prompt-Suffix (Werkbeschreibungen)',
+  'backoffice.settings.aiDescriptionPromptSuffixHint':
+    'Wird an den Prompt für Werkbeschreibungen angehängt, um Tonfall, Länge und kuratorischen Stil zu bestimmen.',
+  'backoffice.settings.aiDescriptionPromptSuffixPlaceholder':
+    'z. B. Schreibe im poetischen Ausstellungskatalog-Stil, 3–4 Sätze, mit Fokus auf Farbstimmung und Pinselführung.',
+  'backoffice.settings.aiSaved': 'KI-Einstellungen gespeichert',
+  'ai.generateDescription': 'Mit KI erzeugen',
+  'ai.generatingDescription': 'Wird erzeugt...',
+  'ai.descriptionGenerated': 'Werkbeschreibung erzeugt — bei Bedarf anpassen und speichern.',
+  'ai.descriptionGenerateFailed': 'KI-Erzeugung fehlgeschlagen: {{error}}',
+  'ai.notConfiguredHint': 'Bitte zuerst unter Backoffice → Einstellungen einen KI-Anbieter konfigurieren und aktivieren.',
+  'ai.noImageWarning': 'Noch kein Werkbild vorhanden — Beschreibung wird nur aus den Metadaten erzeugt.',
 };

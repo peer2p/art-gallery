@@ -3,6 +3,7 @@ import './styles.css';
 import {
   createTranslator,
   detectBrowserLocale,
+  formatRichTextHtml,
   GALLERY_ARCHITECTURAL_PRESETS,
   getGalleryArchitecturalPreset,
   initGlobalTooltips,
@@ -41,6 +42,10 @@ import { ListController } from './listController.js';
 import { getArtistPortalUrl, getGalleryUrl } from './urls.js';
 import { stripFileExtension } from './filenameUtils.js';
 import { bindArtworkFormControls } from './artworkForm.js';
+import {
+  bindGenerateArtworkDescriptionButton,
+  renderGenerateDescriptionButton,
+} from './aiArtworkDescription.js';
 import { mountArtworkImageEditor } from './artworkImageEditor.js';
 import {
   bindArtworkAspectRatio,
@@ -1137,7 +1142,7 @@ function renderArtworkPreviewCard(
         <div><dt class="bo-dt-icon">${renderPropertyIcon('defaultPedestal')} ${escapeHtml(t('backoffice.artworks.defaultPedestal'))}</dt><dd>${escapeHtml(String(pedestal?.name ?? t('common.none')))}</dd></div>
         <div><dt class="bo-dt-icon">${renderPropertyIcon('likes')} ${escapeHtml(t('backoffice.artworks.likes'))}</dt><dd>${String(artwork.likesCount ?? 0)}</dd></div>
       </dl>
-      ${artwork.description ? `<p class="bo-muted">${escapeHtml(String(artwork.description))}</p>` : ''}
+      ${artwork.description ? `<div class="bo-prose bo-muted">${formatRichTextHtml(String(artwork.description))}</div>` : ''}
     </aside>
   `;
 }
@@ -2109,7 +2114,12 @@ function renderMasterForm(
               <input name="editionSize" type="number" min="1" step="1" value="${String(selected?.editionSize ?? 1)}" required />
             </div>
           </div>
-          <div class="bo-field" data-artwork-for="any"><label>${escapeHtml(t('backoffice.artworks.description'))}</label><textarea name="description" rows="2">${escapeHtml(String(selected?.description ?? ''))}</textarea></div>
+          <div class="bo-field" data-artwork-for="any">
+            <label>${escapeHtml(t('backoffice.artworks.description'))}</label>
+            ${renderHtmlEditorField('description', String(selected?.description ?? ''), t, {
+              actionsHtml: renderGenerateDescriptionButton(t, { hidden: true }),
+            })}
+          </div>
         </fieldset>
 
         <fieldset class="bo-fieldset" data-artwork-for="any">
@@ -2855,6 +2865,18 @@ function bindMasterFormEvents(
     bindArtworkFormControls(form);
     bindArtworkAspectRatio(form, { initialImageUrl });
     bindImageOptimizationControls(form);
+    bindGenerateArtworkDescriptionButton({
+      form,
+      artworkId: selectedArtwork?.id ?? null,
+      primaryAssetId: typeof selectedArtwork?.primaryAssetId === 'string' ? selectedArtwork.primaryAssetId : null,
+      artistId: typeof selectedArtwork?.artistId === 'string' ? selectedArtwork.artistId : null,
+      locale,
+      t,
+      checkConfigured: () => api.getAIStatus().then((s) => s.configured),
+      generate: (payload) => api.generateArtworkDescription(payload),
+      onSuccess: (message) => showToast({ variant: 'success', message }),
+      onError: (message) => showToast({ variant: 'error', message }),
+    });
 
     const fileInput = form.querySelector<HTMLInputElement>('input[name="assetFile"]');
     fileInput?.addEventListener('change', () => {

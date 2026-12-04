@@ -791,7 +791,7 @@ export const en: TranslationDictionary = {
   'backoffice.help.artists.tips': 'The URL slug is automatically derived from the artist name.\nUpload a portrait image using the dropzone and click the thumbnail to inspect it in full size.\nAdd social media or portfolio links under External Links so visitors can discover more work.',
   'backoffice.help.artworks.title': 'Artworks Editor',
   'backoffice.help.artworks.intro': 'Catalog paintings (2D) and sculptures (3D) with physical dimensions, framing, pricing, and sale status.',
-  'backoffice.help.artworks.tips': 'Drop an image or 3D model file; the title and slug can be pre-filled automatically from the filename or typed title.\nEnter accurate width, height, and depth in centimeters so the artwork renders at true scale in 3D.\nUse the table filters below to filter by artist, placement status, technique, dimensions, or sale status.',
+  'backoffice.help.artworks.tips': 'Drop an image or 3D model file; the title and slug can be pre-filled automatically from the filename or typed title.\nEnter accurate width, height, and depth in centimeters so the artwork renders at true scale in 3D.\nIf optional AI integration is enabled in Settings, click "Generate with AI" above the description field to draft a description from the artwork metadata, artist biography, and image — then review, edit, and save.\nUse the table filters below to filter by artist, placement status, technique, dimensions, or sale status.',
   'backoffice.help.frames.title': '3D Frames Editor',
   'backoffice.help.frames.intro': 'Define reusable procedural 3D frame profiles with custom width, depth, matboard, glass, and PBR surface materials.',
   'backoffice.help.frames.tips': 'Choose a profile shape (Beveled, Shadow Gap, Flat, or Ornate) and configure profile and matboard dimensions.\nClick “Edit Material…” to assign wood, metal, or custom textures to the frame molding.\nAssign created frames as default frames on artworks or override them in the 3D editor.',
@@ -929,9 +929,14 @@ export const en: TranslationDictionary = {
   'backoffice.help.emailTemplates.tips': 'Edit the Master HTML Layout once to apply consistent branding across all outgoing emails.\nClick placeholder chips to insert dynamic fields safely without broken markup.\nUse the Desktop/Mobile preview and Test Email button to verify formatting before saving.',
   'backoffice.help.settings.title': 'Gallery Settings',
   'backoffice.help.settings.intro':
-    'Central configuration for SMTP mail delivery, Single Sign-On (Google OAuth / OpenID Connect), default currency, tax and commission rates, localized purchase modalities, and external shop webhooks (WordPress / WooCommerce).',
+    'Central configuration for SMTP mail delivery, Single Sign-On (Google OAuth / OpenID Connect), default currency, tax and commission rates, localized purchase modalities, external shop webhooks (WordPress / WooCommerce), and optional AI provider integration.',
   'backoffice.help.settings.tips':
-    'Values saved here override environment variables from .env.\nLeave password or secret fields blank to keep existing secrets unchanged.\nConfigure default commission and tax rates once here — you can still override commission per artist or exhibition.\nUse the inbound webhook endpoint and shared HMAC secret to sync completed orders from WordPress/WooCommerce.',
+    'Values saved here override environment variables from .env.\nLeave password or secret fields blank to keep existing secrets unchanged.\nConfigure default commission and tax rates once here — you can still override commission per artist or exhibition.\nUse the inbound webhook endpoint and shared HMAC secret to sync completed orders from WordPress/WooCommerce.\nAI integration is completely optional and disabled by default. Enable it below only if you want AI-assisted features such as artwork description generation.',
+  'backoffice.help.ai.title': 'Optional AI Provider & Endpoint',
+  'backoffice.help.ai.intro':
+    'Connect an optional cloud or self-hosted HTTP LLM provider (OpenAI, Claude, Google Gemini, OpenRouter, Azure OpenAI, Ollama, LM Studio, llama.cpp, or any OpenAI-compatible endpoint) to enable AI-assisted curatorial workflows. AI is disabled by default — no data is sent to any model unless you enable it here and trigger a feature explicitly.',
+  'backoffice.help.ai.tips':
+    'Use Quick Presets or the full provider list to auto-fill protocol, endpoint URL, and default model.\nAPI keys are stored securely on the server and never exposed to the browser; leave the key field blank to keep a saved key.\nAll requests are executed server-side over HTTP/HTTPS, so both cloud APIs and self-hosted servers (e.g. Ollama in Docker or any custom OpenAI-compatible HTTP endpoint) work directly without browser CORS issues.\nUse "User Prompt Suffix (Artwork Descriptions)" to define your gallery’s tone, style, or length rules (e.g. poetic museum-catalogue style, 3–4 sentences).\nOnce enabled, a "Generate with AI" button appears above the artwork description textarea in both the Backoffice and the Artist Portal. It sends the artwork metadata, artist biography, and artwork image to the model so you can review, edit, and save the draft.',
 
   // --- Artist Portal (/artist) ---
   'artist.portalTitle': 'Artist Portal',
@@ -1324,7 +1329,7 @@ export const en: TranslationDictionary = {
   'backoffice.navTooltip.emailTemplates':
     'Customize the shared email layout and localized notification templates so all gallery emails match your brand.',
   'backoffice.navTooltip.settings':
-    'Configure SMTP mail, single sign-on, currency, tax, commission defaults, and shop webhooks centrally.',
+    'Configure SMTP mail, single sign-on, currency, tax, commission defaults, shop webhooks, and optional AI providers centrally.',
   'backoffice.navTooltip.openArtistPortal':
     'Switch to the Artist Portal to view or test the self-service area for artists.',
   'backoffice.navTooltip.openGallery':
@@ -1367,4 +1372,57 @@ export const en: TranslationDictionary = {
   'backoffice.onboarding.stepUsersDesc':
     'Invite staff members or give artists access to the self-service Artist Portal.',
   'backoffice.onboarding.dismiss': 'Hide guide',
+
+  // AI Integration & Settings
+  'backoffice.settings.aiHeading': 'LLM Provider & API Endpoint',
+  'backoffice.settings.aiEnabled': 'Enable AI features (e.g. artwork description generator)',
+  'backoffice.settings.aiTestConnection': 'Test Connection',
+  'backoffice.settings.aiTesting': 'Testing...',
+  'backoffice.settings.aiTestSuccess': 'Connection successful ({{model}}, {{ms}} ms)',
+  'backoffice.settings.aiTestFailed': 'Connection failed: {{error}}',
+  'backoffice.settings.aiQuickPresets': 'Quick Presets',
+  'backoffice.settings.aiQuickPresetsHint': 'Select a provider to auto-fill protocol, endpoint URL, and default model.',
+  'backoffice.settings.aiAllPresets': 'All Provider Presets',
+  'backoffice.settings.aiPresetGroupNative': 'Native & Primary APIs',
+  'backoffice.settings.aiPresetGroupCloud': 'Cloud & Gateways',
+  'backoffice.settings.aiPresetGroupLocal': 'Local & Self-Hosted Servers',
+  'backoffice.settings.aiPresetCustom': 'Custom Endpoint',
+  'backoffice.settings.aiProtocol': 'API Protocol',
+  'backoffice.settings.aiBaseUrl': 'Base URL',
+  'backoffice.settings.aiApiKey': 'API Key',
+  'backoffice.settings.aiApiKeyOptionalHint': 'Optional (local server)',
+  'backoffice.settings.aiApiKeyRequiredHint': 'Required for cloud provider',
+  'backoffice.settings.aiApiKeySavedPlaceholder': '•••••••• (saved — leave blank to keep)',
+  'backoffice.settings.aiApiKeyClear': 'Clear saved API key',
+  'backoffice.settings.aiToggleKeyVisibility': 'Show or hide API key',
+  'backoffice.settings.aiModel': 'Model',
+  'backoffice.settings.aiCustomModelId': 'Custom ID...',
+  'backoffice.settings.aiUsePresetList': 'Preset list...',
+  'backoffice.settings.aiRefreshModels': 'Fetch available models from endpoint',
+  'backoffice.settings.aiModelsLoaded': 'Loaded {{count}} models from endpoint',
+  'backoffice.settings.aiModelsFailed': 'Could not fetch models: {{error}}',
+  'backoffice.settings.aiAzureApiVersion': 'Azure API Version',
+  'backoffice.settings.aiOllamaNumCtx': 'Ollama Context Window (num_ctx)',
+  'backoffice.settings.aiReasoningEffort': 'Reasoning Effort',
+  'backoffice.settings.aiReasoningEffortDefault': 'Default',
+  'backoffice.settings.aiVisionMaxDim': 'Max Image Resolution (Vision)',
+  'backoffice.settings.aiVisionMaxDimHint':
+    'Artwork images are resized proportionally (without distortion) before sending to the AI. Smaller values are noticeably faster.',
+  'backoffice.settings.aiVisionMaxDim512': '512 px — Fast (recommended for local models)',
+  'backoffice.settings.aiVisionMaxDim768': '768 px — Balanced (Default)',
+  'backoffice.settings.aiVisionMaxDim1024': '1024 px — Detailed',
+  'backoffice.settings.aiVisionMaxDim2048': '2048 px — High Detail (slower)',
+  'backoffice.settings.aiPromptsSection': 'Prompt Style & Customization',
+  'backoffice.settings.aiDescriptionPromptSuffix': 'User Prompt Suffix (Artwork Descriptions)',
+  'backoffice.settings.aiDescriptionPromptSuffixHint':
+    'Appended to the artwork description prompt to control tone, length, and curatorial style.',
+  'backoffice.settings.aiDescriptionPromptSuffixPlaceholder':
+    'e.g. Write in an evocative museum-catalogue tone, 3–4 sentences, focusing on color mood and brushwork.',
+  'backoffice.settings.aiSaved': 'AI settings saved',
+  'ai.generateDescription': 'Generate with AI',
+  'ai.generatingDescription': 'Generating...',
+  'ai.descriptionGenerated': 'Artwork description generated — review and save when ready.',
+  'ai.descriptionGenerateFailed': 'AI generation failed: {{error}}',
+  'ai.notConfiguredHint': 'Configure and enable an AI provider in Backoffice → Settings to use this feature.',
+  'ai.noImageWarning': 'No artwork image available yet — description will be generated from metadata only.',
 };

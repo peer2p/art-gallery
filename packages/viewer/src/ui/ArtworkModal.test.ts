@@ -172,6 +172,109 @@ describe('ArtworkModal theming', () => {
     expect(bioEl?.innerHTML).not.toContain('onclick');
   });
 
+  it('renders sanitized HTML artwork descriptions and wraps legacy plain text in paragraphs', () => {
+    const modal = new ArtworkModal('', 'de', createTranslator('de'));
+    modal.open({
+      id: 'pl-desc-html',
+      exhibitionId: 'ex-1',
+      artworkId: 'art-desc-html',
+      surfaceMeshName: null,
+      placementType: 'wall',
+      position: { x: 0, y: 1.5, z: 0 },
+      rotation: { x: 0, y: 0, z: 0 },
+      scaleOverride: 1,
+      spotlightConfig: null,
+      tourOrder: 1,
+      curatorialNote: null,
+      artwork: {
+        id: 'art-desc-html',
+        artistId: 'artist-1',
+        title: 'Lichtspiel',
+        slug: 'lichtspiel',
+        workNumber: null,
+        kind: 'painting',
+        description:
+          '<h3>Komposition</h3><p onclick="evil()">Warme <strong>Goldtöne</strong> treffen auf <em>Indigo</em>.</p><script>alert(1)</script>',
+        year: '2025',
+        medium: 'Öl',
+        edition: null,
+        editionSize: 1,
+        tags: [],
+        widthCm: 100,
+        heightCm: 80,
+        depthCm: 3,
+        primaryAssetUrl: null,
+        galleryAssetUrls: [],
+        saleStatus: 'not_for_sale',
+        priceCents: null,
+        currency: 'EUR',
+        showPrice: false,
+        externalBuyUrl: null,
+        inquiryEnabled: false,
+        likesCount: 0,
+      },
+      artist: null,
+      frame: null,
+      pedestal: null,
+    });
+
+    const descEl = document.body.querySelector('dialog.ag-dialog [data-artwork-description]');
+    expect(descEl).not.toBeNull();
+    expect(descEl?.querySelector('h3')?.textContent).toBe('Komposition');
+    expect(descEl?.querySelector('strong')?.textContent).toBe('Goldtöne');
+    expect(descEl?.querySelector('em')?.textContent).toBe('Indigo');
+    expect(descEl?.innerHTML).not.toContain('<script');
+    expect(descEl?.innerHTML).not.toContain('onclick');
+
+    modal.open({
+      id: 'pl-desc-plain',
+      exhibitionId: 'ex-1',
+      artworkId: 'art-desc-plain',
+      surfaceMeshName: null,
+      placementType: 'wall',
+      position: { x: 0, y: 1.5, z: 0 },
+      rotation: { x: 0, y: 0, z: 0 },
+      scaleOverride: 1,
+      spotlightConfig: null,
+      tourOrder: 2,
+      curatorialNote: null,
+      artwork: {
+        id: 'art-desc-plain',
+        artistId: 'artist-1',
+        title: 'Studie',
+        slug: 'studie',
+        workNumber: null,
+        kind: 'painting',
+        description: 'Erster Absatz.\n\nZweiter Absatz.',
+        year: '2024',
+        medium: 'Acryl',
+        edition: null,
+        editionSize: 1,
+        tags: [],
+        widthCm: 60,
+        heightCm: 50,
+        depthCm: 2,
+        primaryAssetUrl: null,
+        galleryAssetUrls: [],
+        saleStatus: 'not_for_sale',
+        priceCents: null,
+        currency: 'EUR',
+        showPrice: false,
+        externalBuyUrl: null,
+        inquiryEnabled: false,
+        likesCount: 0,
+      },
+      artist: null,
+      frame: null,
+      pedestal: null,
+    });
+
+    const plainDescEl = document.body.querySelector('dialog.ag-dialog [data-artwork-description]');
+    expect(plainDescEl?.querySelectorAll('p')).toHaveLength(2);
+    expect(plainDescEl?.textContent).toContain('Erster Absatz.');
+    expect(plainDescEl?.textContent).toContain('Zweiter Absatz.');
+  });
+
   it('hides prices and external buy buttons in showcase mode while displaying non-commercial notice', () => {
     const modal = new ArtworkModal('', 'de', createTranslator('de'), undefined, {
       commerceMode: 'showcase',

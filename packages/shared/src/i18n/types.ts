@@ -943,6 +943,9 @@ export interface TranslationDictionary {
   'backoffice.help.settings.title': string;
   'backoffice.help.settings.intro': string;
   'backoffice.help.settings.tips': string;
+  'backoffice.help.ai.title': string;
+  'backoffice.help.ai.intro': string;
+  'backoffice.help.ai.tips': string;
 
   'artist.portalTitle': string;
   'artist.nav.dashboard': string;
@@ -1339,6 +1342,56 @@ export interface TranslationDictionary {
   'backoffice.onboarding.stepUsersTitle': string;
   'backoffice.onboarding.stepUsersDesc': string;
   'backoffice.onboarding.dismiss': string;
+
+  // AI Integration & Settings
+  'backoffice.settings.aiHeading': string;
+  'backoffice.settings.aiEnabled': string;
+  'backoffice.settings.aiTestConnection': string;
+  'backoffice.settings.aiTesting': string;
+  'backoffice.settings.aiTestSuccess': string;
+  'backoffice.settings.aiTestFailed': string;
+  'backoffice.settings.aiQuickPresets': string;
+  'backoffice.settings.aiQuickPresetsHint': string;
+  'backoffice.settings.aiAllPresets': string;
+  'backoffice.settings.aiPresetGroupNative': string;
+  'backoffice.settings.aiPresetGroupCloud': string;
+  'backoffice.settings.aiPresetGroupLocal': string;
+  'backoffice.settings.aiPresetCustom': string;
+  'backoffice.settings.aiProtocol': string;
+  'backoffice.settings.aiBaseUrl': string;
+  'backoffice.settings.aiApiKey': string;
+  'backoffice.settings.aiApiKeyOptionalHint': string;
+  'backoffice.settings.aiApiKeyRequiredHint': string;
+  'backoffice.settings.aiApiKeySavedPlaceholder': string;
+  'backoffice.settings.aiApiKeyClear': string;
+  'backoffice.settings.aiToggleKeyVisibility': string;
+  'backoffice.settings.aiModel': string;
+  'backoffice.settings.aiCustomModelId': string;
+  'backoffice.settings.aiUsePresetList': string;
+  'backoffice.settings.aiRefreshModels': string;
+  'backoffice.settings.aiModelsLoaded': string;
+  'backoffice.settings.aiModelsFailed': string;
+  'backoffice.settings.aiAzureApiVersion': string;
+  'backoffice.settings.aiOllamaNumCtx': string;
+  'backoffice.settings.aiReasoningEffort': string;
+  'backoffice.settings.aiReasoningEffortDefault': string;
+  'backoffice.settings.aiVisionMaxDim': string;
+  'backoffice.settings.aiVisionMaxDimHint': string;
+  'backoffice.settings.aiVisionMaxDim512': string;
+  'backoffice.settings.aiVisionMaxDim768': string;
+  'backoffice.settings.aiVisionMaxDim1024': string;
+  'backoffice.settings.aiVisionMaxDim2048': string;
+  'backoffice.settings.aiPromptsSection': string;
+  'backoffice.settings.aiDescriptionPromptSuffix': string;
+  'backoffice.settings.aiDescriptionPromptSuffixHint': string;
+  'backoffice.settings.aiDescriptionPromptSuffixPlaceholder': string;
+  'backoffice.settings.aiSaved': string;
+  'ai.generateDescription': string;
+  'ai.generatingDescription': string;
+  'ai.descriptionGenerated': string;
+  'ai.descriptionGenerateFailed': string;
+  'ai.notConfiguredHint': string;
+  'ai.noImageWarning': string;
 }
 
 export type TranslationKey = keyof TranslationDictionary;
