@@ -1397,3 +1397,51 @@ art-gallery {
 .ag-alert--danger .ag-alert__icon {
   color: #dc2626;
 }
+
+/* First-run onboarding banner & empty-state guide on homepage */
+.ag-onboarding-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 22px;
+  margin-bottom: 24px;
+  border-radius: var(--ag-radius);
+  border: 1px solid color-mix(in srgb, var(--ag-accent) 42%, transparent);
+  background: color-mix(in srgb, var(--ag-accent) 8%, var(--ag-surface));
+  color: var(--ag-text);
+}
+
+.ag-onboarding-banner__body {
+  flex: 1 1 320px;
+}
+
+.ag-onboarding-banner__body h2 {
+  margin: 0 0 6px;
+  font-size: 1.05rem;
+}
+
+.ag-onboarding-banner__body p {
+  margin: 0;
+  font-size: 0.92rem;
+  opacity: 0.88;
+  line-height: 1.5;
+}
+
+.ag-empty-onboarding {
+  grid-column: 1 / -1;
+  padding: 28px;
+  border-radius: var(--ag-radius);
+  border: 1px dashed color-mix(in srgb, var(--ag-text) 22%, transparent);
+  background: var(--ag-surface);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.ag-empty-onboarding h2 {
+  margin: 0;
+  font-size: 1.15rem;
+}

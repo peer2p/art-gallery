@@ -113,14 +113,18 @@
 
       <h3>2. Start the stack</h3>
       <pre><code>docker compose up -d</code></pre>
-
-      <h3>3. Run database migrations</h3>
-      <pre><code>docker compose exec app npm run db:migrate</code></pre>
+      <p>
+        On startup, the server automatically applies pending Drizzle database migrations
+        (<code>AUTO_MIGRATE=true</code>) and &mdash; if the database is completely empty &mdash; seeds a
+        small, curated starter gallery (<em>Galerie Licht &amp; Form</em>) and published 3D exhibition
+        (<em>Licht &amp; Form 2026</em>) so you can explore immediately. Set <code>SEED_INITIAL_DATA=false</code>
+        to start with an empty database.
+      </p>
 
       <div class="callout">
         <strong>Updating to a new release:</strong> Pull the updated image and recreate the app container with
-        <code>docker compose pull &amp;&amp; docker compose up -d</code>, then run
-        <code>docker compose exec app npm run db:migrate</code>.
+        <code>docker compose pull &amp;&amp; docker compose up -d</code>. Pending database migrations are
+        applied automatically on boot.
       </div>
 
       <h2 id="nodejs">Node.js Server Deployment (From Source)</h2>
@@ -150,10 +154,11 @@ NODE_ENV=production node packages/server/dist/index.js</code></pre>
         to terminate TLS/HTTPS and set <code>PUBLIC_URL</code> to your public HTTPS origin.
       </p>
 
-      <h2 id="onboarding">First-Run Setup</h2>
+      <h2 id="onboarding">First-Run Setup &amp; Guided Onboarding</h2>
       <p>
-        When the server starts for the first time with an empty user table, it automatically handles initial owner
-        onboarding based on <code>ADMIN_EMAIL</code>:
+        When the server starts for the first time with an empty database, it automatically runs migrations,
+        seeds a tasteful starter 3D exhibition (unless <code>SEED_INITIAL_DATA=false</code>), and handles
+        initial owner onboarding based on <code>ADMIN_EMAIL</code>:
       </p>
       <ul>
         <li>
@@ -162,8 +167,14 @@ NODE_ENV=production node packages/server/dist/index.js</code></pre>
         </li>
         <li>
           <strong>With <code>ADMIN_PASSWORD</code> left empty:</strong> The server logs a one-time setup URL on
-          startup so you can set your password in the browser, or you can sign in directly via Google OAuth using
-          <code>ADMIN_EMAIL</code>.
+          startup and displays a welcome banner on <code>/</code> directing you to <code>/backoffice</code> to
+          complete the Setup Wizard (or sign in via Google OAuth using <code>ADMIN_EMAIL</code>).
+        </li>
+        <li>
+          <strong>First Steps Checklist in Backoffice:</strong> On your first visit to <code>/backoffice</code>,
+          a dismissible Quickstart card guides you through customizing your gallery branding &amp; imprint,
+          configuring mail/currency/auth settings, adding artists &amp; artworks (including batch import),
+          curating in the 3D editor (with the Auto-Hanging Assistant), and inviting your team or artists.
         </li>
       </ul>
 
@@ -212,6 +223,16 @@ NODE_ENV=production node packages/server/dist/index.js</code></pre>
               <td><code>ADMIN_PASSWORD</code></td>
               <td><em>empty</em></td>
               <td>Optional initial password; leave empty to use the one-time Setup Wizard or Google OAuth.</td>
+            </tr>
+            <tr>
+              <td><code>AUTO_MIGRATE</code></td>
+              <td><code>true</code></td>
+              <td>Automatically run pending Drizzle SQL migrations on server startup. Set to <code>false</code> to manage migrations manually.</td>
+            </tr>
+            <tr>
+              <td><code>SEED_INITIAL_DATA</code></td>
+              <td><code>true</code></td>
+              <td>Seed a small starter gallery &amp; 3D exhibition when the database is empty. Never overwrites existing data.</td>
             </tr>
             <tr>
               <td><code>STORAGE_DRIVER</code></td>

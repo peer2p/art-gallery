@@ -130,7 +130,7 @@ export const en: TranslationDictionary = {
   'viewer.inquiryFailed': 'Could not submit inquiry (demo mode or server unreachable).',
   'viewer.inquiryOffline': 'Offline/demo mode: inquiry simulated.',
 
-  'backoffice.title': 'Art Gallery Backoffice',
+  'backoffice.title': 'Backoffice',
   'backoffice.loginSubtitle': 'Sign in with the configured admin account.',
   'backoffice.emailLabel': 'Admin Email',
   'backoffice.emailError': 'Valid email is required.',
@@ -1339,4 +1339,32 @@ export const en: TranslationDictionary = {
   'artist.navTooltip.profile':
     'Update your portrait, biography, and external links shown to visitors alongside your artworks in the gallery.',
   'artist.navTooltip.logout': 'End your current Artist Portal session securely.',
+
+  // First-run onboarding (Homepage & Backoffice)
+  'viewer.onboarding.setupBannerTitle': 'Welcome! Complete your initial gallery setup',
+  'viewer.onboarding.setupBannerBody':
+    'Your 3D Art Gallery is live with a curated starter exhibition. Open the Backoffice to finish setting up your admin account, customize your branding, and edit or replace the demo content.',
+  'viewer.onboarding.openBackoffice': 'Open Backoffice',
+  'viewer.onboarding.emptyTitle': 'No published exhibitions yet',
+  'viewer.onboarding.emptyBody':
+    'Sign in to the Backoffice to configure your gallery profile, upload artworks, arrange them in a 3D room, and publish your first exhibition.',
+  'backoffice.onboarding.title': 'Welcome to 3D Art Gallery — First Steps',
+  'backoffice.onboarding.subtitle':
+    'A starter gallery (“Galerie Licht & Form”) and a sample 3D exhibition (“Licht & Form 2026”) were preloaded so you can explore right away. Follow these steps to make the gallery your own:',
+  'backoffice.onboarding.stepBrandingTitle': '1. Customize Gallery & Imprint',
+  'backoffice.onboarding.stepBrandingDesc':
+    'Replace the starter title, logo, contact info, theme, and legal notice for your public homepage.',
+  'backoffice.onboarding.stepSettingsTitle': '2. Configure Mail, Currency & Auth',
+  'backoffice.onboarding.stepSettingsDesc':
+    'Set up SMTP mail delivery, default currency/tax/commissions, and optional SSO or Stripe.',
+  'backoffice.onboarding.stepArtworksTitle': '3. Add Artists & Artworks',
+  'backoffice.onboarding.stepArtworksDesc':
+    'Create artist profiles and upload 2D paintings or 3D sculptures (or use Batch Import).',
+  'backoffice.onboarding.stepExhibitionsTitle': '4. Curate & Place in 3D',
+  'backoffice.onboarding.stepExhibitionsDesc':
+    'Edit or replace the starter exhibition, hang works in the 3D editor, and publish.',
+  'backoffice.onboarding.stepUsersTitle': '5. Invite Team or Artists',
+  'backoffice.onboarding.stepUsersDesc':
+    'Invite staff members or give artists access to the self-service Artist Portal.',
+  'backoffice.onboarding.dismiss': 'Hide guide',
 };

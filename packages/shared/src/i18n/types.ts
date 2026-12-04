@@ -1319,6 +1319,26 @@ export interface TranslationDictionary {
   'artist.navTooltip.sales': string;
   'artist.navTooltip.profile': string;
   'artist.navTooltip.logout': string;
+
+  // First-run onboarding (Homepage & Backoffice)
+  'viewer.onboarding.setupBannerTitle': string;
+  'viewer.onboarding.setupBannerBody': string;
+  'viewer.onboarding.openBackoffice': string;
+  'viewer.onboarding.emptyTitle': string;
+  'viewer.onboarding.emptyBody': string;
+  'backoffice.onboarding.title': string;
+  'backoffice.onboarding.subtitle': string;
+  'backoffice.onboarding.stepBrandingTitle': string;
+  'backoffice.onboarding.stepBrandingDesc': string;
+  'backoffice.onboarding.stepSettingsTitle': string;
+  'backoffice.onboarding.stepSettingsDesc': string;
+  'backoffice.onboarding.stepArtworksTitle': string;
+  'backoffice.onboarding.stepArtworksDesc': string;
+  'backoffice.onboarding.stepExhibitionsTitle': string;
+  'backoffice.onboarding.stepExhibitionsDesc': string;
+  'backoffice.onboarding.stepUsersTitle': string;
+  'backoffice.onboarding.stepUsersDesc': string;
+  'backoffice.onboarding.dismiss': string;
 }
 
 export type TranslationKey = keyof TranslationDictionary;

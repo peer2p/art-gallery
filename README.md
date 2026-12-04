@@ -32,14 +32,15 @@
 
 ## Key Features
 
-- **Real-Time 3D Viewer (`/`):** Interactive Babylon.js gallery spaces with customizable room layouts, lighting, guided camera tours, ambient audio, artwork detail modals with localized purchase/shipping modalities, and WebXR/VR support.
-- **Curatorial Backoffice (`/backoffice`):** Unified Dashboard, exhibition & 3D placement editor, artwork inventory, decorations, themes, open calls, opportunity pipeline, sales ledger & artist payouts, user roles, and commerce/mail/auth settings.
-- **Artist Portal (`/artist`):** Dedicated workspace for artists to manage their portfolio, upload artworks, submit works to open calls, and review their own privacy-safe artwork telemetry, sales, and payout settlements (`/artist/sales`, strictly without buyer PII).
+- **Real-Time 3D Viewer (`/`):** Interactive Babylon.js gallery spaces with procedural multi-room architecture or custom GLB/GLTF rooms, customizable lighting, guided camera tours, multi-track ambient audio playlists, artwork detail modals with localized purchase/shipping modalities, WebXR/VR support, and an embeddable `<art-gallery>` Web Component (`npm run build:lib`).
+- **Curatorial Backoffice (`/backoffice`):** Unified Dashboard, exhibition & 3D placement editor with an **Auto-Hanging Assistant**, procedural 3D frames/pedestals/decorations, PBR texture manager with automatic in-browser normal-map generation, in-browser artwork image editor, drag-and-drop **Batch Artwork Import**, open calls, inquiry & newsletter (double opt-in) management, sales ledger & artist payouts, contextual help dialogs & descriptive navigation tooltips, user roles, and commerce/mail/auth settings.
+- **Artist Portal (`/artist`):** Dedicated workspace for artists to manage their portfolio, upload artworks with automatic resolution & aspect-ratio quality diagnostics, submit works to open calls, and review their own privacy-safe artwork telemetry, sales, and payout settlements (`/artist/sales`, strictly without buyer PII).
+- **Zero-Friction First Run & Starter Dataset:** Automatically applies Drizzle database migrations on startup (`AUTO_MIGRATE=true`), preloads a small, tasteful starter gallery (*Galerie Licht & Form* / *Licht & Form 2026*) on an empty database (`SEED_INITIAL_DATA=true`), and guides new administrators through initial setup on both `/` and `/backoffice`.
 - **Flexible Commerce Modes & Sales Ledger:** Configure exhibitions as non-commercial showcases (`showcase`), personal inquiry flows (`inquiry`), external shop showcases (`external` / `mixed`), or direct purchases via **Stripe Checkout** (`direct_stripe`, with soft-reservation double-selling protection for unique works and mandatory EU/DE legal consent checkboxes). Define gallery/artist commission splits (`gross`, `net_after_tax`, `net_after_fees`) with cascade overrides, record immutable accounting snapshots per sale, track artist payouts, and export accountant-ready UTF-8 BOM CSV reports.
 - **Privacy-First Telemetry:** Cookie-free visitor analytics using daily rotating HMAC hashes (no cookies, no PII) measuring exhibition views, artwork inspections, external shop clicks, and inquiry conversions.
 - **WordPress / WooCommerce & Webhook Integration:** Automatic UTM tagging on external buy links, HMAC-SHA256 signed outbound webhooks (`inquiry.created`, `sale.created`, `sale.updated`), and an idempotent inbound endpoint (`POST /api/webhooks/external-sale`) to sync external shop orders and edition stock.
-- **Flexible Authentication:** Email/password login with automatic first-run owner setup, Google OAuth, and generic OpenID Connect (OIDC).
-- **Storage & Transactional Mail:** Local filesystem or S3-compatible object storage, automatic image processing with Sharp, SMTP email delivery (configurable via `.env` or Backoffice Settings), and a visual HTML email template editor with live desktop/mobile preview and master layout color customization.
+- **Flexible Authentication:** Email/password login, passwordless **Magic Link** login, automatic first-run owner setup wizard, Google OAuth, and generic OpenID Connect (OIDC).
+- **Storage & Transactional Mail:** Local filesystem or S3-compatible object storage, automatic image processing with Sharp, SMTP email delivery (configurable via `.env` or Backoffice Settings), double opt-in newsletter subscriptions, and a visual HTML email template editor with live desktop/mobile preview and master layout color customization.
 - **Built-In i18n:** Full English (`en`) and German (`de`) support across UI, purchase modalities, CSV exports, and email templates, with automatic browser locale detection and fallback to English.
 
 ## Quickstart with Docker (Recommended)
@@ -56,16 +57,15 @@ Multi-architecture images (`linux/amd64`, `linux/arm64`) are published to GitHub
 
 2. Edit `.env` and set at least `PUBLIC_URL`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` (or leave empty to use the one-time Setup Wizard), and a random 32+ character `SESSION_SECRET`.
 
-3. Start PostgreSQL and the 3D Art Gallery container:
+3. Start PostgreSQL and the 3D Art Gallery container (migrations and a tasteful starter exhibition are applied automatically on first start):
 
    ```bash
    docker compose up -d
-   docker compose exec app npm run db:migrate
    ```
 
 4. Open the application:
-   - **3D Gallery Viewer:** `http://localhost:3000/`
-   - **Curatorial Backoffice:** `http://localhost:3000/backoffice`
+   - **3D Gallery Viewer:** `http://localhost:3000/` (explorable immediately with the starter exhibition *Licht & Form 2026*, plus a setup banner until admin onboarding is complete)
+   - **Curatorial Backoffice:** `http://localhost:3000/backoffice` (guided First Steps checklist after signing in)
    - **Artist Portal:** `http://localhost:3000/artist`
    - **Health Check:** `http://localhost:3000/api/health`
 
@@ -112,6 +112,8 @@ Key environment variables:
 | `PUBLIC_URL` | Public base URL for links, emails, and OAuth callbacks |
 | `SESSION_SECRET` | Random secret (32+ characters) for cookie signing |
 | `ADMIN_EMAIL` / `ADMIN_PASSWORD` | Initial owner account bootstrapped on first startup |
+| `AUTO_MIGRATE` | Automatically apply pending Drizzle migrations on startup (`true` by default) |
+| `SEED_INITIAL_DATA` | Preload a small starter gallery & 3D exhibition on an empty database (`true` by default) |
 | `STORAGE_DRIVER` | `local` (default) or `s3` (with `S3_*` variables) |
 | `GOOGLE_CLIENT_ID` / `OIDC_ISSUER` | Optional OAuth / OpenID Connect SSO (also configurable in Backoffice) |
 | `SMTP_HOST` / `SMTP_FROM` | Optional SMTP server for transactional emails (also configurable in Backoffice) |

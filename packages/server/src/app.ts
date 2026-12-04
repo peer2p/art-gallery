@@ -1,12 +1,15 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import Fastify from 'fastify';
 import cors from '@fastify/cors';
 import cookie from '@fastify/cookie';
 import multipart from '@fastify/multipart';
 import fastifyStatic from '@fastify/static';
+import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import type { AppConfig } from './config.js';
 import { createDb, type Database } from './db/index.js';
+import { seedInitialDataset } from './db/starterSeed.js';
 import { createStorageService, type StorageService } from './storage.js';
 import { MailService } from './mailer.js';
 import { bootstrapInitialOwner } from './auth/bootstrap.js';
@@ -78,8 +81,21 @@ export async function buildApp(config: AppConfig, options: BuildAppOptions = {})
   registerArtistRoutes(app, db, storage, config);
   registerPublicRoutes(app, db, config, mailer);
 
-  // Automatic first-admin onboarding in non-test environments
+  // Automatic migrations, first-admin onboarding, and starter dataset in non-test environments
   if (!options.skipBootstrap && config.NODE_ENV !== 'test') {
+    if (config.AUTO_MIGRATE) {
+      try {
+        const currentDir = path.dirname(fileURLToPath(import.meta.url));
+        const migrationsFolder = path.resolve(currentDir, '../drizzle');
+        if (fs.existsSync(migrationsFolder)) {
+          await migrate(db, { migrationsFolder });
+          app.log.info('Database migrations verified/applied.');
+        }
+      } catch (err) {
+        app.log.warn({ err }, 'Automatic database migration failed (ensure PostgreSQL is reachable)');
+      }
+    }
+
     try {
       const bootstrap = await bootstrapInitialOwner(db, config);
       if (bootstrap.status === 'seeded_owner') {
@@ -92,6 +108,20 @@ export async function buildApp(config: AppConfig, options: BuildAppOptions = {})
       }
     } catch (err) {
       app.log.warn({ err }, 'Skipping automatic owner bootstrap (database may not be migrated yet)');
+    }
+
+    if (config.SEED_INITIAL_DATA) {
+      try {
+        const seedRes = await seedInitialDataset(db, storage);
+        if (seedRes.seeded) {
+          app.log.info(
+            { exhibitionSlug: seedRes.exhibitionSlug },
+            'Seeded initial starter gallery dataset (set SEED_INITIAL_DATA=false to start empty)',
+          );
+        }
+      } catch (err) {
+        app.log.warn({ err }, 'Skipping initial starter dataset seed');
+      }
     }
   }
 

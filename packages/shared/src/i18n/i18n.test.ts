@@ -69,4 +69,11 @@ describe('@art-gallery/shared i18n', () => {
       }
     }
   });
+
+  it('uses "Backoffice" as backoffice.title and "3D Art Gallery" as common.appName in both locales', () => {
+    for (const locale of ['en', 'de'] as const) {
+      expect(DICTIONARIES[locale]['backoffice.title']).toBe('Backoffice');
+      expect(DICTIONARIES[locale]['common.appName']).toBe('3D Art Gallery');
+    }
+  });
 });

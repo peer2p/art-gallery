@@ -130,7 +130,7 @@ export const de: TranslationDictionary = {
   'viewer.inquiryFailed': 'Anfrage konnte nicht gesendet werden (Demo-Modus oder Server nicht erreichbar).',
   'viewer.inquiryOffline': 'Offline/Demo-Modus: Anfrage wurde lokal simuliert.',
 
-  'backoffice.title': 'Art Gallery Backoffice',
+  'backoffice.title': 'Backoffice',
   'backoffice.loginSubtitle': 'Melden Sie sich mit dem konfigurierten Admin-Account an.',
   'backoffice.emailLabel': 'Admin E-Mail',
   'backoffice.emailError': 'Gültige E-Mail erforderlich.',
@@ -1339,4 +1339,32 @@ export const de: TranslationDictionary = {
   'artist.navTooltip.profile':
     'Porträt, Biografie und Web-Links aktuell halten — diese Infos sehen Besucher direkt neben Ihren Werken.',
   'artist.navTooltip.logout': 'Aktuelle Sitzung im Künstlerportal sicher beenden und abmelden.',
+
+  // First-run onboarding (Homepage & Backoffice)
+  'viewer.onboarding.setupBannerTitle': 'Willkommen! Schließen Sie die Ersteinrichtung Ihrer Galerie ab',
+  'viewer.onboarding.setupBannerBody':
+    'Ihre 3D Art Gallery läuft bereits mit einer kuratierten Beispiel-Ausstellung. Öffnen Sie das Backoffice, um Ihr Admin-Konto fertig einzurichten, das Galerie-Branding anzupassen und die Demo-Inhalte zu bearbeiten oder zu ersetzen.',
+  'viewer.onboarding.openBackoffice': 'Backoffice öffnen',
+  'viewer.onboarding.emptyTitle': 'Noch keine veröffentlichten Ausstellungen',
+  'viewer.onboarding.emptyBody':
+    'Melden Sie sich im Backoffice an, um Ihr Galerieprofil einzurichten, Kunstwerke hochzuladen, sie im 3D-Raum zu platzieren und Ihre erste Ausstellung zu veröffentlichen.',
+  'backoffice.onboarding.title': 'Willkommen bei 3D Art Gallery — Erste Schritte',
+  'backoffice.onboarding.subtitle':
+    'Eine Beispiel-Galerie („Galerie Licht & Form“) und eine fertige 3D-Ausstellung („Licht & Form 2026“) wurden vorab angelegt, damit Sie sofort starten können. So richten Sie Ihre eigene Galerie ein:',
+  'backoffice.onboarding.stepBrandingTitle': '1. Galerie-Branding & Impressum',
+  'backoffice.onboarding.stepBrandingDesc':
+    'Name, Logo, Kontaktdaten, Design und Impressum für Ihre öffentliche Startseite anpassen.',
+  'backoffice.onboarding.stepSettingsTitle': '2. E-Mail, Währung & Anmeldung',
+  'backoffice.onboarding.stepSettingsDesc':
+    'SMTP-Versand, Standard-Währung/Steuern/Provisionen sowie optional SSO oder Stripe einrichten.',
+  'backoffice.onboarding.stepArtworksTitle': '3. Künstler & Kunstwerke anlegen',
+  'backoffice.onboarding.stepArtworksDesc':
+    'Künstlerprofile anlegen und Gemälde oder 3D-Skulpturen hochladen (auch per Stapel-Import).',
+  'backoffice.onboarding.stepExhibitionsTitle': '4. Ausstellung im 3D-Raum kuratieren',
+  'backoffice.onboarding.stepExhibitionsDesc':
+    'Beispiel-Ausstellung bearbeiten oder neu anlegen, Werke im 3D-Editor platzieren und veröffentlichen.',
+  'backoffice.onboarding.stepUsersTitle': '5. Team oder Künstler einladen',
+  'backoffice.onboarding.stepUsersDesc':
+    'Mitarbeiter einladen oder Künstlern Zugang zum Self-Service-Künstlerportal geben.',
+  'backoffice.onboarding.dismiss': 'Anleitung ausblenden',
 };

@@ -24,6 +24,7 @@ import { mountUsersPanel } from './usersPanel.js';
 import { mountEmailTemplatesPanel } from './emailTemplatesPanel.js';
 import { mountSettingsPanel } from './settingsPanel.js';
 import { mountDashboardPanel } from './dashboardPanel.js';
+import { mountOnboardingBanner } from './onboardingBanner.js';
 import { mountSalesPanel, type SalePrefill } from './salesPanel.js';
 import { mountExhibitionCallsPanel } from './exhibitionCallsPanel.js';
 import { ActivityTracker, mountActivityBanner, setButtonBusy } from './activityIndicator.js';
@@ -243,8 +244,15 @@ async function renderShell(): Promise<void> {
   root.innerHTML = `
     <div class="bo-layout">
       <aside class="bo-sidebar">
-        <h1>${escapeHtml(t('backoffice.title'))}</h1>
-        <p class="bo-user">${escapeHtml(adminEmail)}</p>
+        <div class="bo-sidebar-brand">
+          <a class="bo-brand-link" href="https://peer2p.github.io/art-gallery/" target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(t('common.appName'))}" title="${escapeHtml(t('common.appName'))}" data-tippy-placement="right">
+            <img class="bo-brand-icon" src="${escapeHtml(`${BASE_PATH}/favicon.svg`)}" alt="" width="36" height="36" />
+          </a>
+          <div class="bo-sidebar-brand-text">
+            <h1>${escapeHtml(t('backoffice.title'))}</h1>
+            <p class="bo-user">${escapeHtml(adminEmail)}</p>
+          </div>
+        </div>
         <nav class="bo-nav" aria-label="${escapeHtml(t('backoffice.title'))}">
           ${NAV_ITEMS.filter((item) => !item.ownerOnly || adminRole === 'owner')
             .map((item) => {
@@ -265,11 +273,21 @@ async function renderShell(): Promise<void> {
           <button type="button" class="bo-nav-btn" data-logout title="${escapeHtml(t('backoffice.navTooltip.logout'))}" data-tippy-placement="right">${renderIcon('log-out', { size: 16 })}<span>${escapeHtml(t('backoffice.logout'))}</span></button>
         </div>
       </aside>
-      <main class="bo-main" id="bo-main-content">
-        <div class="bo-card">${escapeHtml(t('common.loading'))}</div>
+      <main class="bo-main">
+        <div id="bo-onboarding-host"></div>
+        <div id="bo-main-content">
+          <div class="bo-card">${escapeHtml(t('common.loading'))}</div>
+        </div>
       </main>
     </div>
   `;
+
+  const onboardingHost = root.querySelector<HTMLElement>('#bo-onboarding-host');
+  if (onboardingHost) {
+    mountOnboardingBanner(onboardingHost, t, adminRole, (section) => {
+      void navigate({ section, entityId: null, view: 'list' }, 'push');
+    });
+  }
 
   root.querySelectorAll<HTMLAnchorElement>('a[data-section]').forEach((link) => {
     link.addEventListener('click', (e) => {

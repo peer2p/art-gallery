@@ -31,6 +31,15 @@ const envSchema = z.object({
   STORAGE_DRIVER: z.enum(['local', 's3']).default('local'),
   STORAGE_LOCAL_DIR: z.string().default('./data/uploads'),
   MAX_UPLOAD_SIZE_MB: z.coerce.number().int().positive().max(2048).default(200),
+  // Startup bootstrap behavior (set to "false" to disable automatic migrations or starter demo data)
+  AUTO_MIGRATE: z
+    .string()
+    .optional()
+    .transform((v) => (v === undefined || v === '' ? true : v !== 'false' && v !== '0')),
+  SEED_INITIAL_DATA: z
+    .string()
+    .optional()
+    .transform((v) => (v === undefined || v === '' ? true : v !== 'false' && v !== '0')),
   // Optional SMTP defaults (overridable in Backoffice instance_settings)
   SMTP_HOST: z.string().optional(),
   SMTP_PORT: z.coerce.number().int().min(1).max(65535).optional(),

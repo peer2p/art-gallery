@@ -10,17 +10,23 @@ export async function renderExhibitionDirectory(
 ): Promise<void> {
   let exhibitions: ExhibitionListItem[] = [];
   let gallerist: PublicGallerist | null = null;
+  let setupRequired = false;
 
   try {
-    const [exRes, galRes] = await Promise.all([
+    const [exRes, galRes, authRes] = await Promise.all([
       fetch(`${apiBase}/api/public/exhibitions`),
       fetch(`${apiBase}/api/public/gallerist`).catch(() => null),
+      fetch(`${apiBase}/api/auth/providers`).catch(() => null),
     ]);
     if (exRes.ok) {
       exhibitions = (await exRes.json()) as ExhibitionListItem[];
     }
     if (galRes && galRes.ok) {
       gallerist = (await galRes.json()) as PublicGallerist | null;
+    }
+    if (authRes && authRes.ok) {
+      const authData = (await authRes.json()) as { setupRequired?: boolean };
+      setupRequired = Boolean(authData?.setupRequired);
     }
   } catch {
     exhibitions = [];
@@ -48,6 +54,20 @@ export async function renderExhibitionDirectory(
 
   container.innerHTML = `
     <div class="ag-directory">
+      ${
+        setupRequired
+          ? `<section class="ag-onboarding-banner" role="region" aria-label="${escapeHtml(t('viewer.onboarding.setupBannerTitle'))}">
+              <div class="ag-onboarding-banner__body">
+                <h2 class="ag-heading-icon">${renderIcon('sparkles', { size: 18 })} ${escapeHtml(t('viewer.onboarding.setupBannerTitle'))}</h2>
+                <p>${escapeHtml(t('viewer.onboarding.setupBannerBody'))}</p>
+              </div>
+              <a class="ag-btn ag-btn--accent" href="/backoffice">
+                ${renderIcon('external-link', { size: 16 })}
+                <span>${escapeHtml(t('viewer.onboarding.openBackoffice'))}</span>
+              </a>
+            </section>`
+          : ''
+      }
       <header class="ag-dir-header">
         <div class="ag-dir-brand">
           ${gallerist?.logoUrl ? `<img class="ag-dir-logo" src="${escapeHtml(gallerist.logoUrl)}" alt="${escapeHtml(pageTitle)}" />` : ''}
@@ -63,7 +83,14 @@ export async function renderExhibitionDirectory(
       <section class="ag-exhibition-grid">
         ${
           exhibitions.length === 0
-            ? `<p class="ag-ex-desc">${escapeHtml(t('viewer.noExhibitions'))}</p>`
+            ? `<div class="ag-empty-onboarding">
+                <h2 class="ag-heading-icon">${renderIcon('compass', { size: 20 })} ${escapeHtml(t('viewer.onboarding.emptyTitle'))}</h2>
+                <p class="ag-ex-desc">${escapeHtml(t('viewer.onboarding.emptyBody'))}</p>
+                <a class="ag-btn ag-btn--primary" href="/backoffice">
+                  ${renderIcon('external-link', { size: 16 })}
+                  <span>${escapeHtml(t('viewer.onboarding.openBackoffice'))}</span>
+                </a>
+              </div>`
             : exhibitions
                 .map(
                   (ex) => `

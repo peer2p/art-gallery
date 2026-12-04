@@ -78,8 +78,9 @@
             <span class="badge">Viewer</span>
             <h3>Real-Time 3D Exhibitions</h3>
             <p>
-              Customizable rooms, lighting, guided camera tours, ambient audio tracks,
-              artwork inspection modals, and WebXR/VR support.
+              Procedural multi-room architecture or custom GLB/GLTF rooms, lighting, guided camera tours,
+              multi-track ambient audio playlists, artwork inspection modals, WebXR/VR support, and an
+              embeddable <code>&lt;art-gallery&gt;</code> Web Component.
             </p>
           </article>
 
@@ -87,8 +88,9 @@
             <span class="badge">Backoffice</span>
             <h3>Curatorial &amp; Business Control</h3>
             <p>
-              Manage exhibitions, artworks, 3D placements, decorations, themes, open calls, user roles,
-              inquiry pipelines, and commerce/mail/auth settings from one web interface.
+              3D placement editor with an Auto-Hanging Assistant, procedural 3D frames &amp; pedestals,
+              PBR texture &amp; normal-map generator, in-browser image editor, batch artwork import, open calls,
+              double opt-in newsletter, contextual help, and commerce/mail/auth settings.
             </p>
           </article>
 
@@ -96,8 +98,9 @@
             <span class="badge">Artist Portal</span>
             <h3>Open Calls, Stats &amp; Payouts</h3>
             <p>
-              Invite artists to manage their profiles, upload works, submit to open calls, and transparently
-              view their own artwork engagement, sales, and payout status (GDPR-safe, without buyer PII).
+              Invite artists to manage their profiles, upload works with automatic resolution &amp; aspect-ratio
+              checks, submit to open calls, and transparently view their own artwork engagement, sales, and
+              payout status (GDPR-safe, without buyer PII).
             </p>
           </article>
 
@@ -131,10 +134,10 @@
 
           <article class="card">
             <span class="badge">Authentication</span>
-            <h3>Local, Google &amp; OIDC</h3>
+            <h3>Password, Magic Link, Google &amp; OIDC</h3>
             <p>
-              Supports email/password login, first-run owner setup wizard, Google OAuth, and generic OpenID Connect
-              (OIDC) providers configurable via env or UI.
+              Supports email/password login, passwordless Magic Link sign-in, first-run owner setup wizard,
+              Google OAuth, and generic OpenID Connect (OIDC) providers configurable via env or UI.
             </p>
           </article>
 
@@ -209,8 +212,10 @@ cp .env.example .env
 docker compose up -d</code></pre>
 
         <p>
+          Migrations and a tasteful starter 3D exhibition (<em>Licht &amp; Form 2026</em>) are initialized
+          automatically on first boot (set <code>SEED_INITIAL_DATA=false</code> for a blank database).
           Once started, open <code>http://localhost:3000</code> for the 3D Gallery,
-          <code>http://localhost:3000/backoffice</code> for administration, and
+          <code>http://localhost:3000/backoffice</code> for guided setup &amp; administration, and
           <code>http://localhost:3000/artist</code> for the Artist Portal.
         </p>
 

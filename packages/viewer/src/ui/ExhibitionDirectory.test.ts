@@ -65,5 +65,33 @@ describe('renderExhibitionDirectory with gallerist', () => {
     expect(container.querySelector('.ag-dir-footer')?.innerHTML).toContain('Galerie Meridian GmbH');
     expect(container.style.getPropertyValue('--ag-bg')).toBe('#f1f5f9');
     expect(container.style.getPropertyValue('--ag-primary')).toBe('#1d4ed8');
+    expect(container.querySelector('.ag-empty-onboarding a')?.getAttribute('href')).toBe('/backoffice');
+    expect(container.querySelector('.ag-onboarding-banner')).toBeNull();
+  });
+
+  it('shows a first-run setup banner directing to /backoffice when setupRequired is true', async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith('/api/public/exhibitions')) {
+        return new Response(JSON.stringify([]), { status: 200 });
+      }
+      if (url.endsWith('/api/public/gallerist')) {
+        return new Response(JSON.stringify(null), { status: 200 });
+      }
+      if (url.endsWith('/api/auth/providers')) {
+        return new Response(JSON.stringify({ setupRequired: true }), { status: 200 });
+      }
+      return new Response(null, { status: 404 });
+    });
+
+    vi.stubGlobal('fetch', fetchMock);
+
+    const container = document.createElement('div');
+    await renderExhibitionDirectory(container, '', createTranslator('de'), () => {});
+
+    const banner = container.querySelector('.ag-onboarding-banner');
+    expect(banner).not.toBeNull();
+    expect(banner?.textContent).toContain('Ersteinrichtung');
+    expect(banner?.querySelector('a')?.getAttribute('href')).toBe('/backoffice');
   });
 });

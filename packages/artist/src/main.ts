@@ -401,8 +401,15 @@ async function renderPortalShell(root: HTMLElement): Promise<void> {
     root.innerHTML = `
       <div class="ap-layout">
         <aside class="ap-sidebar">
-          <h1>${escapeHtml(t('artist.portalTitle'))}</h1>
-          <div class="ap-muted">${escapeHtml(profileData.artist.name)}</div>
+          <div class="ap-sidebar-brand">
+            <a class="ap-brand-link" href="https://peer2p.github.io/art-gallery/" target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(t('common.appName'))}" title="${escapeHtml(t('common.appName'))}" data-tippy-placement="right">
+              <img class="ap-brand-icon" src="${escapeHtml(`${BASE_PATH}/favicon.svg`)}" alt="" width="36" height="36" />
+            </a>
+            <div class="ap-sidebar-brand-text">
+              <h1>${escapeHtml(t('artist.portalTitle'))}</h1>
+              <div class="ap-muted ap-user">${escapeHtml(profileData.artist.name)}</div>
+            </div>
+          </div>
           <nav class="ap-nav" aria-label="${escapeHtml(t('artist.portalTitle'))}">
             ${ARTIST_NAV_ITEMS
               .map((item) => {

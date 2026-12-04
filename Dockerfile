@@ -29,6 +29,7 @@ RUN npm ci --omit=dev --workspace=@art-gallery/shared --workspace=@art-gallery/s
 
 COPY --from=builder /app/packages/shared/dist ./packages/shared/dist
 COPY --from=builder /app/packages/server/dist ./packages/server/dist
+COPY --from=builder /app/packages/server/drizzle ./packages/server/drizzle
 COPY --from=builder /app/packages/server/drizzle.config.ts ./packages/server/drizzle.config.ts
 COPY --from=builder /app/packages/viewer/dist ./packages/viewer/dist
 COPY --from=builder /app/packages/backoffice/dist ./packages/backoffice/dist
