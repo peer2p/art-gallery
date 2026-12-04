@@ -42,6 +42,7 @@
         <li><a href="#configuration">Environment Variables</a></li>
         <li><a href="#storage-mail-auth">Storage, Auth &amp; Mail</a></li>
         <li><a href="#commerce-analytics-webhooks">Commerce, Telemetry &amp; Webhooks</a></li>
+        <li><a href="#image-editor">Artwork Image Editor</a></li>
         <li><a href="#ai-integration">Optional AI Integration</a></li>
         <li><a href="#development">Local Development</a></li>
       </ul>
@@ -361,6 +362,37 @@ NODE_ENV=production node packages/server/dist/index.js</code></pre>
     "buyerEmail": "clara@example.com",
     "markArtworkSold": true
   }'</code></pre>
+
+      <h2 id="image-editor">In-Browser Artwork Image Editor</h2>
+      <p>
+        Curators can clean up weak, faded, yellowed, or angled artwork photographs directly in
+        <strong>Backoffice &gt; Artworks</strong> (click <strong>Edit Image</strong> on the artwork preview).
+        All filters and geometric transforms execute locally in the browser canvas with an integrated
+        <strong>Help (<code>?</code>)</strong> dialog explaining every tool and recommended workflow.
+      </p>
+      <ul>
+        <li>
+          <strong>Quick Restoration &amp; White Balance:</strong> Use <strong>Auto-Enhance</strong> for a 1-click
+          tonal histogram stretch (1%&ndash;99%) and gentle white balance on faded scans or aged prints, or activate
+          the <strong>White Balance Eyedropper</strong> and click a neutral white/light-gray spot (paper, matboard,
+          or canvas border) to remove indoor lighting or aging color casts precisely.
+        </li>
+        <li>
+          <strong>Perspective &amp; Alignment:</strong> Fix angled or trapezoidal photos of hanging paintings with
+          <strong>4-Corner Perspective Rectification</strong> (homography warp), rotate in 90&deg; steps, or use
+          <strong>Straighten</strong> (&minus;15&deg; to +15&deg; with an alignment grid and automatic zoom to prevent
+          black corners). Interactive cropping can automatically recalculate the artwork&rsquo;s physical height in
+          centimeters to match the cropped aspect ratio.
+        </li>
+        <li>
+          <strong>Light, Color &amp; Detail Controls:</strong> Fine-tune <strong>Brightness</strong>,
+          <strong>Midtones (Gamma)</strong>, <strong>Contrast</strong>, <strong>Saturation</strong>,
+          <strong>Color Temperature</strong>, <strong>Shadows</strong> (recover dark detail),
+          <strong>Highlights</strong> (tone down varnish or glass glare), <strong>Sharpen (Unsharp Mask)</strong>,
+          and edge-preserving <strong>Denoise</strong>. Press and hold <strong>Original</strong> at any time for an
+          instant before/after comparison before clicking <strong>Apply &amp; Save Image</strong>.
+        </li>
+      </ul>
 
       <h2 id="ai-integration">Optional AI Integration</h2>
       <p>

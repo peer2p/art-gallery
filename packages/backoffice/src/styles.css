@@ -2380,7 +2380,7 @@ hr {
   flex-shrink: 0;
 }
 
-/* Artwork Detail Preview Image Editor (Cropper + Contrast/Saturation) */
+/* Artwork Detail Preview Image Editor (Cropper, Geometry, Restoration & Color) */
 .bo-img-editor {
   display: flex;
   flex-direction: column;
@@ -2390,6 +2390,41 @@ hr {
   border: 1px solid #e4e4e7;
   border-radius: 8px;
   background: #fafafa;
+}
+
+.bo-img-editor-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.bo-img-editor-toolgroup {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.bo-btn--active {
+  background: #18181b;
+  color: #ffffff;
+  border-color: #18181b;
+}
+
+.bo-btn--active:hover {
+  background: #27272a;
+  color: #ffffff;
+}
+
+.bo-img-editor-section-label {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #71717a;
+  margin-top: 2px;
 }
 
 .bo-img-editor-stage {

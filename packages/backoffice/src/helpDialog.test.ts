@@ -41,6 +41,7 @@ describe('helpDialog', () => {
       'inquiries',
       'subscribers',
       'editor3d',
+      'imageEditor',
     ];
     for (const topic of topics) {
       const dialog = openHelpDialog(topic, tDe);

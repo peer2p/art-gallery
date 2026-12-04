@@ -102,4 +102,88 @@ describe('artworkImageEditor', () => {
 
     cleanup();
   });
+
+  it('supports extended restoration sliders, mode toggles, reset, and localized help dialog', () => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+
+    const cleanup = mountArtworkImageEditor({
+      container: host,
+      imageUrl: '/api/assets/test/file',
+      artworkTitle: 'Aged Painting',
+      artworkWidthCm: 80,
+      t,
+      onSave: vi.fn(async () => undefined),
+      onCancel: vi.fn(),
+    });
+
+    const brightness = host.querySelector<HTMLInputElement>('input[name="brightness"]')!;
+    const gamma = host.querySelector<HTMLInputElement>('input[name="gamma"]')!;
+    const temperature = host.querySelector<HTMLInputElement>('input[name="temperature"]')!;
+    const shadows = host.querySelector<HTMLInputElement>('input[name="shadows"]')!;
+    const highlights = host.querySelector<HTMLInputElement>('input[name="highlights"]')!;
+    const sharpen = host.querySelector<HTMLInputElement>('input[name="sharpen"]')!;
+    const denoise = host.querySelector<HTMLInputElement>('input[name="denoise"]')!;
+    const straighten = host.querySelector<HTMLInputElement>('input[name="straighten"]')!;
+
+    brightness.value = '115';
+    brightness.dispatchEvent(new Event('input'));
+    gamma.value = '1.25';
+    gamma.dispatchEvent(new Event('input'));
+    temperature.value = '-25';
+    temperature.dispatchEvent(new Event('input'));
+    shadows.value = '40';
+    shadows.dispatchEvent(new Event('input'));
+    highlights.value = '-30';
+    highlights.dispatchEvent(new Event('input'));
+    sharpen.value = '45';
+    sharpen.dispatchEvent(new Event('input'));
+    denoise.value = '20';
+    denoise.dispatchEvent(new Event('input'));
+    straighten.value = '2.5';
+    straighten.dispatchEvent(new Event('input'));
+
+    expect(host.querySelector('[data-brightness-val]')?.textContent).toBe('115%');
+    expect(host.querySelector('[data-gamma-val]')?.textContent).toBe('1.25');
+    expect(host.querySelector('[data-temperature-val]')?.textContent).toBe('-25');
+    expect(host.querySelector('[data-shadows-val]')?.textContent).toBe('+40');
+    expect(host.querySelector('[data-highlights-val]')?.textContent).toBe('-30');
+    expect(host.querySelector('[data-sharpen-val]')?.textContent).toBe('45%');
+    expect(host.querySelector('[data-denoise-val]')?.textContent).toBe('20%');
+    expect(host.querySelector('[data-straighten-val]')?.textContent).toBe('2.5°');
+
+    // Toggle eyedropper & perspective modes
+    const eyedropperBtn = host.querySelector<HTMLButtonElement>('[data-img-editor-eyedropper]')!;
+    const perspectiveBtn = host.querySelector<HTMLButtonElement>('[data-img-editor-perspective]')!;
+    eyedropperBtn.click();
+    expect(eyedropperBtn.getAttribute('aria-pressed')).toBe('true');
+    expect(perspectiveBtn.getAttribute('aria-pressed')).toBe('false');
+
+    perspectiveBtn.click();
+    expect(perspectiveBtn.getAttribute('aria-pressed')).toBe('true');
+    expect(eyedropperBtn.getAttribute('aria-pressed')).toBe('false');
+
+    // Reset restores all values & exits active modes
+    host.querySelector<HTMLButtonElement>('[data-img-editor-reset]')!.click();
+    expect(brightness.value).toBe('100');
+    expect(gamma.value).toBe('1');
+    expect(temperature.value).toBe('0');
+    expect(shadows.value).toBe('0');
+    expect(highlights.value).toBe('0');
+    expect(sharpen.value).toBe('0');
+    expect(denoise.value).toBe('0');
+    expect(straighten.value).toBe('0');
+    expect(perspectiveBtn.getAttribute('aria-pressed')).toBe('false');
+
+    // Help button opens the localized Image Editor help dialog
+    host.querySelector<HTMLButtonElement>('[data-img-editor-help]')!.click();
+    const helpDialog = document.querySelector<HTMLDialogElement>('dialog.bo-help-dialog');
+    expect(helpDialog).not.toBeNull();
+    expect(helpDialog?.querySelector('h1')?.textContent).toBe(t('backoffice.help.imageEditor.title'));
+    expect(helpDialog?.querySelectorAll('.bo-help-list li').length).toBeGreaterThanOrEqual(8);
+
+    helpDialog?.remove();
+    cleanup();
+    host.remove();
+  });
 });
