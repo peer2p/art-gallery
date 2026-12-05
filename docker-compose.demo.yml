@@ -1,0 +1,51 @@
+# Production demo stack for reverse-proxy deployments (e.g. Caddy -> 127.0.0.1:8080)
+# Usage on the demo host (e.g. /opt/art-gallery-demo):
+#   1. Place your production .env file next to this compose file
+#   2. docker compose pull && docker compose up -d
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-artgallery}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-artgallery}
+      POSTGRES_DB: ${POSTGRES_DB:-artgallery}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-artgallery} -d ${POSTGRES_DB:-artgallery}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    image: ${DEMO_IMAGE:-ghcr.io/peer2p/art-gallery:demo}
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${DEMO_PORT:-8080}:3000"
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      HOST: 0.0.0.0
+      PUBLIC_URL: ${PUBLIC_URL:-https://arts.peermedia.de}
+      DATABASE_URL: postgres://${POSTGRES_USER:-artgallery}:${POSTGRES_PASSWORD:-artgallery}@postgres:5432/${POSTGRES_DB:-artgallery}
+      STORAGE_DRIVER: ${STORAGE_DRIVER:-local}
+      STORAGE_LOCAL_DIR: /app/data/uploads
+      AUTO_MIGRATE: ${AUTO_MIGRATE:-true}
+      SEED_INITIAL_DATA: ${SEED_INITIAL_DATA:-true}
+    volumes:
+      - uploads_data:/app/data/uploads
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:3000/api/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  postgres_data:
+  uploads_data:
