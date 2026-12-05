@@ -3,6 +3,8 @@ import type {
   AISettingsPublicResponse,
   AISettingsUpdateInput,
   GenerateArtworkDescriptionInput,
+  InstanceImportResponse,
+  InstanceInspectResponse,
 } from '@art-gallery/shared';
 
 export interface ApiEntity {
@@ -550,4 +552,42 @@ export const api = {
       '/api/admin/ai/generate-artwork-description',
       { method: 'POST', body: JSON.stringify(payload) },
     ),
+
+  // --- Instance Export & Import ---
+  downloadInstanceExport: async (includeOperational = false): Promise<{ blob: Blob; filename: string }> => {
+    const qs = includeOperational ? '?includeOperational=true' : '';
+    const res = await fetch(`/api/admin/instance/export${qs}`, {
+      method: 'GET',
+      credentials: 'include',
+    });
+    if (!res.ok) {
+      const text = await res.text();
+      throw new Error(text || `HTTP ${res.status}`);
+    }
+    const disposition = res.headers.get('Content-Disposition') ?? '';
+    const match = /filename="([^"]+)"/i.exec(disposition);
+    const filename = match?.[1] ?? 'art-gallery-instance.zip';
+    const blob = await res.blob();
+    return { blob, filename };
+  },
+  inspectInstanceImport: (file: File) => {
+    const fd = new FormData();
+    fd.append('file', file);
+    return request<InstanceInspectResponse>('/api/admin/instance/import/inspect', {
+      method: 'POST',
+      body: fd,
+    });
+  },
+  importInstanceArchive: (file: File, options?: { importOperational?: boolean }) => {
+    const fd = new FormData();
+    fd.append('file', file);
+    const qs =
+      options?.importOperational !== undefined
+        ? `?importOperational=${options.importOperational ? 'true' : 'false'}`
+        : '';
+    return request<InstanceImportResponse>(`/api/admin/instance/import${qs}`, {
+      method: 'POST',
+      body: fd,
+    });
+  },
 };

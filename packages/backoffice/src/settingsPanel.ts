@@ -7,6 +7,7 @@ import {
 } from '@art-gallery/shared';
 import { api } from './api.js';
 import { bindAISettingsCard, renderAISettingsCard } from './aiSettingsSection.js';
+import { bindInstanceTransferCard, renderInstanceTransferCard } from './instanceTransferSection.js';
 import { bindHelpTriggers, renderHelpButton } from './helpDialog.js';
 import { bindConditionalFieldGroups, enhanceFormAccessibility } from './formUx.js';
 import { showToast } from './toast.js';
@@ -291,6 +292,8 @@ export async function mountSettingsPanel(
         </form>
 
         ${renderAISettingsCard(aiSettings, t)}
+
+        ${renderInstanceTransferCard(t)}
       </div>
     `;
 
@@ -299,6 +302,15 @@ export async function mountSettingsPanel(
     bindConditionalFieldGroups(container);
     bindAISettingsCard(container, aiSettings, t, async () => {
       statusMsg = t('backoffice.settings.aiSaved');
+      statusIsError = false;
+      await render();
+    });
+    bindInstanceTransferCard(container, t, locale, async (result) => {
+      statusMsg = t('backoffice.settings.instanceImportSuccess', {
+        exhibitions: result.counts.exhibitions,
+        artworks: result.counts.artworks,
+        files: result.filesRestored,
+      });
       statusIsError = false;
       await render();
     });

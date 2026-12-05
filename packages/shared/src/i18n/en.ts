@@ -1448,6 +1448,41 @@ export const en: TranslationDictionary = {
   'backoffice.settings.aiDescriptionPromptSuffixPlaceholder':
     'e.g. Write in an evocative museum-catalogue tone, 3–4 sentences, focusing on color mood and brushwork.',
   'backoffice.settings.aiSaved': 'AI settings saved',
+  'backoffice.settings.instanceTransferHeading': 'Instance Export & Import',
+  'backoffice.settings.instanceTransferHint':
+    'Transfer your entire gallery state (exhibitions, rooms, artists, artworks, frames, pedestals, decorations, email templates, and all uploaded media files) as a single ZIP archive between staging, internal, and public instances.',
+  'backoffice.settings.instanceTransferCredentialsNote':
+    'For security, user accounts, active sessions, and secret credentials (SMTP, OAuth, Stripe, AI keys) are never exported and remain untouched on the target instance during import.',
+  'backoffice.settings.instanceExportSection': 'Export Instance',
+  'backoffice.settings.instanceExportIncludeOperational':
+    'Include visitor & operational data (guestbook entries, likes, inquiries, sales, artist calls, newsletter subscribers, analytics)',
+  'backoffice.settings.instanceExportButton': 'Download Instance ZIP',
+  'backoffice.settings.instanceExporting': 'Preparing ZIP archive...',
+  'backoffice.settings.instanceExportSuccess': 'Instance ZIP archive downloaded.',
+  'backoffice.settings.instanceExportFailed': 'Export failed: {{error}}',
+  'backoffice.settings.instanceImportSection': 'Import Instance',
+  'backoffice.settings.instanceImportFileLabel': 'Instance ZIP Archive (.zip)',
+  'backoffice.settings.instanceImportInspecting': 'Inspecting ZIP archive...',
+  'backoffice.settings.instanceImportInspectFailed': 'Could not read archive: {{error}}',
+  'backoffice.settings.instanceImportPreviewTitle': 'Archive Preview',
+  'backoffice.settings.instanceImportExportedAt': 'Exported',
+  'backoffice.settings.instanceImportSourceUrl': 'Source Instance',
+  'backoffice.settings.instanceImportFilesCount': 'Media Files',
+  'backoffice.settings.instanceImportOperationalIncluded': 'Includes visitor & operational data',
+  'backoffice.settings.instanceImportOperationalToggle': 'Also import visitor & operational data from this archive',
+  'backoffice.settings.instanceImportSummary':
+    '{{exhibitions}} exhibitions, {{galleries}} galleries, {{artists}} artists, {{artworks}} artworks, {{assets}} assets ({{files}} files)',
+  'backoffice.settings.instanceImportMissingFilesWarning':
+    '{{count}} referenced asset file(s) are missing from the archive.',
+  'backoffice.settings.instanceImportReplaceWarning':
+    'Importing replaces all existing galleries, exhibitions, artworks, artists, frames, pedestals, decorations, assets, and non-secret settings on this instance. Your user accounts, sessions, and API/SMTP/Stripe credentials are preserved.',
+  'backoffice.settings.instanceImportConfirmLabel':
+    'I understand that existing gallery content on this instance will be replaced.',
+  'backoffice.settings.instanceImportButton': 'Import Instance ZIP',
+  'backoffice.settings.instanceImporting': 'Importing archive...',
+  'backoffice.settings.instanceImportSuccess':
+    'Instance imported successfully: {{exhibitions}} exhibitions, {{artworks}} artworks, {{files}} files restored.',
+  'backoffice.settings.instanceImportFailed': 'Import failed: {{error}}',
   'ai.generateDescription': 'Generate with AI',
   'ai.generatingDescription': 'Generating...',
   'ai.descriptionGenerated': 'Artwork description generated — review and save when ready.',

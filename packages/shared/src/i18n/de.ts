@@ -1449,6 +1449,41 @@ export const de: TranslationDictionary = {
   'backoffice.settings.aiDescriptionPromptSuffixPlaceholder':
     'z. B. Schreibe im poetischen Ausstellungskatalog-Stil, 3–4 Sätze, mit Fokus auf Farbstimmung und Pinselführung.',
   'backoffice.settings.aiSaved': 'KI-Einstellungen gespeichert',
+  'backoffice.settings.instanceTransferHeading': 'Instanz-Export & -Import',
+  'backoffice.settings.instanceTransferHint':
+    'Übertragen Sie den gesamten Galerie-Stand (Ausstellungen, Räume, Künstler:innen, Kunstwerke, Rahmen, Sockel, Dekorationen, E-Mail-Vorlagen sowie alle hochgeladenen Mediendateien) als einzelnes ZIP-Archiv zwischen internen, Staging- und öffentlichen Umgebungen.',
+  'backoffice.settings.instanceTransferCredentialsNote':
+    'Aus Sicherheitsgründen werden Benutzerkonten, aktive Sitzungen und geheime Zugangsdaten (SMTP, OAuth, Stripe, KI-Schlüssel) niemals exportiert und bleiben beim Import auf der Zielinstanz unverändert erhalten.',
+  'backoffice.settings.instanceExportSection': 'Instanz exportieren',
+  'backoffice.settings.instanceExportIncludeOperational':
+    'Besucher- & Betriebsdaten einschließen (Gästebuch, Likes, Anfragen, Verkäufe, Ausschreibungen, Newsletter-Abonnenten, Statistiken)',
+  'backoffice.settings.instanceExportButton': 'Instanz als ZIP herunterladen',
+  'backoffice.settings.instanceExporting': 'ZIP-Archiv wird erstellt...',
+  'backoffice.settings.instanceExportSuccess': 'Instanz-ZIP-Archiv wurde heruntergeladen.',
+  'backoffice.settings.instanceExportFailed': 'Export fehlgeschlagen: {{error}}',
+  'backoffice.settings.instanceImportSection': 'Instanz importieren',
+  'backoffice.settings.instanceImportFileLabel': 'Instanz-ZIP-Archiv (.zip)',
+  'backoffice.settings.instanceImportInspecting': 'ZIP-Archiv wird geprüft...',
+  'backoffice.settings.instanceImportInspectFailed': 'Archiv konnte nicht gelesen werden: {{error}}',
+  'backoffice.settings.instanceImportPreviewTitle': 'Archiv-Vorschau',
+  'backoffice.settings.instanceImportExportedAt': 'Exportiert am',
+  'backoffice.settings.instanceImportSourceUrl': 'Quellinstanz',
+  'backoffice.settings.instanceImportFilesCount': 'Mediendateien',
+  'backoffice.settings.instanceImportOperationalIncluded': 'Enthält Besucher- & Betriebsdaten',
+  'backoffice.settings.instanceImportOperationalToggle': 'Besucher- & Betriebsdaten aus diesem Archiv mit importieren',
+  'backoffice.settings.instanceImportSummary':
+    '{{exhibitions}} Ausstellungen, {{galleries}} Galerien, {{artists}} Künstler:innen, {{artworks}} Kunstwerke, {{assets}} Assets ({{files}} Dateien)',
+  'backoffice.settings.instanceImportMissingFilesWarning':
+    '{{count}} referenzierte Asset-Datei(en) fehlen im Archiv.',
+  'backoffice.settings.instanceImportReplaceWarning':
+    'Der Import ersetzt alle vorhandenen Galerien, Ausstellungen, Kunstwerke, Künstler:innen, Rahmen, Sockel, Dekorationen, Assets und nicht-geheimen Einstellungen auf dieser Instanz. Benutzerkonten, Sitzungen sowie API-/SMTP-/Stripe-Zugangsdaten bleiben erhalten.',
+  'backoffice.settings.instanceImportConfirmLabel':
+    'Mir ist bewusst, dass die bestehenden Galerie-Inhalte auf dieser Instanz ersetzt werden.',
+  'backoffice.settings.instanceImportButton': 'Instanz-ZIP importieren',
+  'backoffice.settings.instanceImporting': 'Archiv wird importiert...',
+  'backoffice.settings.instanceImportSuccess':
+    'Instanz erfolgreich importiert: {{exhibitions}} Ausstellungen, {{artworks}} Kunstwerke, {{files}} Dateien wiederhergestellt.',
+  'backoffice.settings.instanceImportFailed': 'Import fehlgeschlagen: {{error}}',
   'ai.generateDescription': 'Mit KI erzeugen',
   'ai.generatingDescription': 'Wird erzeugt...',
   'ai.descriptionGenerated': 'Werkbeschreibung erzeugt — bei Bedarf anpassen und speichern.',
