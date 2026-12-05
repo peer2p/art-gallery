@@ -67,6 +67,14 @@ import { bindHelpTriggers, renderHelpButton } from './helpDialog.js';
 import { renderCountBadge, renderPlacementBadge, renderStatusBadge } from './statusBadge.js';
 import { bindAutoSlug } from './slugSync.js';
 import {
+  afterMasterFormSaved,
+  canCreateInSection,
+  closeMasterFormState,
+  isMasterFormVisible,
+  selectMasterRowState,
+  toggleCreateMasterForm,
+} from './masterFormState.js';
+import {
   buildBackofficeUrl,
   DEFAULT_SORT_BY,
   DEFAULT_SORT_DIR,
@@ -584,6 +592,15 @@ async function mountSection(main: HTMLElement, route: BackofficeRoute, token: nu
       sortDir: controller.sortDir,
     });
 
+    let isCreateFormOpen = false;
+
+    const focusMasterFormFirstControl = () => {
+      const firstControl = main.querySelector<HTMLElement>(
+        '[data-master-form] input:not([type="hidden"]):not([disabled]), [data-master-form] select:not([disabled]), [data-master-form] textarea:not([disabled])',
+      );
+      firstControl?.focus();
+    };
+
     const rerender = () => {
       activeObserver?.disconnect();
       activeObserver = null;
@@ -595,23 +612,34 @@ async function mountSection(main: HTMLElement, route: BackofficeRoute, token: nu
       activeImageEditorCleanup = null;
 
       const selected = controller.selectedItem;
-      const formHtml = renderMasterForm(section, selected, refs);
+      const showMasterForm = isMasterFormVisible(section, {
+        isCreateOpen: isCreateFormOpen,
+        selectedId: selected?.id ?? null,
+      });
+      const formHtml = showMasterForm ? renderMasterForm(section, selected, refs) : '';
       const detailPreviewHtml =
-        section === 'artworks' && selected
+        showMasterForm && section === 'artworks' && selected
           ? renderArtworkPreviewCard(selected, refs)
-          : section === 'decorations' && selected
+          : showMasterForm && section === 'decorations' && selected
             ? renderDecorationPreviewCard(selected)
             : '';
       const columns = getColumnsForSection(section);
-      const listHtml = renderPaginatedTable(section, controller, columns, refs);
+      const listHtml = renderPaginatedTable(section, controller, columns, refs, {
+        showMasterForm,
+        isCreateFormOpen,
+      });
 
       main.innerHTML = `
         <div class="bo-grid">
-          <div class="${detailPreviewHtml ? 'bo-master-detail' : ''}">
-            ${formHtml}
-            ${detailPreviewHtml}
-          </div>
-          ${section === 'exhibitions' && selected ? '<div data-exhibition-calls-host></div>' : ''}
+          ${
+            formHtml
+              ? `<div id="bo-master-form-region" class="${detailPreviewHtml ? 'bo-master-detail' : ''}">
+                  ${formHtml}
+                  ${detailPreviewHtml}
+                </div>`
+              : ''
+          }
+          ${showMasterForm && section === 'exhibitions' && selected ? '<div data-exhibition-calls-host></div>' : ''}
           ${listHtml}
         </div>
       `;
@@ -729,7 +757,50 @@ async function mountSection(main: HTMLElement, route: BackofficeRoute, token: nu
         }
       }
 
-      bindMasterFormEvents(main, section, controller, refs, buildCurrentListRoute, rerender);
+      const handleCloseForm = () => {
+        const next = closeMasterFormState();
+        isCreateFormOpen = next.isCreateOpen;
+        if (controller.selectedId !== null) {
+          controller.selectRow(null);
+          syncUrl(buildCurrentListRoute(null), 'push');
+        }
+        rerender();
+      };
+
+      const handleToggleCreateForm = () => {
+        const prevSelectedId = controller.selectedId;
+        const next = toggleCreateMasterForm(section, {
+          isCreateOpen: isCreateFormOpen,
+          selectedId: controller.selectedItem?.id ?? null,
+        });
+        isCreateFormOpen = next.isCreateOpen;
+        if (prevSelectedId !== null) {
+          controller.selectRow(null);
+          syncUrl(buildCurrentListRoute(null), 'push');
+        }
+        rerender();
+        if (isCreateFormOpen) {
+          scrollToTopFast();
+          focusMasterFormFirstControl();
+        }
+      };
+
+      const handleSelectRow = (id: string | null) => {
+        const next = selectMasterRowState(id);
+        isCreateFormOpen = next.isCreateOpen;
+        controller.selectRow(next.selectedId);
+        syncUrl(buildCurrentListRoute(next.selectedId), 'push');
+        rerender();
+        scrollToTopFast();
+      };
+
+      const handleAfterFormSaved = (updatedId: string | null) => {
+        const next = afterMasterFormSaved(updatedId);
+        isCreateFormOpen = next.isCreateOpen;
+        rerender();
+      };
+
+      bindMasterFormEvents(main, section, controller, refs, handleCloseForm, handleAfterFormSaved);
       bindTableEvents(
         main,
         section,
@@ -738,6 +809,8 @@ async function mountSection(main: HTMLElement, route: BackofficeRoute, token: nu
         buildCurrentListRoute,
         openExhibitionEditor,
         openGalleryEditor,
+        handleToggleCreateForm,
+        handleSelectRow,
         rerender,
       );
     };
@@ -1182,8 +1255,12 @@ function renderMasterForm(
 ): string {
   const isEdit = Boolean(selected);
   const submitLabel = isEdit ? t('common.update') : t('common.create');
+  const closeBtnHtml =
+    !isEdit && section !== 'gallerists'
+      ? `<button type="button" class="bo-btn bo-btn--secondary bo-btn--sm bo-btn--icon" data-cancel-edit aria-label="${escapeHtml(t('common.close'))}" title="${escapeHtml(t('common.close'))}">${renderIcon('x', { size: 15 })}</button>`
+      : '';
   const renderFormHeader = (title: string) =>
-    `<div class="bo-card-header"><h2 class="bo-heading-icon">${renderEntityIcon(section, { size: 18 })} ${escapeHtml(title)}</h2>${renderHelpButton(section, t)}</div>`;
+    `<div class="bo-card-header"><h2 class="bo-heading-icon">${renderEntityIcon(section, { size: 18 })} ${escapeHtml(title)}</h2><div class="bo-inline-actions">${renderHelpButton(section, t)}${closeBtnHtml}</div></div>`;
   const editHeader = isEdit
     ? `<div class="bo-edit-bar">
         <span>${escapeHtml(t('backoffice.editingBanner', { label: String(selected?.title ?? selected?.name ?? selected?.visitorName ?? selected?.id) }))}</span>
@@ -2712,13 +2789,20 @@ function renderPaginatedTable(
   controller: ListController,
   columns: ColumnDef[],
   refs: { artistsList: ApiEntity[] },
+  options: { showMasterForm: boolean; isCreateFormOpen: boolean },
 ): string {
   const titleKey = `backoffice.${section}.listTitle` as TranslationKey;
   const canDelete = section !== 'inquiries' && section !== 'subscribers';
   const showActionsCol = canDelete;
   const hasAnyFilters = Object.keys(controller.filters).length > 0;
   const hasColumnFilters = columns.some((col) => Boolean(col.filter));
-  const showListHelp = section === 'subscribers' || (section === 'inquiries' && !controller.selectedItem);
+  const showListHelp = !options.showMasterForm;
+
+  const createTitleKey = `backoffice.${section}.formCreate` as TranslationKey;
+  const isCreateExpanded = options.isCreateFormOpen && !controller.selectedItem;
+  const createBtnHtml = canCreateInSection(section)
+    ? `<button type="button" class="bo-btn bo-btn--primary bo-btn--sm" data-open-create-form aria-expanded="${isCreateExpanded ? 'true' : 'false'}" aria-controls="bo-master-form-region" title="${escapeHtml(t(createTitleKey))}">${renderIcon('plus', { size: 15 })} ${escapeHtml(t('common.create'))}</button>`
+    : '';
 
   const activeArtistFilter = controller.filters.artistId ?? '';
   const artistFilterHtml =
@@ -2739,11 +2823,12 @@ function renderPaginatedTable(
 
   const batchImportBtnHtml =
     section === 'artworks'
-      ? `<button type="button" class="bo-btn bo-btn--primary bo-btn--sm" data-open-batch-import title="${escapeHtml(t('backoffice.artworks.batchImportButton'))}">${renderIcon('folder-up', { size: 15 })} ${escapeHtml(t('backoffice.artworks.batchImportButton'))}</button>`
+      ? `<button type="button" class="bo-btn bo-btn--secondary bo-btn--sm" data-open-batch-import title="${escapeHtml(t('backoffice.artworks.batchImportButton'))}">${renderIcon('folder-up', { size: 15 })} ${escapeHtml(t('backoffice.artworks.batchImportButton'))}</button>`
       : '';
 
   const filterBarHtml = `
     <div class="bo-list-controls">
+      ${createBtnHtml}
       ${batchImportBtnHtml}
       ${artistFilterHtml}
       ${
@@ -2881,8 +2966,8 @@ function bindMasterFormEvents(
   section: SectionId,
   controller: ListController,
   refs: { texturesList: ApiEntity[] },
-  buildCurrentListRoute: (selectedId?: string | null) => BackofficeRoute,
-  rerender: () => void,
+  onCloseForm: () => void,
+  onAfterFormSaved: (updatedId: string | null) => void,
 ): void {
   bindColorControls(main);
   decorateFormLabelsWithPropertyIcons(main);
@@ -2904,10 +2989,10 @@ function bindMasterFormEvents(
     }
   }
 
-  main.querySelector('[data-cancel-edit]')?.addEventListener('click', () => {
-    controller.selectRow(null);
-    syncUrl(buildCurrentListRoute(null), 'push');
-    rerender();
+  main.querySelectorAll<HTMLButtonElement>('[data-cancel-edit]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      onCloseForm();
+    });
   });
 
   main.querySelectorAll<HTMLButtonElement>('[data-set-field]').forEach((btn) => {
@@ -3211,6 +3296,7 @@ function bindMasterFormEvents(
     const restoreBtn = setButtonBusy(submitBtn, t('backoffice.status.saving'));
 
     try {
+      let savedUpdatedId: string | null = null;
       await activityTracker.track(
         t('backoffice.status.saving'),
         async () => {
@@ -3221,6 +3307,7 @@ function bindMasterFormEvents(
               const updated = await api.update('textures', selected.id, { name: customName });
               await controller.loadInitial();
               controller.selectRow(updated.id, updated);
+              savedUpdatedId = updated.id;
               return;
             }
             const texFile = fd.get('textureFile') as File | null;
@@ -3256,6 +3343,7 @@ function bindMasterFormEvents(
             const updated = await api.update(section, selected.id, payload);
             await controller.loadInitial();
             controller.selectRow(updated.id, updated);
+            savedUpdatedId = updated.id;
           } else {
             await api.create(section, payload);
             await controller.loadInitial();
@@ -3266,7 +3354,7 @@ function bindMasterFormEvents(
           formatError: (err) => t('backoffice.status.actionError', { details: String(err) }),
         },
       );
-      rerender();
+      onAfterFormSaved(savedUpdatedId);
     } catch {
       restoreBtn();
     }
@@ -3805,8 +3893,15 @@ function bindTableEvents(
   buildCurrentListRoute: (selectedId?: string | null) => BackofficeRoute,
   openExhibitionEditor: (ex: ApiEntity, gallery: ApiEntity) => void,
   openGalleryEditor: (gallery: ApiEntity) => void,
+  onToggleCreateForm: () => void,
+  onSelectRow: (id: string | null) => void,
   rerender: () => void,
 ): void {
+  // Create button -> open/toggle Master Form in Create mode
+  main.querySelector<HTMLButtonElement>('[data-open-create-form]')?.addEventListener('click', () => {
+    onToggleCreateForm();
+  });
+
   // Batch Artwork Import button (Artworks list)
   const batchImportBtn = main.querySelector<HTMLButtonElement>('[data-open-batch-import]');
   batchImportBtn?.addEventListener('click', () => {
@@ -3901,10 +3996,7 @@ function bindTableEvents(
   main.querySelectorAll<HTMLTableRowElement>('[data-row-id]').forEach((tr) => {
     tr.addEventListener('click', () => {
       const id = tr.dataset.rowId ?? null;
-      controller.selectRow(id);
-      syncUrl(buildCurrentListRoute(id), 'push');
-      rerender();
-      scrollToTopFast();
+      onSelectRow(id);
     });
   });
 
