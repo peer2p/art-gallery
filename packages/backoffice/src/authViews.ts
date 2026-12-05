@@ -16,6 +16,33 @@ export interface AuthSuccessInfo {
   name?: string;
 }
 
+interface PublicGalleryBranding {
+  logoUrl: string | null;
+  title: string | null;
+}
+
+async function fetchPublicGalleryBranding(): Promise<PublicGalleryBranding> {
+  if (typeof fetch !== 'function') return { logoUrl: null, title: null };
+  try {
+    const res = await fetch('/api/public/gallerist');
+    if (!res.ok) return { logoUrl: null, title: null };
+    const data = (await res.json()) as { logoUrl?: string | null; title?: string | null };
+    return {
+      logoUrl: typeof data.logoUrl === 'string' && data.logoUrl.trim() ? data.logoUrl : null,
+      title: typeof data.title === 'string' && data.title.trim() ? data.title : null,
+    };
+  } catch {
+    return { logoUrl: null, title: null };
+  }
+}
+
+function renderLoginBrandHeader(title: string, branding: PublicGalleryBranding): string {
+  const logoHtml = branding.logoUrl
+    ? `<img class="bo-login-logo" src="${escapeHtml(branding.logoUrl)}" alt="${escapeHtml(branding.title || title)}" />`
+    : '';
+  return `<div class="bo-login-brand">${logoHtml}<h1>${escapeHtml(title)}</h1></div>`;
+}
+
 export async function renderBackofficeAuthScreen(
   root: HTMLElement,
   t: Translator,
@@ -25,10 +52,11 @@ export async function renderBackofficeAuthScreen(
   const params = new URLSearchParams(window.location.search);
   const path = window.location.pathname;
   const authError = initialError || params.get('authError') || '';
+  const branding = await fetchPublicGalleryBranding();
 
   // 1. Invitation acceptance route: /backoffice/invite?token=...
   if (path.endsWith('/invite') && params.get('token')) {
-    await renderInviteAcceptanceView(root, t, params.get('token')!, onAuthenticated);
+    await renderInviteAcceptanceView(root, t, params.get('token')!, onAuthenticated, branding);
     return;
   }
 
@@ -48,7 +76,7 @@ export async function renderBackofficeAuthScreen(
 
   // 2. First-run setup wizard when no active owner exists yet
   if (providers.setupRequired || path.endsWith('/setup')) {
-    renderFirstRunSetupView(root, t, params.get('token') ?? undefined, providers.google, onAuthenticated);
+    renderFirstRunSetupView(root, t, params.get('token') ?? undefined, providers.google, onAuthenticated, branding);
     return;
   }
 
@@ -77,7 +105,7 @@ export async function renderBackofficeAuthScreen(
     root.innerHTML = `
       <div class="bo-login-wrap">
         <div class="bo-card bo-login-card">
-          <h1>${escapeHtml(t('backoffice.title'))}</h1>
+          ${renderLoginBrandHeader(t('backoffice.title'), branding)}
           <p class="bo-muted">${escapeHtml(t('backoffice.loginSubtitle'))}</p>
           ${
             providers.google || providers.oidc
@@ -177,6 +205,7 @@ function renderFirstRunSetupView(
   setupToken: string | undefined,
   googleEnabled: boolean,
   onAuthenticated: (info: AuthSuccessInfo) => Promise<void>,
+  branding: PublicGalleryBranding = { logoUrl: null, title: null },
 ): void {
   let errorMsg = '';
 
@@ -184,7 +213,7 @@ function renderFirstRunSetupView(
     root.innerHTML = `
       <div class="bo-login-wrap">
         <div class="bo-card bo-login-card">
-          <h1>${escapeHtml(t('auth.setupTitle'))}</h1>
+          ${renderLoginBrandHeader(t('auth.setupTitle'), branding)}
           <p class="bo-muted">${escapeHtml(t('auth.setupSubtitle'))}</p>
           ${
             googleEnabled
@@ -248,6 +277,7 @@ async function renderInviteAcceptanceView(
   t: Translator,
   token: string,
   onAuthenticated: (info: AuthSuccessInfo) => Promise<void>,
+  branding: PublicGalleryBranding = { logoUrl: null, title: null },
 ): Promise<void> {
   let inviteInfo: { email: string; name: string; role: 'staff' | 'artist'; galleryTitle: string } | null = null;
   let providers = { google: false, oidc: false, oidcDisplayName: 'SSO' };
@@ -258,7 +288,7 @@ async function renderInviteAcceptanceView(
     root.innerHTML = `
       <div class="bo-login-wrap">
         <div class="bo-card bo-login-card">
-          <h1>${escapeHtml(t('backoffice.title'))}</h1>
+          ${renderLoginBrandHeader(t('backoffice.title'), branding)}
           <p class="bo-error-banner">${escapeHtml(t('auth.inviteInvalid'))}</p>
         </div>
       </div>
@@ -271,7 +301,7 @@ async function renderInviteAcceptanceView(
     root.innerHTML = `
       <div class="bo-login-wrap">
         <div class="bo-card bo-login-card">
-          <h1>${escapeHtml(t('auth.inviteTitle', { galleryTitle: inviteInfo!.galleryTitle }))}</h1>
+          ${renderLoginBrandHeader(t('auth.inviteTitle', { galleryTitle: inviteInfo!.galleryTitle }), branding)}
           <p class="bo-muted">${escapeHtml(t('auth.inviteSubtitleStaff'))}</p>
           ${
             providers.google

@@ -421,7 +421,9 @@ export class ArtGalleryElement extends HTMLElement {
     });
 
     if (typeof window !== 'undefined') {
-      const targetArtworkSlug = new URLSearchParams(window.location.search).get('artwork');
+      const searchParams = new URLSearchParams(window.location.search);
+      const targetArtworkSlug = searchParams.get('artwork');
+      const requestedView = searchParams.get('view');
       if (targetArtworkSlug) {
         const matchIdx = sortedPlacements.findIndex((p) => p.artwork.slug === targetArtworkSlug);
         if (matchIdx >= 0) {
@@ -429,6 +431,9 @@ export class ArtGalleryElement extends HTMLElement {
           this.tourIndex = matchIdx;
           this.engine?.focusPlacement(match.id);
           this.modal?.open(match);
+          if (requestedView === 'ar' || requestedView === 'room') {
+            this.modal?.openRoomPreview(match, requestedView === 'ar' ? 'ar' : 'staging');
+          }
         }
       }
     }

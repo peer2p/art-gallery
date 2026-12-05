@@ -2,7 +2,7 @@ import { eq } from 'drizzle-orm';
 import type { AppConfig } from '../config.js';
 import type { Database } from '../db/index.js';
 import { authTokens, users } from '../db/schema.js';
-import { generateOpaqueToken, hashPassword } from './password.js';
+import { generateOpaqueToken, hashPassword, verifyPassword } from './password.js';
 
 export interface BootstrapResult {
   status: 'existing_users' | 'seeded_owner' | 'setup_required';
@@ -18,13 +18,30 @@ export interface BootstrapResult {
  *   a one-time setup token (owner can activate via Google OAuth or the First-Run Setup Wizard).
  */
 export async function bootstrapInitialOwner(db: Database, config: AppConfig): Promise<BootstrapResult> {
-  const existingUsers = await db.select({ id: users.id }).from(users).limit(1);
-  if (existingUsers.length > 0) {
-    return { status: 'existing_users' };
-  }
-
   const adminEmail = config.ADMIN_EMAIL.trim().toLowerCase();
   const hasPassword = config.ADMIN_PASSWORD.trim().length > 0;
+
+  const existingUsers = await db.select({ id: users.id }).from(users).limit(1);
+  if (existingUsers.length > 0) {
+    if (hasPassword) {
+      const [existingOwner] = await db
+        .select()
+        .from(users)
+        .where(eq(users.email, adminEmail))
+        .limit(1);
+      if (existingOwner && existingOwner.role === 'owner') {
+        const matches = await verifyPassword(config.ADMIN_PASSWORD, existingOwner.passwordHash);
+        if (!matches || existingOwner.status !== 'active') {
+          const passwordHash = await hashPassword(config.ADMIN_PASSWORD);
+          await db
+            .update(users)
+            .set({ passwordHash, status: 'active' })
+            .where(eq(users.id, existingOwner.id));
+        }
+      }
+    }
+    return { status: 'existing_users' };
+  }
 
   if (hasPassword) {
     const passwordHash = await hashPassword(config.ADMIN_PASSWORD);

@@ -191,6 +191,27 @@ hr {
   width: min(400px, 100%);
 }
 
+.bo-login-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.bo-login-brand h1 {
+  margin: 0;
+  font-size: 1.3rem;
+  line-height: 1.25;
+}
+
+.bo-login-logo {
+  width: 40px;
+  height: 40px;
+  object-fit: contain;
+  border-radius: 8px;
+  flex-shrink: 0;
+}
+
 .bo-muted {
   color: #71717a;
   font-size: 13px;

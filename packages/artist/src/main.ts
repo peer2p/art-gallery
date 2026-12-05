@@ -146,13 +146,46 @@ async function boot(): Promise<void> {
   await renderLoginView(root, params.get('authError') || '');
 }
 
+interface PublicGalleryBranding {
+  logoUrl: string | null;
+  title: string | null;
+}
+
+async function fetchPublicGalleryBranding(): Promise<PublicGalleryBranding> {
+  if (typeof fetch !== 'function') return { logoUrl: null, title: null };
+  try {
+    const res = await fetch('/api/public/gallerist');
+    if (!res.ok) return { logoUrl: null, title: null };
+    const data = (await res.json()) as { logoUrl?: string | null; title?: string | null };
+    return {
+      logoUrl: typeof data.logoUrl === 'string' && data.logoUrl.trim() ? data.logoUrl : null,
+      title: typeof data.title === 'string' && data.title.trim() ? data.title : null,
+    };
+  } catch {
+    return { logoUrl: null, title: null };
+  }
+}
+
+function renderAuthBrandHeader(title: string, branding: PublicGalleryBranding): string {
+  const logoHtml = branding.logoUrl
+    ? `<img class="ap-auth-logo" src="${escapeHtml(branding.logoUrl)}" alt="${escapeHtml(branding.title || title)}" />`
+    : '';
+  return `<div class="ap-auth-brand">${logoHtml}<h1>${escapeHtml(title)}</h1></div>`;
+}
+
 async function renderLoginView(root: HTMLElement, initialError = ''): Promise<void> {
   let providers = { password: true, magicLink: true, google: false, oidc: false, oidcDisplayName: 'SSO' };
-  try {
-    providers = await artistApi.providers();
-  } catch {
-    // Fallback
-  }
+  const [branding] = await Promise.all([
+    fetchPublicGalleryBranding(),
+    artistApi
+      .providers()
+      .then((p) => {
+        providers = p;
+      })
+      .catch(() => {
+        // Fallback
+      }),
+  ]);
 
   let activeTab: 'magic' | 'password' = 'magic';
   let banner = initialError ? t('auth.oauthError', { reason: initialError }) : '';
@@ -162,7 +195,7 @@ async function renderLoginView(root: HTMLElement, initialError = ''): Promise<vo
     root.innerHTML = `
       <div class="ap-auth-wrap">
         <div class="ap-card ap-auth-card">
-          <h1>${escapeHtml(t('artist.portalTitle'))}</h1>
+          ${renderAuthBrandHeader(t('artist.portalTitle'), branding)}
           ${
             providers.google || providers.oidc
               ? `<div style="display:flex;flex-direction:column;gap:8px;margin:14px 0;">
@@ -254,11 +287,12 @@ async function renderLoginView(root: HTMLElement, initialError = ''): Promise<vo
 async function renderInviteView(root: HTMLElement, token: string): Promise<void> {
   let invite: { email: string; name: string; role: string; galleryTitle: string } | null = null;
   let providers = { google: false, oidc: false, oidcDisplayName: 'SSO' };
+  const branding = await fetchPublicGalleryBranding();
   try {
     invite = await artistApi.inspectInvite(token);
     providers = await artistApi.providers();
   } catch {
-    root.innerHTML = `<div class="ap-auth-wrap"><div class="ap-card ap-auth-card"><h1>${escapeHtml(t('artist.portalTitle'))}</h1><div class="ap-banner ap-banner--error">${escapeHtml(t('auth.inviteInvalid'))}</div></div></div>`;
+    root.innerHTML = `<div class="ap-auth-wrap"><div class="ap-card ap-auth-card">${renderAuthBrandHeader(t('artist.portalTitle'), branding)}<div class="ap-banner ap-banner--error">${escapeHtml(t('auth.inviteInvalid'))}</div></div></div>`;
     return;
   }
 
@@ -267,7 +301,7 @@ async function renderInviteView(root: HTMLElement, token: string): Promise<void>
     root.innerHTML = `
       <div class="ap-auth-wrap">
         <div class="ap-card ap-auth-card">
-          <h1>${escapeHtml(t('auth.inviteTitle', { galleryTitle: invite!.galleryTitle }))}</h1>
+          ${renderAuthBrandHeader(t('auth.inviteTitle', { galleryTitle: invite!.galleryTitle }), branding)}
           <p class="ap-muted">${escapeHtml(t('auth.inviteSubtitleArtist'))}</p>
           ${
             providers.google

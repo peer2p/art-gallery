@@ -42,6 +42,7 @@
         <li><a href="#configuration">Environment Variables</a></li>
         <li><a href="#storage-mail-auth">Storage, Auth &amp; Mail</a></li>
         <li><a href="#commerce-analytics-webhooks">Commerce, Telemetry &amp; Webhooks</a></li>
+        <li><a href="#ar-room-staging">True-to-Scale AR &amp; 2D Room Staging</a></li>
         <li><a href="#image-editor">Artwork Image Editor</a></li>
         <li><a href="#ai-integration">Optional AI Integration</a></li>
         <li><a href="#development">Local Development</a></li>
@@ -362,6 +363,32 @@ NODE_ENV=production node packages/server/dist/index.js</code></pre>
     "buyerEmail": "clara@example.com",
     "markArtworkSold": true
   }'</code></pre>
+
+      <h2 id="ar-room-staging">True-to-Scale AR &amp; 2D Room Staging</h2>
+      <p>
+        Every artwork detail dialog in the 3D Viewer includes a <strong>View in Your Room</strong> action that lets
+        collectors, curators, and artists visualize artworks at exact 1:1 physical scale
+        (<code>widthCm</code> &times; <code>heightCm</code> &times; <code>depthCm</code>) without third-party
+        services.
+      </p>
+      <ul>
+        <li>
+          <strong>Augmented Reality (AR):</strong> Supports <strong>WebXR <code>immersive-ar</code></strong>
+          surface hit-testing and tap-to-place, client-side generation of specification-compliant
+          <strong>Apple AR Quick Look (<code>.usdz</code>)</strong> files (including 3D frame bars, matboard, and
+          embedded artwork texture), and <strong>Android Scene Viewer</strong> for 3D GLB sculptures. Desktop users
+          get an automatic QR code linking to <code>?artwork=&lt;slug&gt;&amp;view=ar</code> for instant smartphone
+          handoff.
+        </li>
+        <li>
+          <strong>2D Room Mockups &amp; Client Room Preview:</strong> Preview framed artworks true-to-scale inside
+          4 curated architectural presets (<em>Living Room</em>, <em>Industrial Loft</em>, <em>Studio &amp; Office</em>,
+          <em>Gallery Wall</em>) with customizable wall colors, or upload a photo of your own wall (processed strictly
+          locally in the browser). Calibrate uploaded room photos with the wall-width slider or interactive
+          <strong>2-Point Reference Ruler</strong>, drag to reposition, toggle physical dimension overlays or caption
+          bars, and export a high-resolution <strong>PNG marketing image</strong>.
+        </li>
+      </ul>
 
       <h2 id="image-editor">In-Browser Artwork Image Editor</h2>
       <p>

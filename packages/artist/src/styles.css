@@ -46,6 +46,27 @@ body {
   max-width: 440px;
 }
 
+.ap-auth-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.ap-auth-brand h1 {
+  margin: 0;
+  font-size: 1.35rem;
+  line-height: 1.25;
+}
+
+.ap-auth-logo {
+  width: 40px;
+  height: 40px;
+  object-fit: contain;
+  border-radius: 8px;
+  flex-shrink: 0;
+}
+
 .ap-layout {
   display: grid;
   grid-template-columns: 260px 1fr;

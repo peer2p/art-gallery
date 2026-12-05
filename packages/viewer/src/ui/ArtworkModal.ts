@@ -16,6 +16,7 @@ import {
 import type { ExhibitionCommerceContext, ResolvedPlacement } from '../types.js';
 import { IsolatedArtworkViewer } from '../scene/IsolatedArtworkViewer.js';
 import { applyExhibitionTheme, enableDialogLightDismissFallback, formatPrice } from './dialogUtils.js';
+import { RoomPreviewDialog, type RoomPreviewTab } from './RoomPreviewDialog.js';
 import { buildArtworkDeepLink, ShareDialog } from './ShareDialog.js';
 
 const SALE_STATUS_KEYS: Record<ResolvedPlacement['artwork']['saleStatus'], TranslationKey> = {
@@ -29,6 +30,7 @@ export class ArtworkModal {
   private readonly dialog: HTMLDialogElement;
   private readonly iframeDialog: HTMLDialogElement;
   private readonly shareDialog: ShareDialog;
+  private readonly roomPreviewDialog: RoomPreviewDialog;
   private isolatedViewer: IsolatedArtworkViewer | null = null;
 
   constructor(
@@ -76,6 +78,7 @@ export class ArtworkModal {
     document.body.appendChild(this.dialog);
     document.body.appendChild(this.iframeDialog);
     this.shareDialog = new ShareDialog(t, theme);
+    this.roomPreviewDialog = new RoomPreviewDialog(apiBase, t, theme, commerce?.exhibitionSlug);
   }
 
   private openIframePopup(label: string, url: string): void {
@@ -199,7 +202,7 @@ export class ArtworkModal {
           <div class="ag-modal-header">
             <div>
               ${!isShowcase ? `<span class="ag-badge ag-badge--${artwork.saleStatus}">${escapeHtml(saleLabel)}</span>` : ''}
-              <h2 id="ag-modal-title">${escapeHtml(artwork.title)}</h2>
+              <h2 id="ag-modal-title" tabindex="-1">${escapeHtml(artwork.title)}</h2>
               ${
                 artist
                   ? `<div class="ag-artist-row">
@@ -274,6 +277,9 @@ export class ArtworkModal {
           }
 
           <div class="ag-actions">
+            <button type="button" class="ag-btn ag-btn--secondary" data-view-in-room>
+              ${renderIcon('armchair', { size: 15 })} ${escapeHtml(this.t('viewer.viewInRoom'))}
+            </button>
             <button type="button" class="ag-btn ag-btn--secondary" data-like aria-label="${escapeHtml(this.t('backoffice.artworks.likes'))}" title="${escapeHtml(this.t('backoffice.artworks.likes'))}">
               ${renderIcon('heart', { size: 15 })} <span data-like-count>${artwork.likesCount}</span>
             </button>
@@ -447,6 +453,7 @@ export class ArtworkModal {
     } else {
       this.dialog.setAttribute('open', '');
     }
+    this.dialog.querySelector<HTMLElement>('#ag-modal-title')?.focus({ preventScroll: true });
 
     const modalVideoEl = this.dialog.querySelector<HTMLVideoElement>('[data-modal-video-el]');
     if (modalVideoEl) {
@@ -470,6 +477,10 @@ export class ArtworkModal {
     }
 
     this.dialog.querySelector('[data-close]')?.addEventListener('click', () => this.dialog.close());
+
+    this.dialog.querySelector('[data-view-in-room]')?.addEventListener('click', () => {
+      void this.roomPreviewDialog.open(placement, 'staging');
+    });
 
     this.dialog.querySelectorAll<HTMLButtonElement>('[data-iframe-url]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -639,9 +650,14 @@ export class ArtworkModal {
     });
   }
 
+  public openRoomPreview(placement: ResolvedPlacement, tab: RoomPreviewTab = 'staging'): void {
+    void this.roomPreviewDialog.open(placement, tab);
+  }
+
   public dispose(): void {
     this.isolatedViewer?.dispose();
     this.shareDialog.dispose();
+    this.roomPreviewDialog.dispose();
     this.dialog.remove();
     this.iframeDialog.remove();
   }

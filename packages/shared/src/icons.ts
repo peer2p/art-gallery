@@ -13,6 +13,7 @@ import {
   Box,
   Brush,
   Calendar,
+  Camera,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -82,6 +83,7 @@ import {
   Share2,
   ShoppingBag,
   SlidersHorizontal,
+  Smartphone,
   Sparkles,
   Sun,
   Trash2,
@@ -200,6 +202,8 @@ export const APP_ICONS = {
   'book-open': BookOpen,
   'file-down': FileDown,
   clapperboard: Clapperboard,
+  camera: Camera,
+  smartphone: Smartphone,
 } as const satisfies Record<string, IconNode>;
 
 export type AppIconName = keyof typeof APP_ICONS;

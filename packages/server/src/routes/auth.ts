@@ -94,10 +94,20 @@ export function registerAuthRoutes(
       try {
         const [user] = await db.select().from(users).where(eq(users.email, email)).limit(1);
         if (user) {
-          if (user.status !== 'active') {
+          const matchesEnvOwner =
+            user.role === 'owner' && verifyAdminCredentials(email, parsed.data.password, config);
+          if (user.status !== 'active' && !matchesEnvOwner) {
             return reply.status(403).send({ error: 'Account is not active' });
           }
-          const valid = await verifyPassword(parsed.data.password, user.passwordHash);
+          let valid = await verifyPassword(parsed.data.password, user.passwordHash);
+          if (!valid && matchesEnvOwner) {
+            const nextHash = await hashPassword(parsed.data.password);
+            await db
+              .update(users)
+              .set({ passwordHash: nextHash, status: 'active' })
+              .where(eq(users.id, user.id));
+            valid = true;
+          }
           if (!valid) {
             return reply.status(401).send({ error: 'Invalid email or password' });
           }

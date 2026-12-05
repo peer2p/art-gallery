@@ -572,4 +572,71 @@ describe('ArtworkModal theming', () => {
     form.dispatchEvent(new Event('submit', { cancelable: true }));
     expect(form.querySelector('.ag-checkout-status')?.textContent).toContain('AGB');
   });
+
+  it('renders a View in Your Room button that opens the RoomPreviewDialog', async () => {
+    const modal = new ArtworkModal('', 'de', createTranslator('de'), undefined, {
+      exhibitionSlug: 'spring-2026',
+    });
+    modal.open({
+      id: 'pl-room-btn',
+      exhibitionId: 'ex-1',
+      artworkId: 'art-room',
+      surfaceMeshName: null,
+      placementType: 'wall',
+      position: { x: 0, y: 1.5, z: 0 },
+      rotation: { x: 0, y: 0, z: 0 },
+      scaleOverride: 1,
+      spotlightConfig: null,
+      tourOrder: 1,
+      curatorialNote: null,
+      artist: null,
+      frame: null,
+      pedestal: null,
+      artwork: {
+        id: 'art-room',
+        artistId: 'artist-1',
+        title: 'Waldlichtung',
+        slug: 'waldlichtung',
+        workNumber: null,
+        kind: 'painting',
+        description: '',
+        year: '2026',
+        medium: 'Oil',
+        edition: null,
+        editionSize: 1,
+        tags: [],
+        widthCm: 90,
+        heightCm: 70,
+        depthCm: 3,
+        primaryAssetUrl: null,
+        galleryAssetUrls: [],
+        saleStatus: 'for_sale',
+        priceCents: 110000,
+        currency: 'EUR',
+        showPrice: true,
+        externalBuyUrl: null,
+        inquiryEnabled: true,
+        likesCount: 0,
+      },
+    });
+
+    const roomBtn = document.body.querySelector<HTMLButtonElement>('[data-view-in-room]');
+    expect(roomBtn).not.toBeNull();
+    expect(roomBtn?.textContent).toContain('In deinem Raum ansehen');
+
+    // Initial focus should land on the modal title (not on the Share icon button)
+    const modalTitle = document.body.querySelector<HTMLElement>('#ag-modal-title');
+    const shareBtn = document.body.querySelector<HTMLButtonElement>('[data-share-artwork]');
+    expect(modalTitle?.getAttribute('tabindex')).toBe('-1');
+    expect(document.activeElement).toBe(modalTitle);
+    expect(document.activeElement).not.toBe(shareBtn);
+
+    roomBtn!.click();
+    await new Promise((resolve) => setTimeout(resolve, 30));
+
+    const roomDialog = document.body.querySelector<HTMLDialogElement>('dialog.ag-room-dialog');
+    expect(roomDialog).not.toBeNull();
+    expect(roomDialog?.textContent).toContain('Waldlichtung');
+    modal.dispose();
+  });
 });

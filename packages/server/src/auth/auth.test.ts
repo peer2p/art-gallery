@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { FastifyRequest } from 'fastify';
 import { resolvePublicBaseUrl } from '../auth.js';
 import { loadConfig } from '../config.js';
+import { bootstrapInitialOwner } from './bootstrap.js';
 import { generateOpaqueToken, hashOpaqueToken, hashPassword, verifyPassword } from './password.js';
 import {
   buildAuthorizationUrl,
@@ -140,5 +141,57 @@ describe('resolvePublicBaseUrl', () => {
     const devReq = { headers: { origin: 'http://localhost:5173' } } as unknown as FastifyRequest;
     expect(resolvePublicBaseUrl(devReq, devConfig)).toBe('http://localhost:5173');
     expect(resolvePublicBaseUrl(devReq, prodConfig)).toBe('https://gallery.example.com');
+  });
+});
+
+describe('bootstrapInitialOwner', () => {
+  it('syncs updated ADMIN_PASSWORD to an existing owner account in the database', async () => {
+    const oldHash = await hashPassword('old-password');
+    let updatedValues: Record<string, unknown> | null = null;
+    let selectCall = 0;
+
+    const fakeDb = {
+      select: () => ({
+        from: () => ({
+          limit: async () => {
+            selectCall += 1;
+            return [{ id: 'owner-1' }];
+          },
+          where: () => ({
+            limit: async () => [
+              {
+                id: 'owner-1',
+                email: 'owner@example.com',
+                role: 'owner',
+                status: 'active',
+                passwordHash: oldHash,
+              },
+            ],
+          }),
+        }),
+      }),
+      update: () => ({
+        set: (vals: Record<string, unknown>) => {
+          updatedValues = vals;
+          return {
+            where: async () => [],
+          };
+        },
+      }),
+    };
+
+    const config = loadConfig({
+      NODE_ENV: 'development',
+      PUBLIC_URL: 'http://localhost:3000',
+      ADMIN_EMAIL: 'owner@example.com',
+      ADMIN_PASSWORD: 'new-env-password',
+      SESSION_SECRET: '0123456789abcdef0123456789abcdef',
+    });
+
+    const result = await bootstrapInitialOwner(fakeDb as never, config);
+    expect(result.status).toBe('existing_users');
+    expect(selectCall).toBe(1);
+    expect(updatedValues).not.toBeNull();
+    expect(await verifyPassword('new-env-password', String(updatedValues!['passwordHash']))).toBe(true);
   });
 });
