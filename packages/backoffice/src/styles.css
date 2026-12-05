@@ -1006,6 +1006,83 @@ hr {
   text-overflow: ellipsis;
 }
 
+/* Fullscreen Mesh Editor Overlay */
+.bo-mesh-editor-dialog,
+.bo-mesh-editor-shell {
+  background: #0f1218;
+}
+
+.bo-mesh-editor-dialog .bo-editor-header {
+  flex-shrink: 0;
+  padding: 8px 16px;
+  background: #18181b;
+  color: #f4f4f5;
+  border-bottom: 1px solid #27272a;
+}
+
+.bo-mesh-editor-dialog .bo-btn--sm {
+  padding: 6px 12px;
+}
+
+.bo-mesh-editor-context-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  background: rgba(56, 189, 248, 0.16);
+  border: 1px solid rgba(56, 189, 248, 0.4);
+  color: #7dd3fc;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.bo-mesh-editor-stage {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  width: 100%;
+  background: #0f1218;
+  overflow: hidden;
+}
+
+.bo-mesh-editor-element {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.bo-mesh-editor-loading {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #a1a1aa;
+  font-size: 13px;
+  font-weight: 500;
+  background: #0f1218;
+  z-index: 5;
+}
+
+.bo-mesh-editor-loading[hidden] {
+  display: none;
+}
+
+.bo-mesh-editor-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.bo-mesh-editor-actions[hidden] {
+  display: none;
+}
+
 .bo-segmented {
   display: inline-flex;
   padding: 3px;

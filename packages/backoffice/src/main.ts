@@ -61,7 +61,14 @@ import { bindColorControls, getTextureDisplayName, openPbrMaterialDialog, render
 import { bindConditionalFieldGroups, enhanceFormAccessibility, syncConditionalFieldGroups } from './formUx.js';
 import { configureToastLabels, showToast } from './toast.js';
 import { generateDerivedTextureFiles, type DerivedTextureMapMode } from './normalMapGenerator.js';
-import { bindFileDropzones, renderFileDropzone } from './fileDropzone.js';
+import { assignFileToDropzoneInput, bindFileDropzones, renderFileDropzone } from './fileDropzone.js';
+import {
+  openMeshEditorOverlay,
+  renderMeshEditorActions,
+  syncMeshEditorActionButtons,
+  type MeshEditorContextKind,
+  type MeshEditorMode,
+} from './meshEditorOverlay.js';
 import { bindHtmlEditors, renderHtmlEditorField } from './htmlEditor.js';
 import { bindHelpTriggers, renderHelpButton } from './helpDialog.js';
 import { renderCountBadge, renderPlacementBadge, renderStatusBadge } from './statusBadge.js';
@@ -757,6 +764,137 @@ async function mountSection(main: HTMLElement, route: BackofficeRoute, token: nu
         }
       }
 
+      if (section === 'artworks' || section === 'decorations' || section === 'galleries') {
+        const contextKind: MeshEditorContextKind =
+          section === 'artworks' ? 'sculpture' : section === 'decorations' ? 'decoration' : 'gallery';
+        const fileInputName = section === 'artworks' ? 'assetFile' : 'modelFile';
+        const nameInputName = section === 'artworks' ? 'title' : 'name';
+        const actionsContainer = main.querySelector<HTMLElement>(`[data-mesh-editor-actions="${contextKind}"]`);
+        const fileInput = main.querySelector<HTMLInputElement>(`input[name="${fileInputName}"]`);
+
+        const getServerAssetUrl = (): string | null => {
+          if (!selected) return null;
+          if (section === 'artworks') {
+            if (selected.kind !== 'sculpture') return null;
+            if (typeof selected.primaryAssetUrl === 'string' && selected.primaryAssetUrl) {
+              return selected.primaryAssetUrl;
+            }
+            if (selected.primaryAssetId) {
+              return `/api/assets/${String(selected.primaryAssetId)}/file`;
+            }
+            return null;
+          }
+          if (selected.modelAssetId) {
+            return `/api/assets/${String(selected.modelAssetId)}/file`;
+          }
+          return null;
+        };
+
+        const hasExistingModel = (): boolean => Boolean(fileInput?.files?.[0] || getServerAssetUrl());
+
+        const syncActions = () => {
+          syncMeshEditorActionButtons(actionsContainer, hasExistingModel(), t);
+        };
+
+        fileInput?.addEventListener('change', syncActions);
+
+        const launchMeshEditor = (requestedMode: MeshEditorMode) => {
+          const nameInput = main.querySelector<HTMLInputElement>(`input[name="${nameInputName}"]`);
+          const entityName =
+            nameInput?.value.trim() || String(selected?.[nameInputName] ?? '').trim() || undefined;
+          const stagedFile = requestedMode === 'edit' ? (fileInput?.files?.[0] ?? null) : null;
+          const serverUrl = requestedMode === 'edit' && !stagedFile ? getServerAssetUrl() : null;
+          const effectiveMode: MeshEditorMode =
+            requestedMode === 'edit' && (stagedFile || serverUrl) ? 'edit' : 'create';
+
+          openMeshEditorOverlay({
+            contextKind,
+            mode: effectiveMode,
+            entityName,
+            sourceFile: stagedFile,
+            sourceUrl: serverUrl,
+            t,
+            onSave: async (file) => {
+              if (selected) {
+                await activityTracker.track(
+                  t('backoffice.meshEditor.saving'),
+                  async () => {
+                    const uploaded = await api.uploadAsset(file, 'model_gltf');
+                    const patch: Record<string, unknown> =
+                      section === 'artworks'
+                        ? { primaryAssetId: uploaded.id }
+                        : section === 'decorations'
+                          ? { type: 'gltf', modelAssetId: uploaded.id }
+                          : { modelType: 'gltf', modelAssetId: uploaded.id };
+                    const updated = await api.update(section, selected.id, patch);
+                    Object.assign(selected, updated);
+                    const idx = controller.items.findIndex((item) => item.id === selected.id);
+                    if (idx !== -1) {
+                      controller.items[idx] = { ...controller.items[idx], ...updated };
+                    }
+                    if (fileInput) {
+                      fileInput.value = '';
+                      fileInput.dispatchEvent(new Event('change', { bubbles: true }));
+                    }
+                    if (section === 'decorations') {
+                      const previewCanvas = main.querySelector<HTMLCanvasElement>('[data-decoration-preview-canvas]');
+                      if (previewCanvas) {
+                        activeDecorationPreview?.dispose();
+                        activeDecorationPreview = null;
+                        const spec: DecorationSpec = {
+                          id: selected.id,
+                          name: String(selected.name ?? ''),
+                          type: 'gltf',
+                          proceduralKind: null,
+                          modelAssetUrl: `/api/assets/${uploaded.id}/file`,
+                          scale: Number(selected.scale ?? 1),
+                          alignX: Number(selected.alignX ?? 0.5),
+                          alignZ: Number(selected.alignZ ?? 0.5),
+                          rotationYDeg: Number(selected.rotationYDeg ?? 0),
+                        };
+                        try {
+                          activeDecorationPreview = new DecorationPreviewViewer(previewCanvas, spec);
+                        } catch {
+                          // Keep form usable if WebGL preview cannot be initialized
+                        }
+                      }
+                    }
+                    syncActions();
+                  },
+                  {
+                    successMessage: t('backoffice.meshEditor.savedPersisted'),
+                    formatError: (err) => t('backoffice.meshEditor.saveError', { details: String(err) }),
+                  },
+                );
+                return;
+              }
+
+              if (fileInput) {
+                assignFileToDropzoneInput(fileInput, file);
+              }
+              syncActions();
+              showToast({
+                variant: 'success',
+                message: t('backoffice.meshEditor.savedStaged', { filename: file.name }),
+              });
+            },
+          });
+        };
+
+        actionsContainer?.querySelectorAll<HTMLButtonElement>('[data-mesh-editor-open]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const mode = btn.dataset.meshEditorOpen === 'edit' ? 'edit' : 'create';
+            launchMeshEditor(mode);
+          });
+        });
+
+        main.querySelectorAll<HTMLButtonElement>('[data-preview-open-mesh-editor]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            launchMeshEditor(hasExistingModel() ? 'edit' : 'create');
+          });
+        });
+      }
+
       const handleCloseForm = () => {
         const next = closeMasterFormState();
         isCreateFormOpen = next.isCreateOpen;
@@ -1182,6 +1320,7 @@ function renderArtworkPreviewCard(
       : t('viewer.priceOnRequest');
 
   const canEditImage = artwork.kind !== 'sculpture' && Boolean(assetUrl);
+  const canEditSculpture = artwork.kind === 'sculpture';
 
   return `
     <aside class="bo-card bo-preview-card">
@@ -1190,7 +1329,9 @@ function renderArtworkPreviewCard(
         ${
           canEditImage
             ? `<button type="button" class="bo-btn bo-btn--secondary bo-btn--sm bo-btn--icon" data-toggle-image-editor aria-label="${escapeHtml(t('backoffice.artworks.imageEditorToggle'))}" title="${escapeHtml(t('backoffice.artworks.imageEditorToggle'))}">${renderIcon('crop', { size: 15 })}</button>`
-            : ''
+            : canEditSculpture
+              ? `<button type="button" class="bo-btn bo-btn--secondary bo-btn--sm bo-btn--icon" data-preview-open-mesh-editor="sculpture" aria-label="${escapeHtml(t('backoffice.meshEditor.editAction'))}" title="${escapeHtml(t('backoffice.meshEditor.editAction'))}">${renderIcon('shapes', { size: 15 })}</button>`
+              : ''
         }
       </div>
       <div class="bo-preview-media" data-preview-media-static>
@@ -1224,9 +1365,17 @@ function renderArtworkPreviewCard(
 }
 
 function renderDecorationPreviewCard(decoration: ApiEntity): string {
+  const isCustomGltf = decoration.type === 'gltf';
   return `
     <aside class="bo-card bo-preview-card">
-      <h2 class="bo-heading-icon">${renderEntityIcon('decorations', { size: 18 })} ${escapeHtml(t('backoffice.decorations.previewTitle'))}</h2>
+      <div class="bo-card-header">
+        <h2 class="bo-heading-icon">${renderEntityIcon('decorations', { size: 18 })} ${escapeHtml(t('backoffice.decorations.previewTitle'))}</h2>
+        ${
+          isCustomGltf
+            ? `<button type="button" class="bo-btn bo-btn--secondary bo-btn--sm bo-btn--icon" data-preview-open-mesh-editor="decoration" aria-label="${escapeHtml(t('backoffice.meshEditor.editAction'))}" title="${escapeHtml(t('backoffice.meshEditor.editAction'))}">${renderIcon('shapes', { size: 15 })}</button>`
+            : ''
+        }
+      </div>
       <div class="bo-preview-media bo-preview-media--3d">
         <canvas class="bo-preview-canvas" data-decoration-preview-canvas></canvas>
       </div>
@@ -1740,6 +1889,11 @@ function renderMasterForm(
             <div class="bo-field">
               <label>${escapeHtml(t('backoffice.galleries.modelFile'))}</label>
               ${renderFileDropzone({ name: 'modelFile', accept: '.glb,.gltf', t })}
+              ${renderMeshEditorActions({
+                slot: 'gallery',
+                hasExistingModel: Boolean(selected?.modelAssetId),
+                t,
+              })}
             </div>
           </div>
         </details>
@@ -1895,6 +2049,11 @@ function renderMasterForm(
           <div class="bo-field" data-dec-for="gltf">
             <label>${escapeHtml(t('backoffice.decorations.modelFile'))}</label>
             ${renderFileDropzone({ name: 'modelFile', accept: '.glb,.gltf', t })}
+            ${renderMeshEditorActions({
+              slot: 'decoration',
+              hasExistingModel: Boolean(selected?.modelAssetId),
+              t,
+            })}
           </div>
         </fieldset>
 
@@ -2314,6 +2473,14 @@ function renderMasterForm(
               required: !isEdit,
               currentImageUrl: currentArtworkImageUrl,
               currentLabel: String(selected?.title || ''),
+              t,
+            })}
+            ${renderMeshEditorActions({
+              slot: 'sculpture',
+              hasExistingModel: Boolean(
+                selected?.kind === 'sculpture' && (selected?.primaryAssetId || selected?.primaryAssetUrl),
+              ),
+              conditionalAttr: 'data-artwork-for="sculpture"',
               t,
             })}
           </div>

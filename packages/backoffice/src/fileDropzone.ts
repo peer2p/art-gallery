@@ -149,6 +149,21 @@ function isImageFile(file: File): boolean {
 }
 
 /**
+ * Programmatically assigns a `File` to a dropzone `<input type="file">` and
+ * dispatches a bubbling `change` event so dropzone previews and form listeners stay in sync.
+ */
+export function assignFileToDropzoneInput(input: HTMLInputElement, file: File): boolean {
+  if (typeof DataTransfer === 'undefined') {
+    return false;
+  }
+  const dt = new DataTransfer();
+  dt.items.add(file);
+  input.files = dt.files;
+  input.dispatchEvent(new Event('change', { bubbles: true }));
+  return true;
+}
+
+/**
  * Binds drag-and-drop, file selection, live thumbnail preview, and lightbox preview
  * on all `[data-file-dropzone]` containers within `root`.
  * Returns a cleanup callback that revokes any created object URLs.

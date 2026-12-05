@@ -1644,6 +1644,28 @@ export interface TranslationDictionary {
   'viewer.ar.copyArLink': string;
   'viewer.ar.copiedArLink': string;
   'viewer.ar.videoNotSupportedNote': string;
+  'backoffice.meshEditor.back': string;
+  'backoffice.meshEditor.createAction': string;
+  'backoffice.meshEditor.editAction': string;
+  'backoffice.meshEditor.newAction': string;
+  'backoffice.meshEditor.saveToApp': string;
+  'backoffice.meshEditor.contextSculpture': string;
+  'backoffice.meshEditor.contextDecoration': string;
+  'backoffice.meshEditor.contextGallery': string;
+  'backoffice.meshEditor.titleEdit': string;
+  'backoffice.meshEditor.titleCreate': string;
+  'backoffice.meshEditor.modeEditHint': string;
+  'backoffice.meshEditor.modeCreateHint': string;
+  'backoffice.meshEditor.loadingEditor': string;
+  'backoffice.meshEditor.loadingModel': string;
+  'backoffice.meshEditor.saving': string;
+  'backoffice.meshEditor.savedPersisted': string;
+  'backoffice.meshEditor.savedStaged': string;
+  'backoffice.meshEditor.loadError': string;
+  'backoffice.meshEditor.saveError': string;
+  'backoffice.meshEditor.defaultNameSculpture': string;
+  'backoffice.meshEditor.defaultNameDecoration': string;
+  'backoffice.meshEditor.defaultNameGallery': string;
 }
 
 export type TranslationKey = keyof TranslationDictionary;

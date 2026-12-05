@@ -44,6 +44,7 @@
         <li><a href="#commerce-analytics-webhooks">Commerce, Telemetry &amp; Webhooks</a></li>
         <li><a href="#ar-room-staging">True-to-Scale AR &amp; 2D Room Staging</a></li>
         <li><a href="#image-editor">Artwork Image Editor</a></li>
+        <li><a href="#mesh-editor">3D Mesh Editor</a></li>
         <li><a href="#ai-integration">Optional AI Integration</a></li>
         <li><a href="#development">Local Development</a></li>
       </ul>
@@ -418,6 +419,39 @@ NODE_ENV=production node packages/server/dist/index.js</code></pre>
           <strong>Highlights</strong> (tone down varnish or glass glare), <strong>Sharpen (Unsharp Mask)</strong>,
           and edge-preserving <strong>Denoise</strong>. Press and hold <strong>Original</strong> at any time for an
           instant before/after comparison before clicking <strong>Apply &amp; Save Image</strong>.
+        </li>
+      </ul>
+
+      <h2 id="mesh-editor">In-Browser 3D Mesh Editor</h2>
+      <p>
+        Create new 3D models from scratch or edit existing <code>.glb</code>/<code>.gltf</code> files directly inside
+        the Backoffice &mdash; no external desktop 3D software required. The integration embeds the open-source
+        <a href="https://peer2p.github.io/mesheditor/" rel="noopener">Mesh Editor</a> (<code>mesheditor</code> npm
+        package &amp; <code>&lt;mesh-editor&gt;</code> Web Component) lazily on demand inside a fullscreen native
+        dialog overlay with a minimal context bar.
+      </p>
+      <ul>
+        <li>
+          <strong>3D Sculptures (<code>Backoffice &gt; Artworks</code>):</strong> When creating or editing an artwork
+          of kind <strong>Sculpture</strong>, click <strong>Create in Mesh Editor</strong> or
+          <strong>Edit in Mesh Editor</strong> right beneath the file dropzone (or use the quick-launch button in the
+          sculpture preview header) to model, sculpt, retopologize, or optimize your 3D work.
+        </li>
+        <li>
+          <strong>Custom 3D Decorations (<code>Backoffice &gt; Decorations</code>):</strong> For decorations of type
+          <strong>Custom 3D Model (GLTF/GLB)</strong>, create or refine custom furniture, pedestals, vitrines, or
+          props directly in the browser. Saving an existing decoration immediately refreshes the live 3D preview card.
+        </li>
+        <li>
+          <strong>Custom 3D Gallery Models (<code>Backoffice &gt; Galleries</code>):</strong> Expand the
+          <strong>Custom 3D Model</strong> section in any gallery form to build a bespoke architectural space or tweak
+          an uploaded room mesh and export it straight back as binary <code>.glb</code>.
+        </li>
+        <li>
+          <strong>Seamless Save Round-Trip:</strong> On existing entries, clicking <strong>Save to Gallery</strong>
+          inside Mesh Editor uploads the exported <code>.glb</code> and persists it to the entity right away without
+          discarding unsaved form inputs. On new entries, the exported <code>.glb</code> is staged directly into the
+          form&rsquo;s file dropzone so you can re-open and continue editing before submitting.
         </li>
       </ul>
 
