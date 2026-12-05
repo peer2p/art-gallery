@@ -8,12 +8,17 @@ import {
 import { AmbientAudioPlayer, type AmbientAudioTrackSource } from './audio/AmbientAudioPlayer.js';
 import { sortPlacementsForTour, type GuidedTourState } from './scene/CameraTourController.js';
 import { GalleryEngine } from './scene/GalleryEngine.js';
+import { MultiplayerManager } from './scene/MultiplayerManager.js';
 import { prefersReducedMotion } from './scene/SceneIntro.js';
+import { VideoWalkthroughRecorder, type VideoAspectPreset } from './scene/VideoWalkthroughRecorder.js';
 import { isVrSupported } from './scene/vrSupport.js';
 import { applyClientSeoHead, buildClientExhibitionSeo } from './seo.js';
 import type { ExhibitionPayload } from './types.js';
 import { ArtworkModal } from './ui/ArtworkModal.js';
 import { applyExhibitionTheme } from './ui/dialogUtils.js';
+import { GuestbookDrawer } from './ui/GuestbookDrawer.js';
+import { HotspotModal } from './ui/HotspotModal.js';
+import { buildArtworkDeepLink, ShareDialog } from './ui/ShareDialog.js';
 import { ViewerPanels } from './ui/ViewerPanels.js';
 
 const MIN_CURTAIN_DISPLAY_MS = 450;
@@ -30,12 +35,31 @@ function escapeHtml(value: string): string {
     .replace(/'/g, '&#39;');
 }
 
+interface LockedExhibitionGate {
+  id: string;
+  slug: string;
+  title: string;
+  subtitle: string;
+  posterUrl: string | null;
+  themeConfig: ExhibitionPayload['exhibition']['themeConfig'];
+}
+
+type FetchExhibitionResult =
+  | { status: 'ok'; payload: ExhibitionPayload }
+  | { status: 'locked'; gate: LockedExhibitionGate }
+  | { status: 'not_found' };
+
 export class ArtGalleryElement extends HTMLElement {
   static observedAttributes = ['exhibition', 'api-base', 'locale'];
 
   private engine: GalleryEngine | null = null;
   private modal: ArtworkModal | null = null;
   private panels: ViewerPanels | null = null;
+  private shareDialog: ShareDialog | null = null;
+  private hotspotModal: HotspotModal | null = null;
+  private guestbookDrawer: GuestbookDrawer | null = null;
+  private clipRecorder: VideoWalkthroughRecorder | null = null;
+  private multiplayer: MultiplayerManager | null = null;
   private audioPlayer: AmbientAudioPlayer | null = null;
   private payload: ExhibitionPayload | null = null;
   private tourIndex = -1;
@@ -65,8 +89,13 @@ export class ArtGalleryElement extends HTMLElement {
       </div>
     `;
 
-    this.payload = slug ? await this.fetchExhibition(slug, apiBase) : null;
+    const result = slug ? await this.fetchExhibition(slug, apiBase) : { status: 'not_found' as const };
     if (this.isDisconnected) return;
+    if (result.status === 'locked') {
+      this.renderPasswordGate(result.gate, slug, apiBase, t);
+      return;
+    }
+    this.payload = result.status === 'ok' ? result.payload : null;
     if (!this.payload) {
       this.innerHTML = `
         <div class="ag-directory">
@@ -159,6 +188,18 @@ export class ArtGalleryElement extends HTMLElement {
           <span class="ag-toolbar-divider" aria-hidden="true"></span>
           <button type="button" class="ag-btn ag-btn--secondary ag-btn--icon" data-works-list aria-label="${t('viewer.listOfWorks')}" title="${t('viewer.listOfWorks')}">${renderIcon('list', { size: 17 })}</button>
           <button type="button" class="ag-btn ag-btn--secondary ag-btn--icon" data-about-exhibition aria-label="${t('viewer.aboutExhibition')}" title="${t('viewer.aboutExhibition')}">${renderIcon('info', { size: 17 })}</button>
+          ${
+            this.payload.exhibition.sceneConfig.guestbookEnabled !== false
+              ? `<button type="button" class="ag-btn ag-btn--secondary ag-btn--icon" data-guestbook-open aria-label="${t('viewer.guestbook')}" title="${t('viewer.guestbook')}">${renderIcon('book-open', { size: 16 })}</button>`
+              : ''
+          }
+          ${
+            this.payload.exhibition.sceneConfig.multiplayer?.enabled
+              ? `<button type="button" class="ag-btn ag-btn--secondary ag-mp-pill" data-mp-toggle aria-label="${t('viewer.multiplayerToggle')}" title="${t('viewer.multiplayerToggle')}"><span class="ag-mp-dot" aria-hidden="true"></span>${renderIcon('users', { size: 16 })}<span data-mp-count>1</span></button>`
+              : ''
+          }
+          <button type="button" class="ag-btn ag-btn--secondary ag-btn--icon" data-share-exhibition aria-label="${t('viewer.share')}" title="${t('viewer.share')}">${renderIcon('share-2', { size: 16 })}</button>
+          <button type="button" class="ag-btn ag-btn--secondary ag-btn--icon" data-record-clip aria-label="${t('viewer.recordClip')}" title="${t('viewer.recordClip')}">${renderIcon('clapperboard', { size: 16 })}</button>
           <button type="button" class="ag-btn ag-btn--secondary ag-btn--icon" data-help-controls aria-label="${t('viewer.helpControls')}" title="${t('viewer.helpControls')}">${renderIcon('help-circle', { size: 17 })}</button>
           ${
             hasAudio || canFullscreen
@@ -207,23 +248,59 @@ export class ArtGalleryElement extends HTMLElement {
           ${safeDescription ? `<p>${safeDescription}</p>` : ''}
           ${semanticWorksHtml ? `<ul>${semanticWorksHtml}</ul>` : ''}
         </section>
+        ${
+          this.payload.exhibition.sceneConfig.multiplayer?.enabled
+            ? `<aside class="ag-mp-panel" data-mp-panel hidden>
+                <div class="ag-mp-header">
+                  <strong>${renderIcon('users', { size: 15 })} ${escapeHtml(t('viewer.multiplayerTitle'))} (<span data-mp-panel-count>1</span>)</strong>
+                  <button type="button" class="ag-icon-btn" data-mp-close aria-label="${escapeHtml(t('common.close'))}">${renderIcon('x', { size: 14 })}</button>
+                </div>
+                <div class="ag-mp-name-row">
+                  <input type="text" maxlength="40" data-mp-name placeholder="${escapeHtml(t('viewer.multiplayerNamePlaceholder'))}" />
+                  ${
+                    this.payload.exhibition.sceneConfig.multiplayer.allowVoice
+                      ? `<button type="button" class="ag-btn ag-btn--secondary ag-btn--sm" data-mp-voice>${renderIcon('mic', { size: 14 })} <span>${escapeHtml(t('viewer.multiplayerVoiceJoin'))}</span></button>`
+                      : ''
+                  }
+                </div>
+                ${
+                  this.payload.exhibition.sceneConfig.multiplayer.allowChat !== false
+                    ? `<div class="ag-mp-messages" data-mp-messages></div>
+                       <form class="ag-mp-chat-form" data-mp-chat-form>
+                         <input type="text" maxlength="500" data-mp-chat-input placeholder="${escapeHtml(t('viewer.multiplayerChatPlaceholder'))}" />
+                         <button type="submit" class="ag-btn ag-btn--accent ag-btn--sm">${escapeHtml(t('viewer.multiplayerChatSend'))}</button>
+                       </form>`
+                    : ''
+                }
+              </aside>`
+            : ''
+        }
       </div>
     `;
 
-    this.modal = new ArtworkModal(apiBase, locale, t, this.payload.exhibition.themeConfig, {
-      commerceMode: this.payload.exhibition.commerceMode,
-      hidePrices: this.payload.exhibition.hidePrices,
-      allowGeneralInquiries: this.payload.exhibition.allowGeneralInquiries,
-      purchaseTermsOverride: this.payload.exhibition.purchaseTermsOverride,
-      defaultPurchaseTerms: this.payload.exhibition.defaultPurchaseTerms,
-      termsUrl: this.payload.exhibition.termsUrl,
-      withdrawalPolicyUrl: this.payload.exhibition.withdrawalPolicyUrl,
-      utmSource: this.payload.exhibition.utmSource,
-      utmMedium: this.payload.exhibition.utmMedium,
-      exhibitionSlug: this.payload.exhibition.slug,
-      stripeEnabled: this.payload.exhibition.stripeEnabled,
-      defaultShippingCents: this.payload.exhibition.defaultShippingCents,
-    });
+    this.modal = new ArtworkModal(
+      apiBase,
+      locale,
+      t,
+      this.payload.exhibition.themeConfig,
+      {
+        commerceMode: this.payload.exhibition.commerceMode,
+        hidePrices: this.payload.exhibition.hidePrices,
+        allowGeneralInquiries: this.payload.exhibition.allowGeneralInquiries,
+        purchaseTermsOverride: this.payload.exhibition.purchaseTermsOverride,
+        defaultPurchaseTerms: this.payload.exhibition.defaultPurchaseTerms,
+        termsUrl: this.payload.exhibition.termsUrl,
+        withdrawalPolicyUrl: this.payload.exhibition.withdrawalPolicyUrl,
+        utmSource: this.payload.exhibition.utmSource,
+        utmMedium: this.payload.exhibition.utmMedium,
+        exhibitionSlug: this.payload.exhibition.slug,
+        stripeEnabled: this.payload.exhibition.stripeEnabled,
+        defaultShippingCents: this.payload.exhibition.defaultShippingCents,
+      },
+      (playing) => {
+        this.audioPlayer?.setDucked(playing);
+      },
+    );
 
     if (apiBase && this.payload.exhibition.id && typeof fetch === 'function') {
       void fetch(`${apiBase}/api/public/analytics/event`, {
@@ -275,6 +352,10 @@ export class ArtGalleryElement extends HTMLElement {
             this.engine?.pauseGuidedTour();
             this.modal?.open(placement);
           },
+          onSelectHotspot: (hotspot) => {
+            this.engine?.pauseGuidedTour();
+            this.hotspotModal?.open(hotspot);
+          },
           onGuidedTourStateChange: (state, index) => {
             updateGuidedTourButton(state, index);
           },
@@ -307,6 +388,127 @@ export class ArtGalleryElement extends HTMLElement {
         this.engine?.focusPlacement(placementId);
       },
     });
+
+    this.shareDialog = new ShareDialog(t, this.payload.exhibition.themeConfig);
+    this.hotspotModal = new HotspotModal(apiBase, t, this.payload.exhibition.themeConfig);
+    this.guestbookDrawer = new GuestbookDrawer(
+      this.payload.exhibition.slug,
+      apiBase,
+      locale,
+      t,
+      this.payload.exhibition.themeConfig,
+    );
+
+    this.querySelector('[data-guestbook-open]')?.addEventListener('click', () => {
+      void this.guestbookDrawer?.open();
+    });
+
+    const recordBtn = this.querySelector<HTMLButtonElement>('[data-record-clip]');
+    recordBtn?.addEventListener('click', () => {
+      if (!this.payload || !canvas) return;
+      if (this.clipRecorder?.isRecording()) {
+        void this.stopClipRecording(recordBtn, t);
+        return;
+      }
+      this.openClipRecordDialog(canvas, recordBtn, t);
+    });
+
+    this.querySelector('[data-share-exhibition]')?.addEventListener('click', () => {
+      if (!this.payload) return;
+      const origin = typeof window !== 'undefined' ? window.location.origin : '';
+      const url = `${origin}/${encodeURIComponent(this.payload.exhibition.slug)}`;
+      void this.shareDialog?.open(url, this.payload.exhibition.title);
+    });
+
+    if (typeof window !== 'undefined') {
+      const targetArtworkSlug = new URLSearchParams(window.location.search).get('artwork');
+      if (targetArtworkSlug) {
+        const matchIdx = sortedPlacements.findIndex((p) => p.artwork.slug === targetArtworkSlug);
+        if (matchIdx >= 0) {
+          const match = sortedPlacements[matchIdx];
+          this.tourIndex = matchIdx;
+          this.engine?.focusPlacement(match.id);
+          this.modal?.open(match);
+        }
+      }
+    }
+
+    if (this.payload.exhibition.sceneConfig.multiplayer?.enabled && this.engine) {
+      const mpPanel = this.querySelector<HTMLElement>('[data-mp-panel]');
+      const mpToggleBtn = this.querySelector<HTMLButtonElement>('[data-mp-toggle]');
+      const mpCountEl = this.querySelector<HTMLElement>('[data-mp-count]');
+      const mpPanelCountEl = this.querySelector<HTMLElement>('[data-mp-panel-count]');
+      const mpMessagesEl = this.querySelector<HTMLElement>('[data-mp-messages]');
+      const mpNameInput = this.querySelector<HTMLInputElement>('[data-mp-name]');
+      const mpVoiceBtn = this.querySelector<HTMLButtonElement>('[data-mp-voice]');
+
+      this.multiplayer = new MultiplayerManager(
+        this.engine.getScene(),
+        this.payload.exhibition.slug,
+        apiBase,
+        () => this.engine?.getLiveCameraPose() ?? { x: 0, y: 1.65, z: 0, ry: 0 },
+        {
+          onPeersChange: (peers, self) => {
+            const total = peers.length + (self ? 1 : 0);
+            if (mpCountEl) mpCountEl.textContent = String(Math.max(1, total));
+            if (mpPanelCountEl) mpPanelCountEl.textContent = String(Math.max(1, total));
+            if (mpNameInput && self && document.activeElement !== mpNameInput && !mpNameInput.value) {
+              mpNameInput.value = self.name;
+            }
+          },
+          onChatMessage: (msg) => {
+            if (!mpMessagesEl) return;
+            const row = document.createElement('div');
+            row.className = 'ag-mp-msg';
+            row.innerHTML = `<strong style="color:${escapeHtml(msg.color)}">${escapeHtml(msg.name)}:</strong> ${escapeHtml(msg.text)}`;
+            mpMessagesEl.appendChild(row);
+            mpMessagesEl.scrollTop = mpMessagesEl.scrollHeight;
+          },
+          onVoiceStateChange: (enabled) => {
+            if (!mpVoiceBtn) return;
+            mpVoiceBtn.innerHTML = `${renderIcon(enabled ? 'mic-off' : 'mic', { size: 14 })} <span>${escapeHtml(
+              enabled ? t('viewer.multiplayerVoiceLeave') : t('viewer.multiplayerVoiceJoin'),
+            )}</span>`;
+            mpVoiceBtn.classList.toggle('ag-btn--accent', enabled);
+          },
+          onConnectionChange: (connected) => {
+            mpToggleBtn?.classList.toggle('is-connected', connected);
+          },
+        },
+        this.payload.exhibition.sceneConfig.multiplayer.avatarStyle ?? 'minimal',
+      );
+      this.multiplayer.connect();
+
+      this.querySelector('[data-mp-toggle]')?.addEventListener('click', () => {
+        if (mpPanel) mpPanel.hidden = !mpPanel.hidden;
+      });
+      this.querySelector('[data-mp-close]')?.addEventListener('click', () => {
+        if (mpPanel) mpPanel.hidden = true;
+      });
+      mpNameInput?.addEventListener('change', () => {
+        this.multiplayer?.setDisplayName(mpNameInput.value);
+      });
+      mpVoiceBtn?.addEventListener('click', async () => {
+        try {
+          await this.multiplayer?.toggleVoice();
+        } catch {
+          if (mpMessagesEl) {
+            const row = document.createElement('div');
+            row.className = 'ag-mp-msg ag-mp-msg--error';
+            row.textContent = t('viewer.multiplayerVoiceError');
+            mpMessagesEl.appendChild(row);
+          }
+        }
+      });
+      const mpChatForm = this.querySelector<HTMLFormElement>('[data-mp-chat-form]');
+      const mpChatInput = this.querySelector<HTMLInputElement>('[data-mp-chat-input]');
+      mpChatForm?.addEventListener('submit', (e) => {
+        e.preventDefault();
+        if (!mpChatInput?.value.trim()) return;
+        this.multiplayer?.sendChat(mpChatInput.value);
+        mpChatInput.value = '';
+      });
+    }
 
     this.querySelector('[data-back-to-start]')?.addEventListener('click', () => {
       this.tourIndex = -1;
@@ -526,16 +728,102 @@ export class ArtGalleryElement extends HTMLElement {
     return [];
   }
 
-  private async fetchExhibition(slug: string, apiBase: string): Promise<ExhibitionPayload | null> {
+  private renderPasswordGate(
+    gate: LockedExhibitionGate,
+    slug: string,
+    apiBase: string,
+    t: ReturnType<typeof createTranslator>,
+  ): void {
+    applyExhibitionTheme(this, gate.themeConfig);
+    this.innerHTML = `
+      <div class="ag-password-gate">
+        <div class="ag-password-card">
+          ${gate.posterUrl ? `<img class="ag-password-poster" src="${escapeHtml(gate.posterUrl)}" alt="${escapeHtml(gate.title)}" />` : ''}
+          <div class="ag-password-body">
+            <span class="ag-kicker">${renderIcon('lock', { size: 14 })} ${escapeHtml(t('viewer.passwordGateTitle'))}</span>
+            <h1>${escapeHtml(gate.title)}</h1>
+            ${gate.subtitle ? `<p class="ag-password-subtitle">${escapeHtml(gate.subtitle)}</p>` : ''}
+            <p class="ag-password-desc">${escapeHtml(t('viewer.passwordGateSubtitle'))}</p>
+            <form class="ag-password-form" data-password-form>
+              <label for="ag-access-code">${escapeHtml(t('viewer.passwordGateLabel'))}</label>
+              <input
+                id="ag-access-code"
+                name="accessCode"
+                type="password"
+                required
+                autocomplete="current-password"
+                placeholder="${escapeHtml(t('viewer.passwordGatePlaceholder'))}"
+              />
+              <p class="ag-password-error" data-password-error hidden></p>
+              <div class="ag-password-actions">
+                <button type="submit" class="ag-btn ag-btn--accent" data-password-submit>
+                  ${escapeHtml(t('viewer.passwordGateSubmit'))}
+                </button>
+                <a class="ag-btn ag-btn--secondary" href="/" data-back-dir>${escapeHtml(t('viewer.backToDirectory'))}</a>
+              </div>
+            </form>
+          </div>
+        </div>
+      </div>
+    `;
+
+    const form = this.querySelector<HTMLFormElement>('[data-password-form]');
+    const errorEl = this.querySelector<HTMLParagraphElement>('[data-password-error]');
+    const submitBtn = this.querySelector<HTMLButtonElement>('[data-password-submit]');
+    const input = this.querySelector<HTMLInputElement>('#ag-access-code');
+    input?.focus();
+
+    form?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!input || !submitBtn || !errorEl) return;
+      const accessCode = input.value.trim();
+      if (!accessCode) return;
+
+      submitBtn.disabled = true;
+      submitBtn.textContent = t('viewer.passwordGateUnlocking');
+      errorEl.hidden = true;
+
+      try {
+        const res = await fetch(`${apiBase}/api/public/exhibitions/${encodeURIComponent(slug)}/unlock`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({ accessCode }),
+        });
+        if (res.ok) {
+          await this.connectedCallback();
+          return;
+        }
+        errorEl.textContent = res.status === 401 ? t('viewer.passwordGateInvalid') : t('viewer.passwordGateError');
+        errorEl.hidden = false;
+      } catch {
+        errorEl.textContent = t('viewer.passwordGateError');
+        errorEl.hidden = false;
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = t('viewer.passwordGateSubmit');
+      }
+    });
+  }
+
+  private async fetchExhibition(slug: string, apiBase: string): Promise<FetchExhibitionResult> {
     try {
-      const res = await fetch(`${apiBase}/api/public/exhibitions/${encodeURIComponent(slug)}`);
+      const res = await fetch(`${apiBase}/api/public/exhibitions/${encodeURIComponent(slug)}`, {
+        credentials: 'include',
+      });
       if (res.ok) {
-        return (await res.json()) as ExhibitionPayload;
+        return { status: 'ok', payload: (await res.json()) as ExhibitionPayload };
+      }
+      if (res.status === 403) {
+        const body = (await res.json()) as { requiresPassword?: boolean; exhibition?: LockedExhibitionGate };
+        if (body?.requiresPassword && body.exhibition) {
+          return { status: 'locked', gate: body.exhibition };
+        }
       }
     } catch {
-      return null;
+      return { status: 'not_found' };
     }
-    return null;
+    return { status: 'not_found' };
   }
 
   disconnectedCallback(): void {
@@ -554,6 +842,119 @@ export class ArtGalleryElement extends HTMLElement {
     this.modal = null;
     this.panels?.dispose();
     this.panels = null;
+    this.shareDialog?.dispose();
+    this.shareDialog = null;
+    this.hotspotModal?.dispose();
+    this.hotspotModal = null;
+    this.guestbookDrawer?.dispose();
+    this.guestbookDrawer = null;
+    this.multiplayer?.dispose();
+    this.multiplayer = null;
+    if (this.clipRecorder?.isRecording()) {
+      void this.clipRecorder.stop();
+    }
+    this.clipRecorder = null;
+  }
+
+  private async stopClipRecording(
+    recordBtn: HTMLButtonElement,
+    t: ReturnType<typeof createTranslator>,
+  ): Promise<void> {
+    const rec = this.clipRecorder;
+    if (!rec) return;
+    const result = await rec.stop();
+    this.clipRecorder = null;
+    recordBtn.classList.remove('ag-btn--recording');
+    recordBtn.innerHTML = renderIcon('clapperboard', { size: 16 });
+    recordBtn.setAttribute('aria-label', t('viewer.recordClip'));
+    setTooltip(recordBtn, t('viewer.recordClip'));
+
+    const slug = this.payload?.exhibition.slug || 'exhibition';
+    const url = URL.createObjectURL(result.blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${slug}-walkthrough.${result.extension}`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+  }
+
+  private openClipRecordDialog(
+    canvas: HTMLCanvasElement,
+    recordBtn: HTMLButtonElement,
+    t: ReturnType<typeof createTranslator>,
+  ): void {
+    const dialog = document.createElement('dialog');
+    dialog.className = 'ag-share-dialog';
+    if (this.payload) applyExhibitionTheme(dialog, this.payload.exhibition.themeConfig);
+
+    dialog.innerHTML = `
+      <div class="ag-share-shell">
+        <div class="ag-share-header">
+          <h2>${renderIcon('clapperboard', { size: 18 })} ${escapeHtml(t('viewer.recordDialogTitle'))}</h2>
+          <button type="button" class="ag-icon-btn" data-rec-close aria-label="${escapeHtml(t('common.close'))}">${renderIcon('x', { size: 16 })}</button>
+        </div>
+        <form class="ag-guestbook-form" data-rec-form>
+          <label>${escapeHtml(t('viewer.recordAspectLabel'))}</label>
+          <select name="aspect" style="padding:8px 10px;border-radius:6px;border:1px solid rgba(0,0,0,0.2);">
+            <option value="16:9">${escapeHtml(t('viewer.recordAspect16x9'))}</option>
+            <option value="9:16">${escapeHtml(t('viewer.recordAspect9x16'))}</option>
+            <option value="1:1">${escapeHtml(t('viewer.recordAspect1x1'))}</option>
+          </select>
+          <label style="display:flex;align-items:center;gap:8px;font-size:0.9rem;">
+            <input type="checkbox" name="withTour" checked />
+            ${escapeHtml(t('viewer.recordWithTour'))}
+          </label>
+          <label style="display:flex;align-items:center;gap:8px;font-size:0.9rem;">
+            <input type="checkbox" name="includeTitle" checked />
+            ${escapeHtml(t('viewer.recordIncludeTitle'))}
+          </label>
+          <p class="ag-password-error" data-rec-error hidden></p>
+          <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:6px;">
+            <button type="button" class="ag-btn ag-btn--secondary" data-rec-close>${escapeHtml(t('common.cancel'))}</button>
+            <button type="submit" class="ag-btn ag-btn--accent">${escapeHtml(t('viewer.recordStart'))}</button>
+          </div>
+        </form>
+      </div>
+    `;
+
+    dialog.addEventListener('close', () => dialog.remove());
+    dialog.querySelectorAll('[data-rec-close]').forEach((el) => el.addEventListener('click', () => dialog.close()));
+    dialog.querySelector<HTMLFormElement>('[data-rec-form]')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.currentTarget as HTMLFormElement);
+      const aspect = (String(fd.get('aspect') || '16:9') as VideoAspectPreset);
+      const withTour = fd.get('withTour') === 'on';
+      const includeTitle = fd.get('includeTitle') === 'on';
+
+      try {
+        this.clipRecorder = new VideoWalkthroughRecorder({
+          sourceCanvas: canvas,
+          aspect,
+          titleOverlay: includeTitle ? this.payload?.exhibition.title : undefined,
+          subtitleOverlay: includeTitle ? this.payload?.exhibition.subtitle || undefined : undefined,
+        });
+        this.clipRecorder.start();
+        if (withTour) {
+          this.engine?.startGuidedTour();
+        }
+        recordBtn.classList.add('ag-btn--recording');
+        recordBtn.innerHTML = `<span class="ag-rec-dot"></span> ${escapeHtml(t('viewer.recordBadge'))}`;
+        recordBtn.setAttribute('aria-label', t('viewer.recordStop'));
+        setTooltip(recordBtn, t('viewer.recordStop'));
+        dialog.close();
+      } catch {
+        const errEl = dialog.querySelector<HTMLElement>('[data-rec-error]');
+        if (errEl) {
+          errEl.textContent = t('viewer.recordUnsupported');
+          errEl.hidden = false;
+        }
+      }
+    });
+
+    document.body.appendChild(dialog);
+    dialog.showModal();
   }
 }
 

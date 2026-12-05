@@ -8,6 +8,11 @@ export default defineConfig({
         target: 'http://localhost:3000',
         changeOrigin: true,
       },
+      '/ws': {
+        target: 'http://localhost:3000',
+        changeOrigin: true,
+        ws: true,
+      },
       '/backoffice': {
         target: 'http://localhost:5174',
         changeOrigin: true,

@@ -6,6 +6,7 @@ import cors from '@fastify/cors';
 import cookie from '@fastify/cookie';
 import multipart from '@fastify/multipart';
 import fastifyStatic from '@fastify/static';
+import websocket from '@fastify/websocket';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import type { AppConfig } from './config.js';
 import { createDb, type Database } from './db/index.js';
@@ -25,6 +26,9 @@ import { registerInboundWebhookRoutes } from './routes/webhooksInbound.js';
 import { registerStripeCheckoutRoutes } from './routes/stripeCheckout.js';
 import { registerArtistRoutes } from './routes/artist.js';
 import { registerAIRoutes } from './routes/ai.js';
+import { registerGuestbookRoutes } from './routes/guestbook.js';
+import { registerMultiplayerRoutes } from './routes/multiplayer.js';
+import { registerPdfExportRoutes } from './routes/pdfExport.js';
 import { registerPublicRoutes } from './routes/public.js';
 import { registerSeoRoutes, renderSeoViewerHtml } from './seo.js';
 
@@ -55,6 +59,8 @@ export async function buildApp(config: AppConfig, options: BuildAppOptions = {})
     },
   });
 
+  await app.register(websocket);
+
   let poolToClose: { end: () => Promise<void> } | null = null;
   let db = options.db;
   if (!db) {
@@ -82,6 +88,9 @@ export async function buildApp(config: AppConfig, options: BuildAppOptions = {})
   registerStripeCheckoutRoutes(app, db, config, mailer);
   registerArtistRoutes(app, db, storage, config);
   registerAIRoutes(app, db, storage, config);
+  registerGuestbookRoutes(app, db, config);
+  registerMultiplayerRoutes(app, db, config);
+  registerPdfExportRoutes(app, db, storage, config);
   registerPublicRoutes(app, db, config, mailer);
   registerSeoRoutes(app, db, config);
 

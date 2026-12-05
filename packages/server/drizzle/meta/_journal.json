@@ -141,6 +141,13 @@
       "when": 1796425692417,
       "tag": "0019_smiling_infant_terrible",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1796512000000,
+      "tag": "0020_phase1_media_text_hotspots_guestbook",
+      "breakpoints": true
     }
   ]
 }

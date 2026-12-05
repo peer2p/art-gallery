@@ -172,4 +172,21 @@ describe('@art-gallery/viewer AmbientAudioPlayer', () => {
 
     player.dispose();
   });
+
+  it('ducks and restores ambient volume when audio guide plays', () => {
+    const audio = createMockAudio();
+    const player = new AmbientAudioPlayer({
+      tracks: [{ assetId: 'a1', title: 'Ambient', url: '/api/assets/a1/file' }],
+      initialVolume: 0.5,
+      createAudio: () => audio as unknown as HTMLAudioElement,
+    });
+
+    expect(audio.volume).toBeCloseTo(0.5);
+    player.setDucked(true);
+    expect(audio.volume).toBeCloseTo(0.1);
+    player.setDucked(false);
+    expect(audio.volume).toBeCloseTo(0.5);
+
+    player.dispose();
+  });
 });

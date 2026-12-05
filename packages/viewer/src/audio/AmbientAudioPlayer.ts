@@ -37,6 +37,7 @@ export class AmbientAudioPlayer {
   private currentIndex = 0;
   private volume: number;
   private lastNonZeroVolume: number;
+  private ducked = false;
   private isPlaying = false;
   private consecutiveErrors = 0;
   private disposed = false;
@@ -130,7 +131,7 @@ export class AmbientAudioPlayer {
     if (this.disposed) return;
     const clamped = clampVolume(nextVolume);
     this.volume = clamped;
-    this.audio.volume = clamped;
+    this.audio.volume = this.ducked ? clamped * 0.2 : clamped;
 
     if (clamped === 0) {
       this.removeGestureListeners();
@@ -146,6 +147,12 @@ export class AmbientAudioPlayer {
     } else {
       this.emitState();
     }
+  }
+
+  setDucked(ducked: boolean): void {
+    if (this.disposed || this.ducked === ducked) return;
+    this.ducked = ducked;
+    this.audio.volume = ducked ? this.volume * 0.2 : this.volume;
   }
 
   toggleMute(): void {

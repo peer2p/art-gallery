@@ -88,6 +88,7 @@ export function initGlobalTooltips(
     delay: [120, 40],
     duration: [140, 100],
     arrow: true,
+    appendTo: (reference) => reference.closest('dialog[open]') ?? document.body,
     ...options,
   });
 

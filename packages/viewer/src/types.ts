@@ -1,4 +1,5 @@
 import type {
+  DecorationHotspotConfig,
   ExhibitionCommerceMode,
   ExhibitionSceneConfig,
   ExhibitionSeoConfig,
@@ -88,7 +89,7 @@ export interface ArtworkSpec {
   title: string;
   slug: string;
   workNumber?: string | null;
-  kind: 'painting' | 'sculpture';
+  kind: 'painting' | 'sculpture' | 'video';
   description: string;
   year: string | null;
   medium: string | null;
@@ -104,6 +105,7 @@ export interface ArtworkSpec {
   primaryAssetUrl: string | null;
   thumbnailUrl?: string | null;
   galleryAssetUrls: string[];
+  audioGuideUrl?: string | null;
   saleStatus: 'for_sale' | 'not_for_sale' | 'reserved' | 'sold';
   priceCents: number | null;
   currency: string;
@@ -130,6 +132,7 @@ export interface ResolvedPlacement {
   spotlightConfig: SpotlightConfig | null;
   tourOrder: number | null;
   curatorialNote: string | null;
+  audioGuideUrl?: string | null;
   artwork: ArtworkSpec;
   artist: ArtistSpec | null;
   frame: FrameSpec | null;
@@ -139,14 +142,25 @@ export interface ResolvedPlacement {
 export interface DecorationSpec {
   id: string;
   name: string;
-  type: 'gltf' | 'procedural' | 'decal';
+  type: 'gltf' | 'procedural' | 'decal' | 'video' | 'text_mesh';
   proceduralKind: ProceduralDecorationKind | null;
   modelAssetUrl: string | null;
   textureAssetUrl?: string | null;
+  videoAssetUrl?: string | null;
+  videoLoop?: boolean;
+  videoMuted?: boolean;
+  videoAutoplay?: boolean;
   decalWidthMeters?: number;
   decalHeightMeters?: number;
   decalOpacity?: number;
   decalTintColor?: string;
+  textContent?: string | null;
+  textFont?: string | null;
+  textSize?: number;
+  textDepth?: number;
+  textResolution?: number;
+  materialConfig?: MaterialConfig | null;
+  hotspotConfig?: DecorationHotspotConfig | null;
   collidable?: boolean;
   scale: number;
   alignX: number;
@@ -164,6 +178,7 @@ export interface ResolvedDecorationPlacement {
   rotation: Vector3;
   surfaceNormal?: Vector3 | null;
   scaleOverride: number;
+  hotspotOverride?: DecorationHotspotConfig | null;
   decoration: DecorationSpec;
 }
 

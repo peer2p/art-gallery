@@ -2,7 +2,14 @@ import crypto from 'node:crypto';
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { createInquirySchema, resolveLocale, subscribeNewsletterSchema } from '@art-gallery/shared';
-import { getOrCreateVisitorHash } from '../auth.js';
+import {
+  createExhibitionAccessToken,
+  exhibitionAccessCookieName,
+  getOrCreateVisitorHash,
+  isAuthorizedAdminRequest,
+  verifyExhibitionAccessCode,
+  verifyExhibitionAccessToken,
+} from '../auth.js';
 import type { AppConfig } from '../config.js';
 import type { Database } from '../db/index.js';
 import { dispatchOutboundWebhooks } from '../webhooks.js';
@@ -94,6 +101,28 @@ export function registerPublicRoutes(
       return reply.status(404).send({ error: 'Exhibition not found' });
     }
 
+    if (exhibition.visibility === 'password' && exhibition.accessCodeHash) {
+      const cookieName = exhibitionAccessCookieName(exhibition.id);
+      const token = request.cookies[cookieName];
+      const unlocked =
+        isAuthorizedAdminRequest(request, config) ||
+        verifyExhibitionAccessToken(token, exhibition.id, exhibition.accessCodeHash, config.SESSION_SECRET);
+
+      if (!unlocked) {
+        return reply.status(403).send({
+          requiresPassword: true,
+          exhibition: {
+            id: exhibition.id,
+            slug: exhibition.slug,
+            title: exhibition.title,
+            subtitle: exhibition.subtitle,
+            posterUrl: exhibition.posterAssetId ? `/api/assets/${exhibition.posterAssetId}/file` : null,
+            themeConfig: exhibition.themeConfig,
+          },
+        });
+      }
+    }
+
     const [gallery] = await db
       .select()
       .from(galleries)
@@ -160,8 +189,11 @@ export function registerPublicRoutes(
           ? null
           : (placement.pedestalIdOverride ?? artwork.defaultPedestalId);
 
+        const resolvedAudioGuideId = placement.audioGuideAssetIdOverride ?? artwork.audioGuideAssetId ?? null;
+
         return {
           ...placement,
+          audioGuideUrl: resolvedAudioGuideId ? `/api/assets/${resolvedAudioGuideId}/file` : null,
           artwork: {
             ...artwork,
             isSoftReserved: Boolean(
@@ -170,6 +202,7 @@ export function registerPublicRoutes(
             primaryAssetUrl: `/api/assets/${artwork.primaryAssetId}/file`,
             thumbnailUrl: `/api/assets/${artwork.primaryAssetId}/thumbnail`,
             galleryAssetUrls: artwork.galleryAssetIds.map((id) => `/api/assets/${id}/file`),
+            audioGuideUrl: artwork.audioGuideAssetId ? `/api/assets/${artwork.audioGuideAssetId}/file` : null,
           },
           artist: artist
             ? {
@@ -213,6 +246,7 @@ export function registerPublicRoutes(
           ...d,
           modelAssetUrl: d.modelAssetId ? `/api/assets/${d.modelAssetId}/file` : null,
           textureAssetUrl: d.textureAssetId ? `/api/assets/${d.textureAssetId}/file` : null,
+          videoAssetUrl: d.videoAssetId ? `/api/assets/${d.videoAssetId}/file` : null,
         },
       ]),
     );
@@ -518,5 +552,43 @@ export function registerPublicRoutes(
 
     if (!updated) return reply.status(404).send({ error: 'Invalid unsubscribe token' });
     return { status: 'unsubscribed', email: updated.email };
+  });
+
+  app.post<{ Params: { slug: string } }>('/api/public/exhibitions/:slug/unlock', async (request, reply) => {
+    const body = request.body as { accessCode?: unknown } | null | undefined;
+    const rawCode = typeof body?.accessCode === 'string' ? body.accessCode.trim() : '';
+    if (!rawCode || rawCode.length > 120) {
+      return reply.status(400).send({ error: 'Access code is required' });
+    }
+
+    const [exhibition] = await db
+      .select()
+      .from(exhibitions)
+      .where(eq(exhibitions.slug, request.params.slug))
+      .limit(1);
+
+    if (!exhibition || exhibition.status !== 'published') {
+      return reply.status(404).send({ error: 'Exhibition not found' });
+    }
+
+    if (exhibition.visibility !== 'password' || !exhibition.accessCodeHash) {
+      return { ok: true };
+    }
+
+    if (!verifyExhibitionAccessCode(rawCode, exhibition.accessCodeHash)) {
+      return reply.status(401).send({ error: 'Invalid access code' });
+    }
+
+    const cookieName = exhibitionAccessCookieName(exhibition.id);
+    const token = createExhibitionAccessToken(exhibition.id, exhibition.accessCodeHash, config.SESSION_SECRET);
+    reply.setCookie(cookieName, token, {
+      path: '/',
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: config.PUBLIC_URL.startsWith('https://'),
+      maxAge: 60 * 60 * 24 * 7,
+    });
+
+    return { ok: true };
   });
 }

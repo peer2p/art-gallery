@@ -36,6 +36,9 @@ import {
 } from './audioPlaylist.js';
 import { DecorationPreviewViewer } from '@art-gallery/viewer/decoration-preview';
 import type { DecorationSpec } from '@art-gallery/viewer/types';
+import { openGuestbookModerationDialog } from './guestbookDialog.js';
+import { openPdfExportDialog } from './pdfExportDialog.js';
+import { openQrCodeDialog } from './qrDialog.js';
 import { bindDecorationFormControls } from './decorationForm.js';
 import { PlacementEditor3D, sortArtistsByName } from './editor3d.js';
 import { ListController } from './listController.js';
@@ -1790,6 +1793,8 @@ function renderMasterForm(
                 <option value="gltf" ${decType === 'gltf' ? 'selected' : ''}>${escapeHtml(t('backoffice.decorations.typeGltf'))}</option>
                 <option value="procedural" ${decType === 'procedural' ? 'selected' : ''}>${escapeHtml(t('backoffice.decorations.typeProcedural'))}</option>
                 <option value="decal" ${decType === 'decal' ? 'selected' : ''}>${escapeHtml(t('backoffice.decorations.typeDecal'))}</option>
+                <option value="video" ${decType === 'video' ? 'selected' : ''}>${escapeHtml(t('backoffice.decorations.typeVideo'))}</option>
+                <option value="text_mesh" ${decType === 'text_mesh' ? 'selected' : ''}>${escapeHtml(t('backoffice.decorations.typeTextMesh'))}</option>
               </select>
             </div>
             <div class="bo-field" data-dec-for="any"><label>${escapeHtml(t('columns.name'))}</label><input name="name" required value="${escapeHtml(String(selected?.name ?? ''))}" /></div>
@@ -1816,9 +1821,18 @@ function renderMasterForm(
           </div>
         </fieldset>
 
-        <fieldset class="bo-fieldset" data-dec-for="decal">
+        <fieldset class="bo-fieldset" data-dec-for="decal video">
           <legend>${escapeHtml(t('backoffice.decorations.decalSection'))}</legend>
-          <div class="bo-field">
+          <div class="bo-field" data-dec-for="video">
+            <label>${escapeHtml(t('backoffice.decorations.videoFile'))}</label>
+            ${renderFileDropzone({ name: 'videoFile', accept: 'video/mp4,video/webm,.mp4,.webm', t })}
+          </div>
+          <div class="bo-checkbox-row" data-dec-for="video">
+            <label><input name="videoLoop" type="checkbox" ${selected?.videoLoop !== false ? 'checked' : ''} /> ${escapeHtml(t('backoffice.decorations.videoLoop'))}</label>
+            <label><input name="videoMuted" type="checkbox" ${selected?.videoMuted !== false ? 'checked' : ''} /> ${escapeHtml(t('backoffice.decorations.videoMuted'))}</label>
+            <label><input name="videoAutoplay" type="checkbox" ${selected?.videoAutoplay !== false ? 'checked' : ''} /> ${escapeHtml(t('backoffice.decorations.videoAutoplay'))}</label>
+          </div>
+          <div class="bo-field" data-dec-for="decal">
             <label>${escapeHtml(t('backoffice.decorations.decalTexture'))}</label>
             <select name="textureAssetId">
               <option value="">${escapeHtml(t('backoffice.material.noTexture'))}</option>
@@ -1839,6 +1853,37 @@ function renderMasterForm(
             <div class="bo-field"><label>${escapeHtml(t('backoffice.decorations.decalHeightMeters'))}</label><input name="decalHeightMeters" type="number" step="any" min="0.05" max="30" value="${String(selected?.decalHeightMeters ?? 1.2)}" /></div>
             <div class="bo-field"><label>${escapeHtml(t('backoffice.decorations.decalOpacity'))}</label><input name="decalOpacity" type="number" step="0.05" min="0.05" max="1" value="${String(selected?.decalOpacity ?? 1)}" /></div>
             <div class="bo-field"><label>${escapeHtml(t('backoffice.decorations.decalTintColor'))}</label>${renderColorInput('decalTintColor', decalTint, '#ffffff')}</div>
+          </div>
+        </fieldset>
+
+        <fieldset class="bo-fieldset" data-dec-for="text_mesh">
+          <legend>${escapeHtml(t('backoffice.decorations.textMeshSection'))}</legend>
+          <div class="bo-field">
+            <label>${escapeHtml(t('backoffice.decorations.textContent'))}</label>
+            <textarea name="textContent" rows="2" maxlength="1000">${escapeHtml(String(selected?.textContent ?? ''))}</textarea>
+          </div>
+          <div class="bo-row bo-row--2">
+            <div class="bo-field">
+              <label>${escapeHtml(t('backoffice.decorations.textFont'))}</label>
+              <select name="textFont">
+                <option value="droid_sans_regular" ${(selected?.textFont ?? 'droid_sans_regular') === 'droid_sans_regular' ? 'selected' : ''}>Droid Sans Regular</option>
+                <option value="droid_sans_bold" ${selected?.textFont === 'droid_sans_bold' ? 'selected' : ''}>Droid Sans Bold</option>
+                <option value="kenney_future" ${selected?.textFont === 'kenney_future' ? 'selected' : ''}>Kenney Future</option>
+              </select>
+            </div>
+            <div class="bo-field">
+              <label>${escapeHtml(t('backoffice.decorations.textMaterial'))}</label>
+              <input type="hidden" name="decorationMaterialJson" value="${escapeHtml(JSON.stringify(selected?.materialConfig ?? { albedoColor: '#1f1f24', roughness: 0.38, metallic: 0.15, uvScale: 1 }))}" />
+              <div style="display:flex;align-items:center;gap:8px;">
+                <span class="bo-mat-chip" data-mat-chip="decorationText" style="background:${escapeHtml(String(((selected?.materialConfig as Record<string, unknown> | null)?.albedoColor) ?? '#1f1f24'))};width:22px;height:22px;border-radius:4px;border:1px solid rgba(0,0,0,0.2);display:inline-block;"></span>
+                <button type="button" class="bo-btn bo-btn--secondary bo-btn--sm" data-edit-material="decorationText">${escapeHtml(t('backoffice.decorations.textMaterial'))}</button>
+              </div>
+            </div>
+          </div>
+          <div class="bo-row bo-row--3">
+            <div class="bo-field"><label>${escapeHtml(t('backoffice.decorations.textSize'))}</label><input name="textSize" type="number" step="0.05" min="0.05" max="10" value="${String(selected?.textSize ?? 0.45)}" /></div>
+            <div class="bo-field"><label>${escapeHtml(t('backoffice.decorations.textDepth'))}</label><input name="textDepth" type="number" step="0.01" min="0.005" max="2" value="${String(selected?.textDepth ?? 0.06)}" /></div>
+            <div class="bo-field"><label>${escapeHtml(t('backoffice.decorations.textResolution'))}</label><input name="textResolution" type="number" step="1" min="1" max="32" value="${String(selected?.textResolution ?? 8)}" /></div>
           </div>
         </fieldset>
 
@@ -2146,6 +2191,7 @@ function renderMasterForm(
                 ${!isEdit ? `<option value="" ${artworkKind === '' ? 'selected' : ''} disabled>${escapeHtml(t('backoffice.artworks.selectKindPlaceholder'))}</option>` : ''}
                 <option value="painting" ${artworkKind === 'painting' ? 'selected' : ''}>${escapeHtml(t('artworkKind.painting'))}</option>
                 <option value="sculpture" ${artworkKind === 'sculpture' ? 'selected' : ''}>${escapeHtml(t('artworkKind.sculpture'))}</option>
+                <option value="video" ${artworkKind === 'video' ? 'selected' : ''}>${escapeHtml(t('artworkKind.video'))}</option>
               </select>
             </div>
             <div class="bo-field" data-artwork-for="any"><label>${escapeHtml(t('backoffice.artworks.artist'))}</label>
@@ -2193,6 +2239,22 @@ function renderMasterForm(
               currentLabel: String(selected?.title || ''),
               t,
             })}
+          </div>
+          <div class="bo-field">
+            <label>${escapeHtml(t('backoffice.artworks.audioGuideFile'))}</label>
+            <input name="audioGuideFile" type="file" accept=".mp3,.ogg,audio/mpeg,audio/ogg" />
+            <small class="bo-hint">${escapeHtml(t('backoffice.artworks.audioGuideHint'))}</small>
+            ${
+              selected?.audioGuideAssetId
+                ? `<div style="margin-top:6px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                    <audio controls preload="metadata" src="/api/assets/${escapeHtml(String(selected.audioGuideAssetId))}/file" style="height:32px;max-width:260px;"></audio>
+                    <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;">
+                      <input type="checkbox" name="removeAudioGuide" />
+                      ${escapeHtml(t('backoffice.artworks.audioGuideRemove'))}
+                    </label>
+                  </div>`
+                : ''
+            }
           </div>
           <div class="bo-field" data-artwork-for="painting"><label>${escapeHtml(t('backoffice.artworks.defaultFrame'))}</label>
             <select name="defaultFrameId"><option value="">${escapeHtml(t('backoffice.artworks.noFrame'))}</option>${refs.framesList.map((f) => `<option value="${f.id}" ${selected?.defaultFrameId === f.id ? 'selected' : ''}>${escapeHtml(String(f.name))}</option>`).join('')}</select>
@@ -2360,6 +2422,20 @@ function renderMasterForm(
             </select>
           </div>
         </div>
+        <div class="bo-row bo-row--2">
+          <div class="bo-field"><label>${escapeHtml(t('backoffice.exhibitions.visibility'))}</label>
+            <select name="visibility" data-exhibition-visibility>
+              ${(['public', 'unlisted', 'password'] as const)
+                .map((v) => `<option value="${v}" ${(selected?.visibility ?? 'public') === v ? 'selected' : ''}>${escapeHtml(t(`exhibitionVisibility.${v}`))}</option>`)
+                .join('')}
+            </select>
+          </div>
+          <div class="bo-field" data-access-code-field style="${(selected?.visibility ?? 'public') === 'password' ? '' : 'display:none'}">
+            <label>${escapeHtml(t('backoffice.exhibitions.accessCode'))}</label>
+            <input name="accessCode" type="password" minlength="4" maxlength="100" autocomplete="new-password" placeholder="${escapeHtml(t('backoffice.exhibitions.accessCodePlaceholder'))}" />
+            ${selected?.id ? `<small class="bo-hint">${escapeHtml(t('backoffice.exhibitions.accessCodeHint'))}</small>` : ''}
+          </div>
+        </div>
         <div class="bo-field"><label>${escapeHtml(t('backoffice.exhibitions.description'))}</label><textarea name="description" rows="2">${escapeHtml(String(selected?.description ?? ''))}</textarea></div>
       </fieldset>
 
@@ -2393,6 +2469,54 @@ function renderMasterForm(
         </div>
       </fieldset>
 
+      <fieldset class="bo-fieldset">
+        <legend>${escapeHtml(t('backoffice.exhibitions.artworkTitleTextSection'))}</legend>
+        <div class="bo-checkbox-row">
+          <label>
+            <input name="artworkTitleTextEnabled" type="checkbox" data-artwork-title-text-toggle ${Boolean((scene.artworkTitleText as Record<string, unknown> | undefined)?.enabled) ? 'checked' : ''} />
+            ${escapeHtml(t('backoffice.exhibitions.artworkTitleTextEnabled'))}
+          </label>
+        </div>
+        <div data-artwork-title-text-fields style="${Boolean((scene.artworkTitleText as Record<string, unknown> | undefined)?.enabled) ? '' : 'display:none'};margin-top:8px;">
+          <div class="bo-row bo-row--3">
+            <div class="bo-field">
+              <label>${escapeHtml(t('backoffice.exhibitions.artworkTitleTextColor'))}</label>
+              ${renderColorInput('artworkTitleTextColor', String((scene.artworkTitleText as Record<string, unknown> | undefined)?.color ?? '#222226'), '#222226')}
+            </div>
+            <div class="bo-field">
+              <label>${escapeHtml(t('backoffice.exhibitions.artworkTitleTextFont'))}</label>
+              <select name="artworkTitleTextFont">
+                <option value="droid_sans_regular" ${((scene.artworkTitleText as Record<string, unknown> | undefined)?.font ?? 'droid_sans_regular') === 'droid_sans_regular' ? 'selected' : ''}>Droid Sans Regular</option>
+                <option value="droid_sans_bold" ${(scene.artworkTitleText as Record<string, unknown> | undefined)?.font === 'droid_sans_bold' ? 'selected' : ''}>Droid Sans Bold</option>
+                <option value="kenney_future" ${(scene.artworkTitleText as Record<string, unknown> | undefined)?.font === 'kenney_future' ? 'selected' : ''}>Kenney Future</option>
+              </select>
+            </div>
+            <div class="bo-field">
+              <label>${escapeHtml(t('backoffice.exhibitions.artworkTitleTextAlign'))}</label>
+              <select name="artworkTitleTextAlign">
+                <option value="left" ${((scene.artworkTitleText as Record<string, unknown> | undefined)?.horizontalAlign ?? 'left') === 'left' ? 'selected' : ''}>${escapeHtml(t('backoffice.exhibitions.artworkTitleTextAlignLeft'))}</option>
+                <option value="center" ${(scene.artworkTitleText as Record<string, unknown> | undefined)?.horizontalAlign === 'center' ? 'selected' : ''}>${escapeHtml(t('backoffice.exhibitions.artworkTitleTextAlignCenter'))}</option>
+                <option value="right" ${(scene.artworkTitleText as Record<string, unknown> | undefined)?.horizontalAlign === 'right' ? 'selected' : ''}>${escapeHtml(t('backoffice.exhibitions.artworkTitleTextAlignRight'))}</option>
+              </select>
+            </div>
+          </div>
+          <div class="bo-row bo-row--3">
+            <div class="bo-field">
+              <label>${escapeHtml(t('backoffice.exhibitions.artworkTitleTextSizeCm'))}</label>
+              <input name="artworkTitleTextSizeCm" type="number" step="0.5" min="1" max="100" value="${String((scene.artworkTitleText as Record<string, unknown> | undefined)?.sizeCm ?? 6)}" />
+            </div>
+            <div class="bo-field">
+              <label>${escapeHtml(t('backoffice.exhibitions.artworkTitleTextDepthCm'))}</label>
+              <input name="artworkTitleTextDepthCm" type="number" step="0.1" min="0.1" max="20" value="${String((scene.artworkTitleText as Record<string, unknown> | undefined)?.depthCm ?? 1)}" />
+            </div>
+            <div class="bo-field">
+              <label>${escapeHtml(t('backoffice.exhibitions.artworkTitleTextResolution'))}</label>
+              <input name="artworkTitleTextResolution" type="number" step="1" min="1" max="32" value="${String((scene.artworkTitleText as Record<string, unknown> | undefined)?.resolution ?? 8)}" />
+            </div>
+          </div>
+        </div>
+      </fieldset>
+
       <details class="bo-details">
         <summary>
           <span>${escapeHtml(t('backoffice.exhibitions.navigationSection'))}</span>
@@ -2420,6 +2544,66 @@ function renderMasterForm(
               <input name="autostartTour" type="checkbox" ${autostartTour ? 'checked' : ''} />
               ${escapeHtml(t('backoffice.exhibitions.autostartTour'))}
             </label>
+          </div>
+        </div>
+      </details>
+
+      <details class="bo-details">
+        <summary>
+          <span>${escapeHtml(t('backoffice.exhibitions.socialSection'))}</span>
+          <span class="bo-details-tag">${escapeHtml(t('backoffice.forms.advancedSection'))}</span>
+        </summary>
+        <div class="bo-details-body">
+          <div class="bo-checkbox-row">
+            <label>
+              <input name="guestbookEnabled" type="checkbox" ${scene.guestbookEnabled !== false ? 'checked' : ''} />
+              ${escapeHtml(t('backoffice.exhibitions.guestbookEnabled'))}
+            </label>
+            <label>
+              <input name="artworkCommentsEnabled" type="checkbox" ${scene.artworkCommentsEnabled !== false ? 'checked' : ''} />
+              ${escapeHtml(t('backoffice.exhibitions.artworkCommentsEnabled'))}
+            </label>
+          </div>
+          <div class="bo-field">
+            <label>${escapeHtml(t('backoffice.exhibitions.guestbookModeration'))}</label>
+            <select name="guestbookModeration">
+              <option value="auto_approve" ${(scene.guestbookModeration ?? 'auto_approve') === 'auto_approve' ? 'selected' : ''}>${escapeHtml(t('backoffice.exhibitions.guestbookModerationAuto'))}</option>
+              <option value="require_approval" ${scene.guestbookModeration === 'require_approval' ? 'selected' : ''}>${escapeHtml(t('backoffice.exhibitions.guestbookModerationManual'))}</option>
+            </select>
+          </div>
+          <hr style="border:none;border-top:1px solid #e4e4e7;margin:10px 0;" />
+          <div class="bo-checkbox-row">
+            <label>
+              <input name="multiplayerEnabled" type="checkbox" ${Boolean((scene.multiplayer as Record<string, unknown> | undefined)?.enabled) ? 'checked' : ''} />
+              ${escapeHtml(t('backoffice.exhibitions.multiplayerEnabled'))}
+            </label>
+          </div>
+          <div class="bo-checkbox-row">
+            <label>
+              <input name="multiplayerAllowChat" type="checkbox" ${(scene.multiplayer as Record<string, unknown> | undefined)?.allowChat !== false ? 'checked' : ''} />
+              ${escapeHtml(t('backoffice.exhibitions.multiplayerAllowChat'))}
+            </label>
+            <label>
+              <input name="multiplayerAllowVoice" type="checkbox" ${Boolean((scene.multiplayer as Record<string, unknown> | undefined)?.allowVoice) ? 'checked' : ''} />
+              ${escapeHtml(t('backoffice.exhibitions.multiplayerAllowVoice'))}
+            </label>
+          </div>
+          <div class="bo-row bo-row--2">
+            <div class="bo-field">
+              <label>${escapeHtml(t('backoffice.exhibitions.multiplayerMaxParticipants'))}</label>
+              <input name="multiplayerMaxParticipants" type="number" min="2" max="100" step="1" value="${String((scene.multiplayer as Record<string, unknown> | undefined)?.maxParticipants ?? 20)}" />
+            </div>
+            <div class="bo-field">
+              <label>${escapeHtml(t('backoffice.exhibitions.multiplayerAvatarStyle'))}</label>
+              <select name="multiplayerAvatarStyle">
+                ${(['minimal', 'visor', 'stylized', 'wooden_mannequin'] as const)
+                  .map(
+                    (st) =>
+                      `<option value="${st}" ${((scene.multiplayer as Record<string, unknown> | undefined)?.avatarStyle ?? 'minimal') === st ? 'selected' : ''}>${escapeHtml(t(`backoffice.exhibitions.avatarStyle.${st}` as TranslationKey))}</option>`,
+                  )
+                  .join('')}
+              </select>
+            </div>
           </div>
         </div>
       </details>
@@ -2653,7 +2837,7 @@ function renderPaginatedTable(
                     ? `<td class="bo-table-actions">
                         ${
                           section === 'exhibitions'
-                            ? `<a class="bo-btn bo-btn--primary bo-btn--sm bo-btn--icon" href="${escapeHtml(buildBackofficeUrl({ section: 'exhibitions', entityId: row.id, view: 'editor3d' }, BASE_PATH))}" data-open-editor="${row.id}" aria-label="${escapeHtml(t('backoffice.exhibitions.placeIn3d'))}" title="${escapeHtml(t('backoffice.exhibitions.placeIn3d'))}">${renderIcon('compass', { size: 15 })}</a>`
+                            ? `<a class="bo-btn bo-btn--primary bo-btn--sm bo-btn--icon" href="${escapeHtml(buildBackofficeUrl({ section: 'exhibitions', entityId: row.id, view: 'editor3d' }, BASE_PATH))}" data-open-editor="${row.id}" aria-label="${escapeHtml(t('backoffice.exhibitions.placeIn3d'))}" title="${escapeHtml(t('backoffice.exhibitions.placeIn3d'))}">${renderIcon('compass', { size: 15 })}</a><button type="button" class="bo-btn bo-btn--secondary bo-btn--sm bo-btn--icon" data-qr-exhibition-slug="${escapeHtml(String(row.slug ?? ''))}" data-qr-exhibition-title="${escapeHtml(String(row.title ?? ''))}" aria-label="${escapeHtml(t('backoffice.qr.button'))}" title="${escapeHtml(t('backoffice.qr.button'))}">${renderIcon('qr-code', { size: 15 })}</button><button type="button" class="bo-btn bo-btn--secondary bo-btn--sm bo-btn--icon" data-guestbook-exhibition-id="${row.id}" data-guestbook-exhibition-title="${escapeHtml(String(row.title ?? ''))}" aria-label="${escapeHtml(t('backoffice.guestbook.button'))}" title="${escapeHtml(t('backoffice.guestbook.button'))}">${renderIcon('book-open', { size: 15 })}</button><button type="button" class="bo-btn bo-btn--secondary bo-btn--sm bo-btn--icon" data-pdf-exhibition-id="${row.id}" data-pdf-exhibition-title="${escapeHtml(String(row.title ?? ''))}" aria-label="${escapeHtml(t('backoffice.pdf.button'))}" title="${escapeHtml(t('backoffice.pdf.button'))}">${renderIcon('file-down', { size: 15 })}</button>`
                             : section === 'galleries'
                               ? `<a class="bo-btn bo-btn--primary bo-btn--sm bo-btn--icon" href="${escapeHtml(buildBackofficeUrl({ section: 'galleries', entityId: row.id, view: 'editor3d' }, BASE_PATH))}" data-open-gallery-editor="${row.id}" aria-label="${escapeHtml(t('backoffice.galleries.decorateIn3d'))}" title="${escapeHtml(t('backoffice.galleries.decorateIn3d'))}">${renderIcon('armchair', { size: 15 })}</a>`
                               : ''
@@ -2863,6 +3047,30 @@ function bindMasterFormEvents(
 
   if (section === 'decorations' && form) {
     bindDecorationFormControls(form);
+    const editTextMatBtn = form.querySelector<HTMLButtonElement>('[data-edit-material="decorationText"]');
+    editTextMatBtn?.addEventListener('click', () => {
+      const hiddenInput = form.querySelector<HTMLInputElement>('input[name="decorationMaterialJson"]');
+      if (!hiddenInput) return;
+      let current: Partial<MaterialConfig> = {};
+      try {
+        current = JSON.parse(hiddenInput.value) as Partial<MaterialConfig>;
+      } catch {
+        current = {};
+      }
+      openPbrMaterialDialog({
+        label: t('backoffice.decorations.textMaterial'),
+        value: current,
+        textures: refs.texturesList,
+        showFloorPreset: false,
+        showWallPreset: false,
+        t,
+        onSave: (next) => {
+          hiddenInput.value = JSON.stringify(next);
+          const chip = form.querySelector<HTMLElement>('[data-mat-chip="decorationText"]');
+          if (chip) chip.style.background = next.albedoColor;
+        },
+      });
+    });
   }
 
   if (section === 'frames' && form) {
@@ -2929,6 +3137,20 @@ function bindMasterFormEvents(
   }
 
   if (section === 'exhibitions' && form) {
+    const visibilitySelect = form.querySelector<HTMLSelectElement>('[data-exhibition-visibility]');
+    const accessCodeField = form.querySelector<HTMLElement>('[data-access-code-field]');
+    if (visibilitySelect && accessCodeField) {
+      visibilitySelect.addEventListener('change', () => {
+        accessCodeField.style.display = visibilitySelect.value === 'password' ? '' : 'none';
+      });
+    }
+    const titleTextToggle = form.querySelector<HTMLInputElement>('[data-artwork-title-text-toggle]');
+    const titleTextFields = form.querySelector<HTMLElement>('[data-artwork-title-text-fields]');
+    if (titleTextToggle && titleTextFields) {
+      titleTextToggle.addEventListener('change', () => {
+        titleTextFields.style.display = titleTextToggle.checked ? '' : 'none';
+      });
+    }
     bindAudioPlaylistFieldset(form, {
       t,
       uploadAudio: (file, title) =>
@@ -3251,16 +3473,41 @@ async function buildFormPayload(
       const uploadedTex = await api.uploadAsset(decalFile, 'texture');
       textureAssetId = uploadedTex.id;
     }
+    let videoAssetId = (selected?.videoAssetId as string | null) ?? null;
+    const videoFile = fd.get('videoFile') as File | null;
+    if (videoFile && videoFile.size > 0) {
+      const uploadedVideo = await api.uploadAsset(videoFile, 'video');
+      videoAssetId = uploadedVideo.id;
+    }
     return {
       name: String(fd.get('name')),
       type,
       proceduralKind: type === 'procedural' ? String(fd.get('proceduralKind') || 'museum_bench') : null,
       modelAssetId: type === 'gltf' ? modelAssetId : null,
       textureAssetId: type === 'decal' ? textureAssetId : null,
+      videoAssetId: type === 'video' ? videoAssetId : null,
+      videoLoop: fd.get('videoLoop') === 'on',
+      videoMuted: fd.get('videoMuted') === 'on',
+      videoAutoplay: fd.get('videoAutoplay') === 'on',
       decalWidthMeters: Math.max(0.05, Number(fd.get('decalWidthMeters') || 1.2)),
       decalHeightMeters: Math.max(0.05, Number(fd.get('decalHeightMeters') || 1.2)),
       decalOpacity: Math.min(Math.max(Number(fd.get('decalOpacity') ?? 1), 0.05), 1),
       decalTintColor: String(fd.get('decalTintColor') || '#ffffff'),
+      textContent: type === 'text_mesh' ? String(fd.get('textContent') || '') : null,
+      textFont: type === 'text_mesh' ? String(fd.get('textFont') || 'droid_sans_regular') : null,
+      textSize: Math.max(0.05, Number(fd.get('textSize') || 0.45)),
+      textDepth: Math.max(0.005, Number(fd.get('textDepth') || 0.06)),
+      textResolution: Math.max(1, Math.min(32, Math.round(Number(fd.get('textResolution') || 8)))),
+      materialConfig:
+        type === 'text_mesh'
+          ? (() => {
+              try {
+                return JSON.parse(String(fd.get('decorationMaterialJson') || '{}')) as MaterialConfig;
+              } catch {
+                return { albedoColor: '#1f1f24', roughness: 0.38, metallic: 0.15, uvScale: 1 };
+              }
+            })()
+          : null,
       collidable: fd.get('collidable') === 'on',
       scale: Number(fd.get('scale') || 1),
       alignX: Math.min(Math.max(Number(fd.get('alignX') ?? 0.5), 0), 1),
@@ -3367,15 +3614,31 @@ async function buildFormPayload(
     let primaryAssetId = (selected?.primaryAssetId as string | undefined) ?? undefined;
     if (file && file.size > 0) {
       const detectedKind = classifyArtworkFile(file);
-      const assetKind = detectedKind === 'sculpture' ? 'model_gltf' : 'image';
-      const optimization = detectedKind === 'painting' ? extractImageOptimizationFromFormData(fd) : undefined;
+      const assetKind =
+        kind === 'video'
+          ? 'video'
+          : detectedKind === 'sculpture'
+            ? 'model_gltf'
+            : 'image';
+      const optimization = assetKind === 'image' ? extractImageOptimizationFromFormData(fd) : undefined;
       const uploaded = await api.uploadAsset(file, assetKind, undefined, optimization);
       primaryAssetId = uploaded.id;
+    }
+    const audioGuideFile = fd.get('audioGuideFile') as File | null;
+    const removeAudioGuide = fd.get('removeAudioGuide') === 'on';
+    let audioGuideAssetId: string | null | undefined =
+      (selected?.audioGuideAssetId as string | null | undefined) ?? null;
+    if (removeAudioGuide) {
+      audioGuideAssetId = null;
+    } else if (audioGuideFile && audioGuideFile.size > 0) {
+      const uploadedAudio = await api.uploadAsset(audioGuideFile, 'audio');
+      audioGuideAssetId = uploadedAudio.id;
     }
     const priceEur = String(fd.get('priceEur') || '').trim();
     return {
       artistId: String(fd.get('artistId')),
       title: String(fd.get('title')),
+      audioGuideAssetId,
       slug: String(fd.get('slug')),
       workNumber: String(fd.get('workNumber') || '').trim() || null,
       year: String(fd.get('year') || '').trim() || null,
@@ -3446,11 +3709,22 @@ async function buildFormPayload(
   };
   const hasTermsOverride = Object.values(purchaseTermsOverride).some((v) => v.trim().length > 0);
 
+  const visibility = String(fd.get('visibility') || 'public');
+  const rawAccessCode = String(fd.get('accessCode') || '').trim();
+  const accessCodePayload =
+    visibility !== 'password'
+      ? { accessCode: null }
+      : rawAccessCode.length >= 4
+        ? { accessCode: rawAccessCode }
+        : {};
+
   return {
     galleryId: String(fd.get('galleryId')),
     title: String(fd.get('title')),
     slug: String(fd.get('slug')),
     status: String(fd.get('status')),
+    visibility,
+    ...accessCodePayload,
     description: String(fd.get('description') || ''),
     posterAssetId,
     commerceMode: String(fd.get('commerceMode') || 'inquiry'),
@@ -3479,6 +3753,34 @@ async function buildFormPayload(
       guidedTourTurnSpeedDegPerSec,
       guidedTourTurnArcMeters,
       tourOrderMode,
+      guestbookEnabled: fd.get('guestbookEnabled') === 'on',
+      guestbookModeration:
+        String(fd.get('guestbookModeration') || 'auto_approve') === 'require_approval'
+          ? 'require_approval'
+          : 'auto_approve',
+      artworkCommentsEnabled: fd.get('artworkCommentsEnabled') === 'on',
+      multiplayer: {
+        enabled: fd.get('multiplayerEnabled') === 'on',
+        allowChat: fd.get('multiplayerAllowChat') === 'on',
+        allowVoice: fd.get('multiplayerAllowVoice') === 'on',
+        maxParticipants: Math.max(2, Math.min(100, Number(fd.get('multiplayerMaxParticipants') || 20))),
+        avatarStyle: (() => {
+          const v = String(fd.get('multiplayerAvatarStyle') || 'minimal');
+          return v === 'visor' || v === 'stylized' || v === 'wooden_mannequin' ? v : 'minimal';
+        })(),
+      },
+      artworkTitleText: {
+        enabled: fd.get('artworkTitleTextEnabled') === 'on',
+        color: String(fd.get('artworkTitleTextColor') || '#222226'),
+        font: String(fd.get('artworkTitleTextFont') || 'droid_sans_regular'),
+        sizeCm: Math.max(1, Math.min(100, Number(fd.get('artworkTitleTextSizeCm') || 6))),
+        depthCm: Math.max(0.1, Math.min(20, Number(fd.get('artworkTitleTextDepthCm') || 1))),
+        resolution: Math.max(1, Math.min(32, Math.round(Number(fd.get('artworkTitleTextResolution') || 8)))),
+        horizontalAlign: (() => {
+          const v = String(fd.get('artworkTitleTextAlign') || 'left');
+          return v === 'center' || v === 'right' ? v : 'left';
+        })(),
+      },
     },
     seoConfig: {
       metaTitle: fd.get('seoMetaTitle') ? String(fd.get('seoMetaTitle')).trim() || null : null,
@@ -3633,6 +3935,40 @@ function bindTableEvents(
       } catch {
         restoreBtn();
       }
+    });
+  });
+
+  // PDF export dialog for exhibitions
+  main.querySelectorAll<HTMLButtonElement>('[data-pdf-exhibition-id]').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const exhibitionId = btn.dataset.pdfExhibitionId || '';
+      const exhibitionTitle = btn.dataset.pdfExhibitionTitle || '';
+      if (!exhibitionId) return;
+      openPdfExportDialog({ exhibitionId, exhibitionTitle, defaultLocale: locale, t });
+    });
+  });
+
+  // Guestbook moderation dialog for exhibitions
+  main.querySelectorAll<HTMLButtonElement>('[data-guestbook-exhibition-id]').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const exhibitionId = btn.dataset.guestbookExhibitionId || '';
+      const exhibitionTitle = btn.dataset.guestbookExhibitionTitle || '';
+      if (!exhibitionId) return;
+      void openGuestbookModerationDialog({ exhibitionId, exhibitionTitle, t });
+    });
+  });
+
+  // QR code dialog for exhibitions
+  main.querySelectorAll<HTMLButtonElement>('[data-qr-exhibition-slug]').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const slug = btn.dataset.qrExhibitionSlug || '';
+      const title = btn.dataset.qrExhibitionTitle || slug;
+      if (!slug) return;
+      const url = `${window.location.origin}/${encodeURIComponent(slug)}`;
+      void openQrCodeDialog({ url, title, filenameBase: slug, t });
     });
   });
 

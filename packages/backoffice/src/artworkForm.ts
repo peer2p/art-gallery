@@ -1,6 +1,6 @@
-export type ArtworkKindSelection = '' | 'painting' | 'sculpture';
+export type ArtworkKindSelection = '' | 'painting' | 'sculpture' | 'video';
 
-const VALID_KINDS = new Set<string>(['painting', 'sculpture']);
+const VALID_KINDS = new Set<string>(['painting', 'sculpture', 'video']);
 
 /**
  * Resolves whether a section/field tagged with `data-artwork-for` should be visible
@@ -55,6 +55,8 @@ export function syncArtworkFormVisibility(form: HTMLFormElement): ArtworkKindSel
       assetInput.setAttribute('accept', 'image/*');
     } else if (selectedKind === 'sculpture') {
       assetInput.setAttribute('accept', '.glb,.gltf');
+    } else if (selectedKind === 'video') {
+      assetInput.setAttribute('accept', 'video/mp4,video/webm,.mp4,.webm');
     } else {
       assetInput.removeAttribute('accept');
     }

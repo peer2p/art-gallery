@@ -27,12 +27,29 @@ const ALLOWED_AUDIO_MIMES = new Set([
   'audio/opus',
 ]);
 
+const ALLOWED_VIDEO_MIME_BY_EXT: Record<string, string> = {
+  '.mp4': 'video/mp4',
+  '.webm': 'video/webm',
+};
+
+const ALLOWED_VIDEO_MIMES = new Set(['video/mp4', 'video/webm']);
+
 function inferAssetKind(mimeType: string, filename: string): AssetKind {
   const lower = filename.toLowerCase();
   if (lower.endsWith('.glb') || lower.endsWith('.gltf') || mimeType.includes('gltf')) return 'model_gltf';
   if (lower.endsWith('.woff2') || lower.endsWith('.woff') || lower.endsWith('.ttf')) return 'font';
   if (lower.endsWith('.mp3') || lower.endsWith('.ogg') || mimeType.startsWith('audio/')) return 'audio';
+  if (lower.endsWith('.mp4') || lower.endsWith('.webm') || mimeType.startsWith('video/')) return 'video';
   return 'image';
+}
+
+function resolveValidatedVideoMimeType(mimeType: string, filename: string): string | null {
+  const lower = filename.toLowerCase();
+  const normalizedMime = mimeType.split(';')[0]?.trim().toLowerCase() ?? '';
+  if (lower.endsWith('.mp4')) return ALLOWED_VIDEO_MIME_BY_EXT['.mp4'];
+  if (lower.endsWith('.webm')) return ALLOWED_VIDEO_MIME_BY_EXT['.webm'];
+  if (ALLOWED_VIDEO_MIMES.has(normalizedMime)) return normalizedMime;
+  return null;
 }
 
 function resolveValidatedAudioMimeType(mimeType: string, filename: string): string | null {
@@ -115,6 +132,13 @@ export function registerAssetRoutes(
         return reply.status(400).send({ error: 'Only .mp3 and .ogg audio files are supported' });
       }
       mimeType = validatedAudioMime;
+    } else if (kind === 'video') {
+      const validatedVideoMime = resolveValidatedVideoMimeType(file.mimetype || '', file.filename);
+      if (!validatedVideoMime) {
+        file.file.resume();
+        return reply.status(400).send({ error: 'Only .mp4 and .webm video files are supported' });
+      }
+      mimeType = validatedVideoMime;
     }
 
     let uploadBuffer: Buffer = await file.toBuffer();

@@ -11,11 +11,13 @@ import {
   TransformNode,
   Vector3,
   VertexData,
+  VideoTexture,
 } from '@babylonjs/core';
 import '@babylonjs/loaders/glTF';
-import type { ProceduralDecorationKind } from '@art-gallery/shared';
+import type { DecorationHotspotConfig, ProceduralDecorationKind } from '@art-gallery/shared';
 import type { DecorationSpec } from '../types.js';
 import type { FloorPlan } from './procedural/FloorPlanGenerator.js';
+import { buildTextMeshDecoration } from './TextMeshBuilder.js';
 
 export interface DistributedDecorationTransform {
   roomId: string;
@@ -600,6 +602,9 @@ function buildProceduralDecorationMeshes(
 export interface RenderDecorationOptions {
   surfaceNormal?: { x: number; y: number; z: number } | null;
   targetMeshes?: AbstractMesh[];
+  apiBase?: string;
+  hotspot?: DecorationHotspotConfig | null;
+  fullRotation?: { x: number; y: number; z: number } | null;
 }
 
 function buildDecalDecorationMesh(
@@ -627,7 +632,30 @@ function buildDecalDecorationMesh(
   mat.zOffset = -2;
   mat.backFaceCulling = true;
 
-  if (decoration.textureAssetUrl) {
+  if (decoration.type === 'video' && decoration.videoAssetUrl && typeof document !== 'undefined') {
+    const videoTex = new VideoTexture(
+      `${name}_video_tex`,
+      decoration.videoAssetUrl,
+      scene,
+      false,
+      false,
+      VideoTexture.TRILINEAR_SAMPLINGMODE,
+      {
+        autoPlay: decoration.videoAutoplay !== false,
+        loop: decoration.videoLoop !== false,
+        muted: decoration.videoMuted !== false,
+        autoUpdateTexture: true,
+      },
+    );
+    mat.albedoTexture = videoTex;
+    mat.emissiveTexture = videoTex;
+    mat.emissiveColor = Color3.White();
+    mat.emissiveIntensity = 0.85;
+    mat.roughness = 0.3;
+    if (mat.alpha < 1) {
+      mat.transparencyMode = PBRMaterial.PBRMATERIAL_ALPHABLEND;
+    }
+  } else if (decoration.textureAssetUrl) {
     const tex = new Texture(decoration.textureAssetUrl, scene);
     tex.hasAlpha = true;
     mat.albedoTexture = tex;
@@ -710,21 +738,52 @@ export async function renderDecorationInScene(
 ): Promise<TransformNode> {
   const root = new TransformNode(`decoration_${instanceId}`, scene);
   const finalScale = Math.max(0.01, (decoration.scale || 1) * (scaleMultiplier || 1));
+  const rootY =
+    decoration.type === 'decal' || decoration.type === 'video' || decoration.type === 'text_mesh'
+      ? position.y
+      : Number.isFinite(position.y)
+        ? position.y
+        : 0;
+  root.position = new Vector3(position.x, rootY, position.z);
 
-  if (decoration.type === 'decal') {
+  const fullRot = options?.fullRotation ?? null;
+  const hasFull3DRot = Boolean(fullRot && (fullRot.x !== 0 || fullRot.y !== 0 || fullRot.z !== 0));
+
+  if (decoration.type === 'decal' || decoration.type === 'video') {
     const decalMesh = buildDecalDecorationMesh(
-      `dec_decal_${instanceId}`,
+      `dec_${decoration.type}_${instanceId}`,
       decoration,
       position,
-      rotationYRad,
+      hasFull3DRot ? 0 : rotationYRad,
       finalScale,
       scene,
       options,
     );
+    decalMesh.position.subtractInPlace(root.position);
     decalMesh.parent = root;
+    if (fullRot) {
+      root.rotation = new Vector3(fullRot.x, fullRot.y, fullRot.z);
+    }
+  } else if (decoration.type === 'text_mesh') {
+    const textHolder = buildTextMeshDecoration(
+      `dec_text_${instanceId}`,
+      decoration,
+      { x: 0, y: 0, z: 0 },
+      0,
+      finalScale,
+      scene,
+      { surfaceNormal: options?.surfaceNormal, apiBase: options?.apiBase },
+    );
+    textHolder.parent = root;
+    if (fullRot) {
+      root.rotation = new Vector3(fullRot.x, fullRot.y, fullRot.z);
+    } else if (rotationYRad !== 0) {
+      root.rotation = new Vector3(0, rotationYRad, 0);
+    }
   } else {
-    root.position = new Vector3(position.x, 0, position.z);
-    root.rotation = new Vector3(0, rotationYRad, 0);
+    root.rotation = fullRot
+      ? new Vector3(fullRot.x, fullRot.y, fullRot.z)
+      : new Vector3(0, rotationYRad, 0);
 
     if (decoration.type === 'gltf' && decoration.modelAssetUrl) {
       try {
@@ -746,7 +805,7 @@ export async function renderDecorationInScene(
           }
         }
         if (Number.isFinite(minY)) {
-          container.position.y -= minY;
+          container.position.y -= minY - root.position.y;
         }
       } catch {
         // Fallback to museum bench if GLB fails to load
@@ -765,14 +824,29 @@ export async function renderDecorationInScene(
   }
 
   const shouldCollide =
-    decoration.type === 'decal' ? decoration.collidable === true : decoration.collidable !== false;
+    decoration.type === 'decal' || decoration.type === 'video' || decoration.type === 'text_mesh'
+      ? decoration.collidable === true
+      : decoration.collidable !== false;
+
+  const candidateHotspot = options?.hotspot ?? decoration.hotspotConfig ?? null;
+  const activeHotspot = candidateHotspot?.enabled ? candidateHotspot : null;
+
+  root.metadata = {
+    ...(root.metadata ?? {}),
+    ...(manualPlacementId ? { decorationPlacementId: manualPlacementId } : {}),
+    ...(activeHotspot ? { decorationHotspot: activeHotspot } : {}),
+  };
 
   for (const childMesh of root.getChildMeshes()) {
     childMesh.checkCollisions = shouldCollide;
     childMesh.receiveShadows = true;
-    if (manualPlacementId) {
+    if (manualPlacementId || activeHotspot) {
       childMesh.isPickable = true;
-      childMesh.metadata = { ...(childMesh.metadata ?? {}), decorationPlacementId: manualPlacementId };
+      childMesh.metadata = {
+        ...(childMesh.metadata ?? {}),
+        ...(manualPlacementId ? { decorationPlacementId: manualPlacementId } : {}),
+        ...(activeHotspot ? { decorationHotspot: activeHotspot } : {}),
+      };
     } else {
       childMesh.isPickable = false;
     }

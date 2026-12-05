@@ -1050,8 +1050,51 @@ hr {
 
 .bo-toolbar-divider {
   width: 1px;
-  height: 24px;
+  height: 22px;
   background: #d4d4d8;
+}
+
+.bo-toolbar-divider[hidden],
+.bo-inline-label[hidden],
+.bo-rot-control[hidden],
+.bo-selected-pill-wrap[hidden] {
+  display: none !important;
+}
+
+.bo-btn-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.bo-editor-toolbar .bo-btn--sm,
+.bo-editor-toolbar .bo-btn--icon,
+.bo-editor-toolbar select,
+.bo-editor-toolbar .bo-compact-num,
+.bo-editor-toolbar .bo-angle-badge,
+.bo-editor-toolbar .bo-selected-tag {
+  height: 32px;
+  min-height: 32px;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+
+.bo-editor-toolbar .bo-btn--sm.bo-btn--icon {
+  width: 32px;
+  padding: 0;
+}
+
+.bo-editor-panel--decorations {
+  width: 100%;
+}
+
+.bo-selected-pill-wrap {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
 }
 
 .bo-inline-label {
@@ -1112,11 +1155,16 @@ hr {
 
 .bo-selected-tag {
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 600;
   color: #92400e;
   background: #fef3c7;
-  padding: 4px 8px;
+  border: 1px solid #fde68a;
+  padding: 0 10px;
   border-radius: 6px;
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .bo-editor-workspace {

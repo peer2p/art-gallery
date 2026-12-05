@@ -1,6 +1,6 @@
-export type DecorationSourceSelection = '' | 'gltf' | 'procedural' | 'decal';
+export type DecorationSourceSelection = '' | 'gltf' | 'procedural' | 'decal' | 'video' | 'text_mesh';
 
-const VALID_SOURCES = new Set<string>(['gltf', 'procedural', 'decal']);
+const VALID_SOURCES = new Set<string>(['gltf', 'procedural', 'decal', 'video', 'text_mesh']);
 
 /**
  * Resolves whether a section/field tagged with `data-dec-for` should be visible
@@ -66,7 +66,7 @@ export function bindDecorationFormControls(form: HTMLFormElement): void {
   const handleTypeChange = () => {
     const selectedType = syncDecorationFormVisibility(form);
     if (isCreateMode && collidableInput && !collidableUserTouched && selectedType !== '') {
-      collidableInput.checked = selectedType !== 'decal';
+      collidableInput.checked = selectedType !== 'decal' && selectedType !== 'video' && selectedType !== 'text_mesh';
     }
   };
 

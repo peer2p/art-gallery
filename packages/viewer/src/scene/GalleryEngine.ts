@@ -4,19 +4,30 @@ import {
   Color4,
   Engine,
   FreeCameraMouseInput,
+  HighlightLayer,
   LinesMesh,
   Mesh,
   MeshBuilder,
+  PositionGizmo,
+  RotationGizmo,
+  ScaleGizmo,
   Scene,
   SceneLoader,
   StandardMaterial,
   TransformNode,
   UniversalCamera,
+  UtilityLayerRenderer,
   Vector3,
   type WebXRDefaultExperience,
 } from '@babylonjs/core';
 import '@babylonjs/loaders/glTF';
-import type { ProceduralGalleryConfig, TourOrderMode, Vector3 as Vec3Dto } from '@art-gallery/shared';
+import type {
+  ArtworkTitleTextConfig,
+  DecorationHotspotConfig,
+  ProceduralGalleryConfig,
+  TourOrderMode,
+  Vector3 as Vec3Dto,
+} from '@art-gallery/shared';
 import type { DecorationSpec, ExhibitionPayload, ResolvedDecorationPlacement, ResolvedPlacement } from '../types.js';
 import { renderPlacementInScene } from './ArtworkRenderer.js';
 import {
@@ -102,6 +113,14 @@ export {
 };
 
 export type EditCategory = 'artworks' | 'decorations';
+export type DecorationToolMode = 'select' | 'place';
+export type GizmoMode = 'position' | 'rotation' | 'scale';
+
+export interface DecorationTransformUpdate {
+  position?: Vec3Dto;
+  rotation?: Vec3Dto;
+  scaleOverride?: number;
+}
 
 export interface SurfacePickResult {
   placementType: 'wall' | 'floor';
@@ -116,7 +135,10 @@ export interface GalleryEngineCallbacks {
   onSelectPlacement?: (placement: ResolvedPlacement) => void;
   onRemovePlacement?: (placement: ResolvedPlacement) => void;
   onSelectDecorationPlacement?: (placement: ResolvedDecorationPlacement) => void;
+  onMoveDecorationPlacement?: (placement: ResolvedDecorationPlacement, position: Vec3Dto) => void;
+  onTransformDecorationPlacement?: (placement: ResolvedDecorationPlacement, update: DecorationTransformUpdate) => void;
   onRemoveDecorationPlacement?: (placement: ResolvedDecorationPlacement) => void;
+  onSelectHotspot?: (hotspot: DecorationHotspotConfig) => void;
   onSurfacePick?: (pick: SurfacePickResult) => void;
   onGuidedTourStateChange?: (state: GuidedTourState, currentIndex: number) => void;
 }
@@ -168,8 +190,17 @@ export class GalleryEngine {
   private decorationNodes = new Map<string, TransformNode>();
   private placements: ResolvedPlacement[] = [];
   private decorationPlacements: ResolvedDecorationPlacement[] = [];
+  private artworkTitleText: ArtworkTitleTextConfig | null = null;
   private editMode = false;
   private editCategory: EditCategory = 'artworks';
+  private decorationToolMode: DecorationToolMode = 'select';
+  private gizmoMode: GizmoMode = 'position';
+  private hotspotHighlightLayer: HighlightLayer | null = null;
+  private utilityLayer: UtilityLayerRenderer | null = null;
+  private positionGizmo: PositionGizmo | null = null;
+  private rotationGizmo: RotationGizmo | null = null;
+  private scaleGizmo: ScaleGizmo | null = null;
+  private isDraggingGizmo = false;
   private currentPlan: FloorPlan | null = null;
   private wallObstacles: WallObstacle[] = [];
   private wallHeightMeters = 4.6;
@@ -419,10 +450,29 @@ export class GalleryEngine {
     applyEngineRenderQuality(this.engine);
   }
 
+  public setDecorationToolMode(mode: DecorationToolMode): void {
+    this.decorationToolMode = mode;
+    if (mode === 'select') {
+      this.disposeDecorationPreview();
+    } else if (this.editMode && this.editCategory === 'decorations' && this.decorationPreviewSpec) {
+      this.setSelectedDecorationPlacement(null);
+      if (this.decorationPreviewSpec.type === 'gltf' || this.decorationPreviewSpec.type === 'procedural') {
+        this.rebuildDecorationPreviewMesh();
+        if (this.lastHoverFloorPoint) {
+          this.updateDecorationPreviewAt(this.lastHoverFloorPoint.x, this.lastHoverFloorPoint.z);
+        }
+      }
+    }
+  }
+
   public setDecorationPreview(spec: DecorationSpec | null, rotationYDeg: number): void {
     this.decorationPreviewSpec = spec;
     this.decorationPreviewRotDeg = stepRotationDeg(rotationYDeg, 0);
-    if (!spec || this.editCategory !== 'decorations') {
+    if (!spec || this.editCategory !== 'decorations' || this.decorationToolMode !== 'place') {
+      this.disposeDecorationPreview();
+      return;
+    }
+    if (spec.type === 'decal' || spec.type === 'video' || spec.type === 'text_mesh') {
       this.disposeDecorationPreview();
       return;
     }
@@ -432,14 +482,134 @@ export class GalleryEngine {
     }
   }
 
+  public setGizmoMode(mode: GizmoMode): void {
+    this.gizmoMode = mode;
+    if (this.selectedDecorationPlacementId) {
+      this.attachActiveGizmoToSelected();
+    }
+  }
+
+  private detachAllGizmos(): void {
+    if (this.positionGizmo) this.positionGizmo.attachedNode = null;
+    if (this.rotationGizmo) this.rotationGizmo.attachedNode = null;
+    if (this.scaleGizmo) this.scaleGizmo.attachedNode = null;
+  }
+
+  private attachActiveGizmoToSelected(): void {
+    this.detachAllGizmos();
+    const placementId = this.selectedDecorationPlacementId;
+    if (!placementId || !this.editMode || this.editCategory !== 'decorations') return;
+    const node = this.decorationNodes.get(placementId);
+    if (!node) return;
+
+    if (!this.utilityLayer) {
+      this.utilityLayer = new UtilityLayerRenderer(this.scene);
+    }
+
+    const onDragStart = () => {
+      this.isDraggingGizmo = true;
+    };
+
+    const finishDrag = () => {
+      setTimeout(() => {
+        this.isDraggingGizmo = false;
+      }, 50);
+    };
+
+    if (this.gizmoMode === 'position') {
+      if (!this.positionGizmo) {
+        this.positionGizmo = new PositionGizmo(this.utilityLayer);
+        this.positionGizmo.scaleRatio = 0.85;
+        this.positionGizmo.updateGizmoRotationToMatchAttachedMesh = false;
+        this.positionGizmo.onDragStartObservable.add(onDragStart);
+        this.positionGizmo.onDragEndObservable.add(() => {
+          finishDrag();
+          const selId = this.selectedDecorationPlacementId;
+          if (!selId) return;
+          const selPlacement = this.decorationPlacements.find((p) => p.id === selId);
+          const selNode = this.decorationNodes.get(selId);
+          if (!selPlacement || !selNode) return;
+          const nextPos: Vec3Dto = {
+            x: Number(selNode.position.x.toFixed(4)),
+            y: Number(Math.max(0, selNode.position.y).toFixed(4)),
+            z: Number(selNode.position.z.toFixed(4)),
+          };
+          selNode.position.y = nextPos.y;
+          selPlacement.position = nextPos;
+          if (this.selectionRingMesh) {
+            this.selectionRingMesh.position.x = nextPos.x;
+            this.selectionRingMesh.position.z = nextPos.z;
+          }
+          this.callbacks.onMoveDecorationPlacement?.(selPlacement, nextPos);
+          this.callbacks.onTransformDecorationPlacement?.(selPlacement, { position: nextPos });
+        });
+      }
+      this.positionGizmo.attachedNode = node;
+    } else if (this.gizmoMode === 'rotation') {
+      if (!this.rotationGizmo) {
+        this.rotationGizmo = new RotationGizmo(this.utilityLayer);
+        this.rotationGizmo.scaleRatio = 0.85;
+        this.rotationGizmo.updateGizmoRotationToMatchAttachedMesh = false;
+        const handleRotDragEnd = () => {
+          finishDrag();
+          const selId = this.selectedDecorationPlacementId;
+          if (!selId) return;
+          const selPlacement = this.decorationPlacements.find((p) => p.id === selId);
+          const selNode = this.decorationNodes.get(selId);
+          if (!selPlacement || !selNode) return;
+          const euler = selNode.rotationQuaternion ? selNode.rotationQuaternion.toEulerAngles() : selNode.rotation;
+          const nextRot: Vec3Dto = {
+            x: Number(euler.x.toFixed(4)),
+            y: Number(euler.y.toFixed(4)),
+            z: Number(euler.z.toFixed(4)),
+          };
+          selNode.rotationQuaternion = null;
+          selNode.rotation.set(nextRot.x, nextRot.y, nextRot.z);
+          selPlacement.rotation = nextRot;
+          this.callbacks.onTransformDecorationPlacement?.(selPlacement, { rotation: nextRot });
+        };
+        this.rotationGizmo.onDragStartObservable.add(onDragStart);
+        this.rotationGizmo.onDragEndObservable.add(handleRotDragEnd);
+      }
+      this.rotationGizmo.attachedNode = node;
+    } else if (this.gizmoMode === 'scale') {
+      if (!this.scaleGizmo) {
+        this.scaleGizmo = new ScaleGizmo(this.utilityLayer);
+        this.scaleGizmo.scaleRatio = 0.85;
+        this.scaleGizmo.onDragStartObservable.add(onDragStart);
+        this.scaleGizmo.onDragEndObservable.add(() => {
+          finishDrag();
+          const selId = this.selectedDecorationPlacementId;
+          if (!selId) return;
+          const selPlacement = this.decorationPlacements.find((p) => p.id === selId);
+          const selNode = this.decorationNodes.get(selId);
+          if (!selPlacement || !selNode) return;
+          const avgScale = (Math.abs(selNode.scaling.x) + Math.abs(selNode.scaling.y) + Math.abs(selNode.scaling.z)) / 3;
+          const isRootScaled =
+            selPlacement.decoration.type === 'procedural' && !selPlacement.decoration.modelAssetUrl;
+          const baseScale = isRootScaled ? Math.max(0.01, selPlacement.decoration.scale || 1) : 1;
+          const prevOverride = selPlacement.scaleOverride || 1;
+          const computed = isRootScaled ? avgScale / baseScale : prevOverride * avgScale;
+          const nextScaleOverride = Number(Math.max(0.05, Math.min(50, computed)).toFixed(4));
+          selPlacement.scaleOverride = nextScaleOverride;
+          this.callbacks.onTransformDecorationPlacement?.(selPlacement, { scaleOverride: nextScaleOverride });
+        });
+      }
+      this.scaleGizmo.attachedNode = node;
+    }
+  }
+
   public setSelectedDecorationPlacement(placementId: string | null): void {
     this.selectedDecorationPlacementId = placementId;
     this.selectionRingMesh?.dispose();
     this.selectionRingMesh = null;
+    this.detachAllGizmos();
 
     if (!placementId) return;
     const placement = this.decorationPlacements.find((p) => p.id === placementId);
     if (!placement) return;
+
+    this.attachActiveGizmoToSelected();
 
     const fp = getProceduralDecorationFootprint(placement.decoration.proceduralKind);
     const scale = Math.max(0.01, (placement.decoration.scale || 1) * (placement.scaleOverride || 1));
@@ -545,7 +715,11 @@ export class GalleryEngine {
             1,
             this.scene,
             undefined,
-            { targetMeshes: [...this.wallMeshes, ...this.floorMeshes] },
+            {
+              targetMeshes: [...this.wallMeshes, ...this.floorMeshes],
+              apiBase: this.apiBase,
+              hotspot: dec.hotspotConfig ?? null,
+            },
           );
           if (dec.type !== 'decal') {
             for (const m of node.getChildMeshes()) this.lightingRig?.addShadowCaster(m);
@@ -560,6 +734,7 @@ export class GalleryEngine {
     this.spawnPosition = { x: spawn.x, y: spawn.y, z: spawn.z };
     this.spawnRotationY = rotY;
     this.tourOrderMode = exhibition.sceneConfig.tourOrderMode ?? 'room_clockwise';
+    this.artworkTitleText = exhibition.sceneConfig.artworkTitleText ?? null;
     this.introController.cancel();
     this.pendingIntroStart = null;
     this.camera.position = new Vector3(spawn.x, spawn.y, spawn.z);
@@ -568,9 +743,16 @@ export class GalleryEngine {
     await Promise.all(payload.placements.map((placement) => this.addOrUpdatePlacement(placement)));
 
     this.decorationPlacements = [...(payload.decorationPlacements ?? [])];
-    await Promise.all(
-      this.decorationPlacements.map((decPlacement) => this.addOrUpdateDecorationPlacement(decPlacement)),
+    // Render solid decorations first so surface-projected decorations (text_mesh, decal, video)
+    // can project onto existing furniture/decorations (e.g., reception desks) on load.
+    const solidDecorations = this.decorationPlacements.filter(
+      (dp) => dp.decoration.type === 'gltf' || dp.decoration.type === 'procedural',
     );
+    const projectedDecorations = this.decorationPlacements.filter(
+      (dp) => dp.decoration.type !== 'gltf' && dp.decoration.type !== 'procedural',
+    );
+    await Promise.all(solidDecorations.map((dp) => this.addOrUpdateDecorationPlacement(dp)));
+    await Promise.all(projectedDecorations.map((dp) => this.addOrUpdateDecorationPlacement(dp)));
 
     const rawWalkSpeed = exhibition.sceneConfig.walkSpeed;
     const walkSpeedMps =
@@ -678,6 +860,50 @@ export class GalleryEngine {
     return this.introController.start(fromPos, this.spawnPosition, this.spawnRotationY, durationSec);
   }
 
+  private isSurfaceProjectableDecorationArmed(): boolean {
+    const t = this.decorationPreviewSpec?.type;
+    return (
+      this.editMode &&
+      this.editCategory === 'decorations' &&
+      this.decorationToolMode === 'place' &&
+      (t === 'decal' || t === 'video' || t === 'text_mesh')
+    );
+  }
+
+  private syncHotspotHighlight(node: TransformNode, hotspot: DecorationHotspotConfig | null | undefined): void {
+    const hlColor = hotspot?.enabled && hotspot.highlightColor ? hotspot.highlightColor.trim() : '';
+    const meshes = node.getChildMeshes().filter((m): m is Mesh => m instanceof Mesh);
+    if (this.hotspotHighlightLayer) {
+      for (const m of meshes) {
+        this.hotspotHighlightLayer.removeMesh(m);
+      }
+    }
+    if (!hlColor || meshes.length === 0) return;
+    try {
+      if (!this.hotspotHighlightLayer) {
+        this.hotspotHighlightLayer = new HighlightLayer('hotspotHighlightLayer', this.scene);
+      }
+      const color = Color3.FromHexString(hlColor);
+      for (const m of meshes) {
+        this.hotspotHighlightLayer.addMesh(m, color);
+      }
+    } catch {
+      // Ignore invalid color or headless NullEngine without stencil support
+    }
+  }
+
+  private getProjectionTargetMeshes(excludePlacementId?: string): AbstractMesh[] {
+    const targets: AbstractMesh[] = [...this.wallMeshes, ...this.floorMeshes];
+    for (const dp of this.decorationPlacements) {
+      if (excludePlacementId && dp.id === excludePlacementId) continue;
+      if (dp.decoration.type === 'gltf' || dp.decoration.type === 'procedural') {
+        const node = this.decorationNodes.get(dp.id);
+        if (node) targets.push(...node.getChildMeshes());
+      }
+    }
+    return targets;
+  }
+
   public async addOrUpdateDecorationPlacement(placement: ResolvedDecorationPlacement): Promise<void> {
     this.decorationNodes.get(placement.id)?.dispose();
     const idx = this.decorationPlacements.findIndex((p) => p.id === placement.id);
@@ -699,12 +925,16 @@ export class GalleryEngine {
       placement.id,
       {
         surfaceNormal: placement.surfaceNormal ?? null,
-        targetMeshes: [...this.wallMeshes, ...this.floorMeshes],
+        targetMeshes: this.getProjectionTargetMeshes(placement.id),
+        apiBase: this.apiBase,
+        hotspot: placement.hotspotOverride ?? placement.decoration.hotspotConfig ?? null,
+        fullRotation: placement.rotation ?? null,
       },
     );
-    if (placement.decoration.type !== 'decal') {
+    if (placement.decoration.type !== 'decal' && placement.decoration.type !== 'video') {
       for (const m of node.getChildMeshes()) this.lightingRig?.addShadowCaster(m);
     }
+    this.syncHotspotHighlight(node, placement.hotspotOverride ?? placement.decoration.hotspotConfig ?? null);
     this.decorationNodes.set(placement.id, node);
     if (this.selectedDecorationPlacementId === placement.id) {
       this.setSelectedDecorationPlacement(placement.id);
@@ -728,7 +958,10 @@ export class GalleryEngine {
     } else {
       this.placements.push(placement);
     }
-    const node = await renderPlacementInScene(placement, this.scene, () => {}, { apiBase: this.apiBase });
+    const node = await renderPlacementInScene(placement, this.scene, () => {}, {
+      apiBase: this.apiBase,
+      artworkTitleText: this.artworkTitleText,
+    });
     for (const childMesh of node.getChildMeshes()) {
       childMesh.receiveShadows = true;
       this.lightingRig?.addShadowCaster(childMesh);
@@ -873,6 +1106,16 @@ export class GalleryEngine {
     this.setSelectedDecorationPlacement(null);
     this.lightingRig?.dispose();
     this.lightingRig = null;
+    this.hotspotHighlightLayer?.dispose();
+    this.hotspotHighlightLayer = null;
+    this.positionGizmo?.dispose();
+    this.positionGizmo = null;
+    this.rotationGizmo?.dispose();
+    this.rotationGizmo = null;
+    this.scaleGizmo?.dispose();
+    this.scaleGizmo = null;
+    this.utilityLayer?.dispose();
+    this.utilityLayer = null;
     for (const node of this.placementNodes.values()) node.dispose();
     this.placementNodes.clear();
     for (const node of this.decorationNodes.values()) node.dispose();
@@ -1337,8 +1580,29 @@ export class GalleryEngine {
 
       if (this.editMode && this.editCategory === 'decorations') {
         const hoveredDec = findDecorationPlacementId(pickedMesh);
+        if (this.decorationToolMode === 'select') {
+          this.decorationPreviewNode?.setEnabled(false);
+          this.canvas.style.cursor = hoveredDec ? 'pointer' : 'default';
+          return;
+        }
+        const surfaceProjectArmed = this.isSurfaceProjectableDecorationArmed();
         if (hoveredDec) {
+          const decPlacement = this.decorationPlacements.find((p) => p.id === hoveredDec);
+          const isSolidDec =
+            decPlacement &&
+            (decPlacement.decoration.type === 'gltf' || decPlacement.decoration.type === 'procedural');
+          if (surfaceProjectArmed && isSolidDec) {
+            this.canvas.style.cursor = 'crosshair';
+            this.decorationPreviewNode?.setEnabled(false);
+            return;
+          }
           this.canvas.style.cursor = 'pointer';
+          this.decorationPreviewNode?.setEnabled(false);
+          return;
+        }
+        if (surfaceProjectArmed && hoverPick?.hit && pickedMesh && hoverPick.pickedPoint) {
+          const isWallOrFloor = this.wallMeshes.includes(pickedMesh) || this.floorMeshes.includes(pickedMesh);
+          this.canvas.style.cursor = isWallOrFloor ? 'crosshair' : 'default';
           this.decorationPreviewNode?.setEnabled(false);
           return;
         }
@@ -1401,7 +1665,22 @@ export class GalleryEngine {
       }
 
       const hoveredPlacement = findPlacementId(pickedMesh);
-      this.canvas.style.cursor = hoveredPlacement ? 'pointer' : 'default';
+      let hoveredHotspot = false;
+      if (pickedMesh) {
+        let cur: { metadata?: Record<string, unknown>; parent?: unknown } | null = pickedMesh as unknown as {
+          metadata?: Record<string, unknown>;
+          parent?: unknown;
+        };
+        while (cur) {
+          const hs = cur.metadata?.decorationHotspot as DecorationHotspotConfig | undefined;
+          if (hs && hs.enabled) {
+            hoveredHotspot = true;
+            break;
+          }
+          cur = (cur.parent as typeof cur) ?? null;
+        }
+      }
+      this.canvas.style.cursor = hoveredPlacement || hoveredHotspot ? 'pointer' : 'default';
     };
 
     const onPointerLeave = () => {
@@ -1416,7 +1695,7 @@ export class GalleryEngine {
     // Handle left-click / tap on the native 'click' event so opening <dialog closedby="any">
     // via showModal() cannot be immediately light-dismissed by the same click's trailing event.
     const onClick = (evt: MouseEvent) => {
-      if (evt.button !== 0) return;
+      if (evt.button !== 0 || this.isDraggingGizmo) return;
 
       const dx = evt.clientX - downX;
       const dy = evt.clientY - downY;
@@ -1427,11 +1706,52 @@ export class GalleryEngine {
       if (!pick?.hit || !pick.pickedMesh || !pick.pickedPoint) return;
 
       const mesh = pick.pickedMesh;
+      if (!this.editMode) {
+        let cur: { metadata?: Record<string, unknown>; parent?: unknown } | null = mesh as unknown as {
+          metadata?: Record<string, unknown>;
+          parent?: unknown;
+        };
+        while (cur) {
+          const hs = cur.metadata?.decorationHotspot as DecorationHotspotConfig | undefined;
+          if (hs && hs.enabled) {
+            this.interruptAutomatedCamera();
+            this.callbacks.onSelectHotspot?.(hs);
+            return;
+          }
+          cur = (cur.parent as typeof cur) ?? null;
+        }
+      }
+
       const decorationPlacementId = findDecorationPlacementId(mesh);
       if (decorationPlacementId && this.editMode) {
         if (this.editCategory === 'decorations') {
           const decPlacement = this.decorationPlacements.find((p) => p.id === decorationPlacementId);
           if (decPlacement) {
+            const isSolidDec =
+              decPlacement.decoration.type === 'gltf' || decPlacement.decoration.type === 'procedural';
+            // Allow projecting a decal, video, or 3D text onto any solid decoration (e.g. reception desk)
+            if (this.isSurfaceProjectableDecorationArmed() && isSolidDec) {
+              const normal = pick.getNormal(true, true) ?? new Vector3(0, 0, 1);
+              const isHorizontal = Math.abs(normal.y) > 0.7;
+              const rotY = isHorizontal ? 0 : Math.atan2(normal.x, normal.z);
+              this.callbacks.onSurfacePick?.({
+                placementType: isHorizontal ? 'floor' : 'wall',
+                position: {
+                  x: Number(pick.pickedPoint.x.toFixed(3)),
+                  y: Number(pick.pickedPoint.y.toFixed(3)),
+                  z: Number(pick.pickedPoint.z.toFixed(3)),
+                },
+                rotation: { x: 0, y: Number(rotY.toFixed(3)), z: 0 },
+                normal: {
+                  x: Number(normal.x.toFixed(4)),
+                  y: Number(normal.y.toFixed(4)),
+                  z: Number(normal.z.toFixed(4)),
+                },
+                surfaceMeshName: mesh.name,
+                wallHeightMeters: this.wallHeightMeters,
+              });
+              return;
+            }
             if (this.callbacks.onSelectDecorationPlacement) {
               this.callbacks.onSelectDecorationPlacement(decPlacement);
             } else {
@@ -1462,6 +1782,9 @@ export class GalleryEngine {
       const isFloor = this.floorMeshes.includes(mesh);
 
       if (this.editMode && (isWall || isFloor)) {
+        if (this.editCategory === 'decorations' && this.decorationToolMode === 'select') {
+          return;
+        }
         const normal = pick.getNormal(true) ?? new Vector3(0, 0, 1);
         const rotY = isWall ? Math.atan2(normal.x, normal.z) : 0;
         const wallSegment = isWall ? this.currentPlan?.walls.find((w) => w.id === mesh.name) : undefined;
@@ -1510,6 +1833,19 @@ export class GalleryEngine {
     };
   }
 
+  public getScene(): Scene {
+    return this.scene;
+  }
+
+  public getLiveCameraPose(): { x: number; y: number; z: number; ry: number } {
+    return {
+      x: this.camera.position.x,
+      y: this.camera.position.y,
+      z: this.camera.position.z,
+      ry: this.camera.rotation.y,
+    };
+  }
+
   public dispose(): void {
     this.disposed = true;
     this.introController.cancel();
@@ -1520,6 +1856,16 @@ export class GalleryEngine {
     this.setSelectedDecorationPlacement(null);
     this.lightingRig?.dispose();
     this.lightingRig = null;
+    this.hotspotHighlightLayer?.dispose();
+    this.hotspotHighlightLayer = null;
+    this.positionGizmo?.dispose();
+    this.positionGizmo = null;
+    this.rotationGizmo?.dispose();
+    this.rotationGizmo = null;
+    this.scaleGizmo?.dispose();
+    this.scaleGizmo = null;
+    this.utilityLayer?.dispose();
+    this.utilityLayer = null;
     window.removeEventListener('resize', this.onResize);
     window.removeEventListener('keydown', this.onManualKeyDown);
     this.canvas.removeEventListener('contextmenu', this.onContextMenu);

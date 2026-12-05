@@ -16,6 +16,7 @@ import {
 import type { ExhibitionCommerceContext, ResolvedPlacement } from '../types.js';
 import { IsolatedArtworkViewer } from '../scene/IsolatedArtworkViewer.js';
 import { applyExhibitionTheme, enableDialogLightDismissFallback, formatPrice } from './dialogUtils.js';
+import { buildArtworkDeepLink, ShareDialog } from './ShareDialog.js';
 
 const SALE_STATUS_KEYS: Record<ResolvedPlacement['artwork']['saleStatus'], TranslationKey> = {
   for_sale: 'saleStatus.for_sale',
@@ -27,6 +28,7 @@ const SALE_STATUS_KEYS: Record<ResolvedPlacement['artwork']['saleStatus'], Trans
 export class ArtworkModal {
   private readonly dialog: HTMLDialogElement;
   private readonly iframeDialog: HTMLDialogElement;
+  private readonly shareDialog: ShareDialog;
   private isolatedViewer: IsolatedArtworkViewer | null = null;
 
   constructor(
@@ -35,6 +37,7 @@ export class ArtworkModal {
     private readonly t: Translator,
     theme?: ExhibitionThemeConfig,
     private readonly commerce?: ExhibitionCommerceContext,
+    private readonly onAudioGuidePlayingChange?: (playing: boolean) => void,
   ) {
     this.dialog = document.createElement('dialog');
     this.dialog.className = 'ag-dialog';
@@ -43,6 +46,16 @@ export class ArtworkModal {
     enableDialogLightDismissFallback(this.dialog);
 
     this.dialog.addEventListener('close', () => {
+      const guideAudio = this.dialog.querySelector<HTMLAudioElement>('[data-audio-guide-el]');
+      if (guideAudio) {
+        guideAudio.pause();
+        guideAudio.currentTime = 0;
+      }
+      const modalVideo = this.dialog.querySelector<HTMLVideoElement>('[data-modal-video-el]');
+      if (modalVideo) {
+        modalVideo.pause();
+      }
+      this.onAudioGuidePlayingChange?.(false);
       this.isolatedViewer?.dispose();
       this.isolatedViewer = null;
     });
@@ -62,6 +75,7 @@ export class ArtworkModal {
 
     document.body.appendChild(this.dialog);
     document.body.appendChild(this.iframeDialog);
+    this.shareDialog = new ShareDialog(t, theme);
   }
 
   private openIframePopup(label: string, url: string): void {
@@ -169,10 +183,16 @@ export class ArtworkModal {
     const artistShortBioHtml = artist?.shortBio ? sanitizeHtml(artist.shortBio).trim() : '';
     const artistBioHtml = artist?.bio ? sanitizeHtml(artist.bio).trim() : '';
 
+    const isVideoArtwork = artwork.kind === 'video' && Boolean(artwork.primaryAssetUrl);
+
     this.dialog.innerHTML = `
       <div class="ag-modal-grid">
         <div class="ag-modal-stage">
-          <canvas class="ag-isolated-canvas"></canvas>
+          ${
+            isVideoArtwork
+              ? `<video class="ag-modal-video" data-modal-video-el controls autoplay loop playsinline src="${escapeHtml(`${this.apiBase}${artwork.primaryAssetUrl}`)}"></video>`
+              : '<canvas class="ag-isolated-canvas"></canvas>'
+          }
           <span class="ag-modal-hint">${escapeHtml(this.t('viewer.modalOrbitHint'))}</span>
         </div>
         <div class="ag-modal-body">
@@ -189,7 +209,10 @@ export class ArtworkModal {
                   : ''
               }
             </div>
-            <button type="button" class="ag-icon-btn" data-close aria-label="${escapeHtml(this.t('common.close'))}" title="${escapeHtml(this.t('common.close'))}">${renderIcon('x', { size: 16 })}</button>
+            <div style="display:flex;align-items:center;gap:6px;">
+              <button type="button" class="ag-icon-btn" data-share-artwork aria-label="${escapeHtml(this.t('viewer.share'))}" title="${escapeHtml(this.t('viewer.share'))}">${renderIcon('share-2', { size: 15 })}</button>
+              <button type="button" class="ag-icon-btn" data-close aria-label="${escapeHtml(this.t('common.close'))}" title="${escapeHtml(this.t('common.close'))}">${renderIcon('x', { size: 16 })}</button>
+            </div>
           </div>
 
           <dl class="ag-meta-list">
@@ -201,6 +224,18 @@ export class ArtworkModal {
             ${placement.frame ? `<div><dt class="ag-meta-dt-icon">${renderPropertyIcon('frame')} ${escapeHtml(this.t('viewer.metaFrame'))}</dt><dd>${escapeHtml(placement.frame.name)}</dd></div>` : ''}
             ${!hidePrices ? `<div><dt class="ag-meta-dt-icon">${renderPropertyIcon('price')} ${escapeHtml(this.t('viewer.metaPriceStatus'))}</dt><dd><strong>${escapeHtml(priceLabel)}</strong></dd></div>` : ''}
           </dl>
+
+          ${
+            placement.audioGuideUrl || artwork.audioGuideUrl
+              ? `<div class="ag-audio-guide">
+                  <div class="ag-audio-guide-label">
+                    ${renderIcon('headphones', { size: 16 })}
+                    <span>${escapeHtml(this.t('viewer.audioGuideTitle'))}</span>
+                  </div>
+                  <audio class="ag-audio-guide-player" data-audio-guide-el controls preload="metadata" src="${escapeHtml(`${this.apiBase}${placement.audioGuideUrl || artwork.audioGuideUrl}`)}"></audio>
+                </div>`
+              : ''
+          }
 
           ${descHtml ? '<div class="ag-prose ag-artwork-description" data-artwork-description></div>' : ''}
           ${placement.curatorialNote ? `<blockquote class="ag-note">${escapeHtml(placement.curatorialNote)}</blockquote>` : ''}
@@ -389,10 +424,40 @@ export class ArtworkModal {
       }
     }
 
+    const guideAudioEl = this.dialog.querySelector<HTMLAudioElement>('[data-audio-guide-el]');
+    if (guideAudioEl) {
+      guideAudioEl.addEventListener('play', () => this.onAudioGuidePlayingChange?.(true));
+      guideAudioEl.addEventListener('pause', () => this.onAudioGuidePlayingChange?.(false));
+      guideAudioEl.addEventListener('ended', () => this.onAudioGuidePlayingChange?.(false));
+    }
+
+    this.dialog.querySelector('[data-share-artwork]')?.addEventListener('click', () => {
+      const origin = typeof window !== 'undefined' ? window.location.origin : '';
+      const exSlug = this.commerce?.exhibitionSlug ?? '';
+      const shareUrl = exSlug
+        ? buildArtworkDeepLink(origin, exSlug, artwork.slug)
+        : typeof window !== 'undefined'
+          ? window.location.href
+          : '';
+      void this.shareDialog.open(shareUrl, artwork.title);
+    });
+
     if (typeof this.dialog.showModal === 'function') {
       this.dialog.showModal();
     } else {
       this.dialog.setAttribute('open', '');
+    }
+
+    const modalVideoEl = this.dialog.querySelector<HTMLVideoElement>('[data-modal-video-el]');
+    if (modalVideoEl) {
+      modalVideoEl.addEventListener('play', () => {
+        if (!modalVideoEl.muted) this.onAudioGuidePlayingChange?.(true);
+      });
+      modalVideoEl.addEventListener('volumechange', () => {
+        this.onAudioGuidePlayingChange?.(!modalVideoEl.paused && !modalVideoEl.muted);
+      });
+      modalVideoEl.addEventListener('pause', () => this.onAudioGuidePlayingChange?.(false));
+      modalVideoEl.addEventListener('ended', () => this.onAudioGuidePlayingChange?.(false));
     }
 
     const isoCanvas = this.dialog.querySelector<HTMLCanvasElement>('.ag-isolated-canvas');
@@ -576,6 +641,7 @@ export class ArtworkModal {
 
   public dispose(): void {
     this.isolatedViewer?.dispose();
+    this.shareDialog.dispose();
     this.dialog.remove();
     this.iframeDialog.remove();
   }

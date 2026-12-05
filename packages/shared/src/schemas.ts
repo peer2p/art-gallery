@@ -79,7 +79,7 @@ export const materialConfigSchema = z.object({
 
 // --- Assets ---
 
-export const assetKindSchema = z.enum(['image', 'model_gltf', 'texture', 'font', 'audio']);
+export const assetKindSchema = z.enum(['image', 'model_gltf', 'texture', 'font', 'audio', 'video']);
 export const updateTextureSchema = z.object({
   name: z.string().trim().min(1).max(160),
 });
@@ -94,7 +94,21 @@ export const assetVariantsSchema = z.object({
 
 export const galleryModelTypeSchema = z.enum(['procedural', 'gltf']);
 
-export const decorationTypeSchema = z.enum(['gltf', 'procedural', 'decal']);
+export const decorationTypeSchema = z.enum(['gltf', 'procedural', 'decal', 'video', 'text_mesh']);
+
+export const decorationHotspotConfigSchema = z.object({
+  enabled: z.boolean().default(false),
+  title: z.string().trim().max(200).default(''),
+  bodyHtml: z.string().max(20000).default(''),
+  /** @deprecated Legacy markdown fallback; prefer bodyHtml */
+  bodyMarkdown: z.string().max(10000).optional(),
+  linkUrl: z.string().url().nullable().or(z.literal('')).optional(),
+  linkLabel: z.string().trim().max(120).nullable().optional(),
+  mediaAssetId: uuidSchema.nullable().optional(),
+  highlightColor: hexColorSchema.nullable().optional(),
+  /** @deprecated Replaced by highlightColor */
+  showIndicator: z.boolean().optional(),
+});
 export const proceduralDecorationKindSchema = z.enum([
   'museum_bench',
   'round_bench',
@@ -116,10 +130,21 @@ export const createDecorationSchema = z.object({
   proceduralKind: proceduralDecorationKindSchema.nullable().optional(),
   modelAssetId: uuidSchema.nullable().optional(),
   textureAssetId: uuidSchema.nullable().optional(),
+  videoAssetId: uuidSchema.nullable().optional(),
+  videoLoop: z.boolean().default(true),
+  videoMuted: z.boolean().default(true),
+  videoAutoplay: z.boolean().default(true),
   decalWidthMeters: z.number().positive().max(30).default(1.2),
   decalHeightMeters: z.number().positive().max(30).default(1.2),
   decalOpacity: z.number().min(0.05).max(1).default(1),
   decalTintColor: hexColorSchema.default('#ffffff'),
+  textContent: z.string().max(1000).nullable().optional(),
+  textFont: z.string().max(160).nullable().optional(),
+  textSize: z.number().min(0.05).max(10).default(0.45),
+  textDepth: z.number().min(0.005).max(2).default(0.06),
+  textResolution: z.number().int().min(1).max(32).default(8),
+  materialConfig: materialConfigSchema.nullable().optional(),
+  hotspotConfig: decorationHotspotConfigSchema.nullable().optional(),
   collidable: z.boolean().default(true),
   scale: z.number().positive().max(50).default(1),
   /** Horizontal room alignment: 0 = left, 0.5 = center, 1 = right */
@@ -141,6 +166,7 @@ export const createDecorationPlacementSchema = z.object({
   rotation: vector3Schema.default({ x: 0, y: 0, z: 0 }),
   surfaceNormal: vector3Schema.nullable().optional(),
   scaleOverride: z.number().positive().max(50).default(1),
+  hotspotOverride: decorationHotspotConfigSchema.nullable().optional(),
 });
 
 export const updateDecorationPlacementSchema = createDecorationPlacementSchema.partial();
@@ -152,6 +178,7 @@ export const createGalleryDecorationPlacementSchema = z.object({
   rotation: vector3Schema.default({ x: 0, y: 0, z: 0 }),
   surfaceNormal: vector3Schema.nullable().optional(),
   scaleOverride: z.number().positive().max(50).default(1),
+  hotspotOverride: decorationHotspotConfigSchema.nullable().optional(),
 });
 
 export const updateGalleryDecorationPlacementSchema = createGalleryDecorationPlacementSchema.partial();
@@ -372,7 +399,7 @@ export const createPedestalSchema = z.object({
 
 // --- Artwork ---
 
-export const artworkKindSchema = z.enum(['painting', 'sculpture']);
+export const artworkKindSchema = z.enum(['painting', 'sculpture', 'video']);
 export const saleStatusSchema = z.enum(['for_sale', 'not_for_sale', 'reserved', 'sold']);
 
 export const createArtworkSchema = z.object({
@@ -396,6 +423,7 @@ export const createArtworkSchema = z.object({
   weightKg: z.number().positive().max(10000).nullable().optional(),
   primaryAssetId: uuidSchema,
   galleryAssetIds: z.array(uuidSchema).default([]),
+  audioGuideAssetId: uuidSchema.nullable().optional(),
   defaultFrameId: uuidSchema.nullable().optional(),
   defaultPedestalId: uuidSchema.nullable().optional(),
   saleStatus: saleStatusSchema.default('not_for_sale'),
@@ -531,6 +559,25 @@ export const tourOrderModeSchema = z.enum([
   'manual',
 ]);
 
+export const multiplayerAvatarStyleSchema = z.enum([
+  'minimal',
+  'visor',
+  'stylized',
+  'wooden_mannequin',
+]);
+
+export const artworkTitleTextAlignSchema = z.enum(['left', 'center', 'right']);
+
+export const artworkTitleTextConfigSchema = z.object({
+  enabled: z.boolean().default(false),
+  color: hexColorSchema.default('#222226'),
+  font: z.string().max(160).default('droid_sans_regular'),
+  sizeCm: z.number().min(1).max(100).default(6),
+  depthCm: z.number().min(0.1).max(20).default(1),
+  resolution: z.number().int().min(1).max(32).default(8),
+  horizontalAlign: artworkTitleTextAlignSchema.default('left'),
+});
+
 export const exhibitionSceneConfigSchema = z.object({
   spawnPositionOverride: vector3Schema.nullable().optional(),
   spawnRotationYOverride: z.number().nullable().optional(),
@@ -553,6 +600,24 @@ export const exhibitionSceneConfigSchema = z.object({
   guidedTourTurnArcMeters: z.number().min(0).max(2.5).optional(),
   /** Artwork ordering strategy for previous/next navigation and guided tour */
   tourOrderMode: tourOrderModeSchema.default('room_clockwise'),
+  /** Auto-play per-artwork audio guide during guided tour */
+  audioGuideAutoPlayInTour: z.boolean().optional(),
+  /** Digital guestbook & visitor comments configuration */
+  guestbookEnabled: z.boolean().optional(),
+  guestbookModeration: z.enum(['auto_approve', 'require_approval']).optional(),
+  artworkCommentsEnabled: z.boolean().optional(),
+  /** Realtime multiplayer, avatars, chat & voice chat configuration */
+  multiplayer: z
+    .object({
+      enabled: z.boolean().default(false),
+      allowChat: z.boolean().default(true),
+      allowVoice: z.boolean().default(false),
+      maxParticipants: z.number().int().min(2).max(100).default(20),
+      avatarStyle: multiplayerAvatarStyleSchema.default('minimal'),
+    })
+    .optional(),
+  /** Automatic 3D wall/pedestal/floor title text below each artwork */
+  artworkTitleText: artworkTitleTextConfigSchema.optional(),
 });
 
 export const exhibitionSeoConfigSchema = z.object({
@@ -609,6 +674,7 @@ export const createPlacementSchema = z.object({
   spotlightConfig: spotlightConfigSchema.nullable().optional(),
   tourOrder: z.number().int().nonnegative().nullable().optional(),
   curatorialNote: z.string().max(4000).nullable().optional(),
+  audioGuideAssetIdOverride: uuidSchema.nullable().optional(),
 });
 
 // --- Inquiries & Newsletter ---
@@ -911,4 +977,24 @@ export type AnalyticsEventType = z.infer<typeof analyticsEventTypeSchema>;
 export type TrackAnalyticsEventInput = z.infer<typeof trackAnalyticsEventSchema>;
 export type WebhookEventType = z.infer<typeof webhookEventTypeSchema>;
 export type InboundExternalSaleInput = z.infer<typeof inboundExternalSaleSchema>;
+export const guestbookStatusSchema = z.enum(['pending', 'approved', 'hidden']);
+
+export const createGuestbookEntrySchema = z.object({
+  artworkId: uuidSchema.nullable().optional(),
+  authorName: z.string().trim().min(1).max(120),
+  authorLocation: z.string().trim().max(120).nullable().optional(),
+  message: z.string().trim().min(2).max(2000),
+  honeypot: z.string().max(0).optional(),
+});
+
+export const updateGuestbookEntrySchema = z.object({
+  status: guestbookStatusSchema,
+});
+
+export type MultiplayerAvatarStyle = z.infer<typeof multiplayerAvatarStyleSchema>;
+export type ArtworkTitleTextAlign = z.infer<typeof artworkTitleTextAlignSchema>;
+export type ArtworkTitleTextConfig = z.infer<typeof artworkTitleTextConfigSchema>;
+export type DecorationHotspotConfig = z.infer<typeof decorationHotspotConfigSchema>;
+export type GuestbookStatus = z.infer<typeof guestbookStatusSchema>;
+export type CreateGuestbookEntryInput = z.infer<typeof createGuestbookEntrySchema>;
 export type CreateStripeCheckoutInput = z.infer<typeof createStripeCheckoutSchema>;

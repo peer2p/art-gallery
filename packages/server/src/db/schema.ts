@@ -15,6 +15,7 @@ import type {
   ArtistLink,
   AssetVariants,
   CommerceSettings,
+  DecorationHotspotConfig,
   ExhibitionSceneConfig,
   ExhibitionSeoConfig,
   ExhibitionThemeConfig,
@@ -31,13 +32,13 @@ import type {
 
 // --- Enums ---
 
-export const assetKindEnum = pgEnum('asset_kind', ['image', 'model_gltf', 'texture', 'font', 'audio']);
+export const assetKindEnum = pgEnum('asset_kind', ['image', 'model_gltf', 'texture', 'font', 'audio', 'video']);
 export const galleryModelTypeEnum = pgEnum('gallery_model_type', ['procedural', 'gltf']);
 export const frameTypeEnum = pgEnum('frame_type', ['procedural', 'gltf']);
 export const frameProfileShapeEnum = pgEnum('frame_profile_shape', ['flat', 'beveled', 'shadow_gap', 'ornate']);
 export const pedestalTypeEnum = pgEnum('pedestal_type', ['procedural', 'gltf']);
 export const pedestalShapeEnum = pgEnum('pedestal_shape', ['box', 'cylinder']);
-export const decorationTypeEnum = pgEnum('decoration_type', ['gltf', 'procedural', 'decal']);
+export const decorationTypeEnum = pgEnum('decoration_type', ['gltf', 'procedural', 'decal', 'video', 'text_mesh']);
 export const proceduralDecorationKindEnum = pgEnum('procedural_decoration_kind', [
   'museum_bench',
   'round_bench',
@@ -52,7 +53,8 @@ export const proceduralDecorationKindEnum = pgEnum('procedural_decoration_kind',
   'reception_desk',
   'floor_lamp',
 ]);
-export const artworkKindEnum = pgEnum('artwork_kind', ['painting', 'sculpture']);
+export const artworkKindEnum = pgEnum('artwork_kind', ['painting', 'sculpture', 'video']);
+export const guestbookStatusEnum = pgEnum('guestbook_status', ['pending', 'approved', 'hidden']);
 export const saleStatusEnum = pgEnum('sale_status', ['for_sale', 'not_for_sale', 'reserved', 'sold']);
 export const exhibitionStatusEnum = pgEnum('exhibition_status', ['draft', 'scheduled', 'published', 'archived']);
 export const exhibitionVisibilityEnum = pgEnum('exhibition_visibility', ['public', 'unlisted', 'password']);
@@ -191,10 +193,21 @@ export const decorations = pgTable('decorations', {
   proceduralKind: proceduralDecorationKindEnum('procedural_kind'),
   modelAssetId: uuid('model_asset_id').references(() => assets.id, { onDelete: 'set null' }),
   textureAssetId: uuid('texture_asset_id').references(() => assets.id, { onDelete: 'set null' }),
+  videoAssetId: uuid('video_asset_id').references(() => assets.id, { onDelete: 'set null' }),
+  videoLoop: boolean('video_loop').notNull().default(true),
+  videoMuted: boolean('video_muted').notNull().default(true),
+  videoAutoplay: boolean('video_autoplay').notNull().default(true),
   decalWidthMeters: doublePrecision('decal_width_meters').notNull().default(1.2),
   decalHeightMeters: doublePrecision('decal_height_meters').notNull().default(1.2),
   decalOpacity: doublePrecision('decal_opacity').notNull().default(1),
   decalTintColor: text('decal_tint_color').notNull().default('#ffffff'),
+  textContent: text('text_content'),
+  textFont: text('text_font'),
+  textSize: doublePrecision('text_size').notNull().default(0.45),
+  textDepth: doublePrecision('text_depth').notNull().default(0.06),
+  textResolution: integer('text_resolution').notNull().default(8),
+  materialConfig: jsonb('material_config').$type<MaterialConfig | null>(),
+  hotspotConfig: jsonb('hotspot_config').$type<DecorationHotspotConfig | null>(),
   collidable: boolean('collidable').notNull().default(true),
   scale: doublePrecision('scale').notNull().default(1),
   alignX: doublePrecision('align_x').notNull().default(0.5),
@@ -230,6 +243,7 @@ export const artworks = pgTable('artworks', {
     .notNull()
     .references(() => assets.id, { onDelete: 'restrict' }),
   galleryAssetIds: jsonb('gallery_asset_ids').$type<string[]>().notNull().default([]),
+  audioGuideAssetId: uuid('audio_guide_asset_id').references(() => assets.id, { onDelete: 'set null' }),
   defaultFrameId: uuid('default_frame_id').references(() => frames.id, { onDelete: 'set null' }),
   defaultPedestalId: uuid('default_pedestal_id').references(() => pedestals.id, { onDelete: 'set null' }),
   saleStatus: saleStatusEnum('sale_status').notNull().default('not_for_sale'),
@@ -296,6 +310,7 @@ export const exhibitionPlacements = pgTable('exhibition_placements', {
   spotlightConfig: jsonb('spotlight_config').$type<SpotlightConfig>(),
   tourOrder: integer('tour_order'),
   curatorialNote: text('curatorial_note'),
+  audioGuideAssetIdOverride: uuid('audio_guide_asset_id_override').references(() => assets.id, { onDelete: 'set null' }),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
 });
@@ -312,6 +327,7 @@ export const exhibitionDecorationPlacements = pgTable('exhibition_decoration_pla
   rotation: jsonb('rotation').$type<Vector3>().notNull(),
   surfaceNormal: jsonb('surface_normal').$type<Vector3 | null>(),
   scaleOverride: doublePrecision('scale_override').notNull().default(1),
+  hotspotOverride: jsonb('hotspot_override').$type<DecorationHotspotConfig | null>(),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
 });
@@ -328,8 +344,23 @@ export const galleryDecorationPlacements = pgTable('gallery_decoration_placement
   rotation: jsonb('rotation').$type<Vector3>().notNull(),
   surfaceNormal: jsonb('surface_normal').$type<Vector3 | null>(),
   scaleOverride: doublePrecision('scale_override').notNull().default(1),
+  hotspotOverride: jsonb('hotspot_override').$type<DecorationHotspotConfig | null>(),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const guestbookEntries = pgTable('guestbook_entries', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  exhibitionId: uuid('exhibition_id')
+    .notNull()
+    .references(() => exhibitions.id, { onDelete: 'cascade' }),
+  artworkId: uuid('artwork_id').references(() => artworks.id, { onDelete: 'cascade' }),
+  authorName: text('author_name').notNull(),
+  authorLocation: text('author_location'),
+  message: text('message').notNull(),
+  status: guestbookStatusEnum('status').notNull().default('approved'),
+  visitorHash: text('visitor_hash').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
 });
 
 export const artworkLikes = pgTable(

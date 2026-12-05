@@ -10,7 +10,10 @@ import {
   type ArtworkPreviewSpec,
   type AutoHangArtworkCandidate,
   type AutoHangOptions,
+  type DecorationToolMode,
+  type DecorationTransformUpdate,
   type EditCategory,
+  type GizmoMode,
   type GuideGridOptions,
   type SurfacePickResult,
 } from '@art-gallery/viewer/engine';
@@ -22,6 +25,7 @@ import type {
 } from '@art-gallery/viewer/types';
 import { renderIcon, type Translator } from '@art-gallery/shared';
 import { api, type ApiEntity } from './api.js';
+import { openPlacementHotspotDialog } from './hotspotDialog.js';
 import { openHangingAssistantDialog } from './hangingAssistantDialog.js';
 import { attachLightDismissFallback, bindHelpTriggers, renderHelpButton } from './helpDialog.js';
 
@@ -252,6 +256,8 @@ export class PlacementEditor3D {
   private selectedDecorationId = '';
   private decorationRotationDeg = 0;
   private selectedDecorationPlacement: ResolvedDecorationPlacement | null = null;
+  private decorationToolMode: DecorationToolMode = 'select';
+  private gizmoMode: GizmoMode = 'position';
   private placementsByArtwork = new Map<string, string[]>();
   private guideGrid: GuideGridOptions = {
     enabled: false,
@@ -377,28 +383,45 @@ export class PlacementEditor3D {
             </div>
           </div>
 
-          <div class="bo-editor-panel" data-panel="decorations"${this.isGalleryMode ? '' : ' hidden'}>
+          <div class="bo-editor-panel bo-editor-panel--decorations" data-panel="decorations"${this.isGalleryMode ? '' : ' hidden'}>
             <div class="bo-toolbar-group">
-              <label class="bo-inline-label">
+              <div class="bo-btn-group" role="tablist" aria-label="Decoration tool">
+                <button type="button" class="bo-btn bo-btn--primary bo-btn--sm bo-btn--icon" data-dec-tool="select" aria-label="${escapeHtml(this.t('backoffice.editor.toolSelect'))}" title="${escapeHtml(this.t('backoffice.editor.toolSelect'))}">${renderIcon('mouse', { size: 15 })}</button>
+                <button type="button" class="bo-btn bo-btn--secondary bo-btn--sm bo-btn--icon" data-dec-tool="place" aria-label="${escapeHtml(this.t('backoffice.editor.toolPlace'))}" title="${escapeHtml(this.t('backoffice.editor.toolPlace'))}">${renderIcon('plus', { size: 15 })}</button>
+              </div>
+              <div class="bo-toolbar-divider" data-dec-place-controls hidden aria-hidden="true"></div>
+              <label class="bo-inline-label" data-dec-place-controls hidden>
                 ${escapeHtml(this.t('backoffice.editor.selectDecoration'))}
                 <select data-decoration-select></select>
               </label>
-              <div class="bo-rot-control">
-                <span class="bo-rot-label">${escapeHtml(this.t('backoffice.editor.rotation'))}</span>
-                <button type="button" class="bo-btn bo-btn--secondary bo-btn--sm" data-dec-rot-left>${escapeHtml(this.t('backoffice.editor.rotateLeft'))}</button>
+              <div class="bo-rot-control" data-dec-place-controls hidden>
+                <button type="button" class="bo-btn bo-btn--secondary bo-btn--sm bo-btn--icon" data-dec-rot-left aria-label="${escapeHtml(this.t('backoffice.editor.rotateLeft'))}" title="${escapeHtml(this.t('backoffice.editor.rotateLeft'))}">${renderIcon('rotate-ccw', { size: 14 })}</button>
                 <span class="bo-angle-badge" data-dec-angle>${escapeHtml(formatAngleDeg(this.decorationRotationDeg))}</span>
-                <button type="button" class="bo-btn bo-btn--secondary bo-btn--sm" data-dec-rot-right>${escapeHtml(this.t('backoffice.editor.rotateRight'))}</button>
+                <button type="button" class="bo-btn bo-btn--secondary bo-btn--sm bo-btn--icon" data-dec-rot-right aria-label="${escapeHtml(this.t('backoffice.editor.rotateRight'))}" title="${escapeHtml(this.t('backoffice.editor.rotateRight'))}">${renderIcon('rotate-cw', { size: 14 })}</button>
               </div>
             </div>
 
             <div class="bo-toolbar-group bo-toolbar-group--selected" data-selected-dec-group hidden>
               <div class="bo-toolbar-divider" aria-hidden="true"></div>
+              <div class="bo-btn-group" role="group" aria-label="Gizmo mode">
+                <button type="button" class="bo-btn bo-btn--primary bo-btn--sm bo-btn--icon" data-gizmo-mode="position" aria-label="${escapeHtml(this.t('backoffice.editor.gizmoPosition'))}" title="${escapeHtml(this.t('backoffice.editor.gizmoPosition'))}">${renderIcon('move', { size: 15 })}</button>
+                <button type="button" class="bo-btn bo-btn--secondary bo-btn--sm bo-btn--icon" data-gizmo-mode="rotation" aria-label="${escapeHtml(this.t('backoffice.editor.gizmoRotation'))}" title="${escapeHtml(this.t('backoffice.editor.gizmoRotation'))}">${renderIcon('rotate-cw', { size: 15 })}</button>
+                <button type="button" class="bo-btn bo-btn--secondary bo-btn--sm bo-btn--icon" data-gizmo-mode="scale" aria-label="${escapeHtml(this.t('backoffice.editor.gizmoScale'))}" title="${escapeHtml(this.t('backoffice.editor.gizmoScale'))}">${renderIcon('maximize', { size: 15 })}</button>
+              </div>
+              <div class="bo-toolbar-divider" aria-hidden="true"></div>
+              <div class="bo-rot-control">
+                <button type="button" class="bo-btn bo-btn--secondary bo-btn--sm bo-btn--icon" data-sel-rot-left aria-label="${escapeHtml(this.t('backoffice.editor.rotateLeft'))}" title="${escapeHtml(this.t('backoffice.editor.rotateLeft'))}">${renderIcon('rotate-ccw', { size: 14 })}</button>
+                <span class="bo-angle-badge" data-sel-angle>0°</span>
+                <button type="button" class="bo-btn bo-btn--secondary bo-btn--sm bo-btn--icon" data-sel-rot-right aria-label="${escapeHtml(this.t('backoffice.editor.rotateRight'))}" title="${escapeHtml(this.t('backoffice.editor.rotateRight'))}">${renderIcon('rotate-cw', { size: 14 })}</button>
+              </div>
+              <div class="bo-toolbar-divider" aria-hidden="true"></div>
+              <button type="button" class="bo-btn bo-btn--secondary bo-btn--sm" data-sel-hotspot aria-label="${escapeHtml(this.t('backoffice.editor.configureHotspot'))}" title="${escapeHtml(this.t('backoffice.editor.configureHotspot'))}">${renderIcon('pin', { size: 14 })} ${escapeHtml(this.t('backoffice.editor.configureHotspot'))}</button>
+              <button type="button" class="bo-btn bo-btn--danger bo-btn--sm bo-btn--icon" data-sel-remove aria-label="${escapeHtml(this.t('backoffice.editor.removeDecoration'))}" title="${escapeHtml(this.t('backoffice.editor.removeDecoration'))}">${renderIcon('trash', { size: 15 })}</button>
+              <button type="button" class="bo-btn bo-btn--secondary bo-btn--sm bo-btn--icon" data-sel-done aria-label="${escapeHtml(this.t('backoffice.editor.deselectDecoration'))}" title="${escapeHtml(this.t('backoffice.editor.deselectDecoration'))}">${renderIcon('x', { size: 15 })}</button>
+            </div>
+
+            <div class="bo-selected-pill-wrap" data-selected-dec-group hidden>
               <span class="bo-selected-tag" data-selected-dec-name></span>
-              <button type="button" class="bo-btn bo-btn--secondary bo-btn--sm" data-sel-rot-left>${escapeHtml(this.t('backoffice.editor.rotateLeft'))}</button>
-              <span class="bo-angle-badge" data-sel-angle>0°</span>
-              <button type="button" class="bo-btn bo-btn--secondary bo-btn--sm" data-sel-rot-right>${escapeHtml(this.t('backoffice.editor.rotateRight'))}</button>
-              <button type="button" class="bo-btn bo-btn--danger bo-btn--sm" data-sel-remove>${escapeHtml(this.t('backoffice.editor.removeDecoration'))}</button>
-              <button type="button" class="bo-btn bo-btn--secondary bo-btn--sm" data-sel-done>${escapeHtml(this.t('backoffice.editor.deselectDecoration'))}</button>
             </div>
           </div>
         </div>
@@ -606,13 +629,28 @@ export class PlacementEditor3D {
     });
 
     // Decorations controls
+    dialog.querySelectorAll<HTMLButtonElement>('[data-dec-tool]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const nextTool: DecorationToolMode = btn.dataset.decTool === 'place' ? 'place' : 'select';
+        this.setDecorationToolMode(nextTool);
+      });
+    });
+
+    dialog.querySelectorAll<HTMLButtonElement>('[data-gizmo-mode]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const raw = btn.dataset.gizmoMode;
+        const nextMode: GizmoMode = raw === 'rotation' || raw === 'scale' ? raw : 'position';
+        this.setGizmoMode(nextMode);
+      });
+    });
+
     const decSelect = dialog.querySelector<HTMLSelectElement>('[data-decoration-select]');
     decSelect?.addEventListener('change', () => {
       this.selectedDecorationId = decSelect.value;
       const dec = this.decorations.find((d) => d.id === this.selectedDecorationId);
       this.decorationRotationDeg = stepRotationDeg(Number(dec?.rotationYDeg ?? 0), 0);
       this.updateDecorationAngleBadge();
-      this.syncDecorationPreview();
+      this.setDecorationToolMode('place');
     });
 
     dialog.querySelector<HTMLButtonElement>('[data-dec-rot-left]')?.addEventListener('click', () => {
@@ -627,6 +665,30 @@ export class PlacementEditor3D {
     });
     dialog.querySelector<HTMLButtonElement>('[data-sel-rot-right]')?.addEventListener('click', () => {
       void this.handleRotateSelectedDecoration(45);
+    });
+    dialog.querySelector<HTMLButtonElement>('[data-sel-hotspot]')?.addEventListener('click', () => {
+      const sel = this.selectedDecorationPlacement;
+      if (!sel) return;
+      openPlacementHotspotDialog({
+        decorationName: sel.decoration.name,
+        initial: sel.hotspotOverride ?? sel.decoration.hotspotConfig ?? null,
+        t: this.t,
+        onSave: async (nextHotspot) => {
+          const updated =
+            sel.source === 'gallery' || this.isGalleryMode
+              ? await api.updateGalleryDecorationPlacement(sel.id, { hotspotOverride: nextHotspot })
+              : await api.updateDecorationPlacement(sel.id, { hotspotOverride: nextHotspot });
+          const resolved = this.resolveDecorationPlacement(
+            updated,
+            sel.source ?? (this.isGalleryMode ? 'gallery' : 'exhibition'),
+          );
+          if (resolved) {
+            await this.engine?.addOrUpdateDecorationPlacement(resolved);
+            this.selectDecorationPlacement(resolved);
+          }
+          this.showStatus(this.t('backoffice.editor.hotspotSaved'));
+        },
+      });
     });
     dialog.querySelector<HTMLButtonElement>('[data-sel-remove]')?.addEventListener('click', () => {
       if (this.selectedDecorationPlacement) {
@@ -707,7 +769,11 @@ export class PlacementEditor3D {
           void this.handleRemovePlacement(placement);
         },
         onSelectDecorationPlacement: (placement) => {
+          this.setDecorationToolMode('select');
           this.selectDecorationPlacement(placement);
+        },
+        onTransformDecorationPlacement: (placement, update) => {
+          void this.handleTransformDecorationPlacement(placement, update);
         },
         onRemoveDecorationPlacement: (placement) => {
           void this.handleRemoveDecorationPlacement(placement);
@@ -715,6 +781,7 @@ export class PlacementEditor3D {
       });
       this.engine.setEditMode(true);
       this.engine.setEditCategory(this.mode);
+      this.setDecorationToolMode('select');
       this.engine.setGuideGrid(this.guideGrid);
 
       const payload = this.buildPayload(
@@ -810,8 +877,73 @@ export class PlacementEditor3D {
     this.engine?.setArtworkPreview(buildArtworkPreviewSpec(artwork, this.frames, this.pedestals));
   }
 
+  private setDecorationToolMode(tool: DecorationToolMode): void {
+    this.decorationToolMode = tool;
+    this.dialog?.querySelectorAll<HTMLButtonElement>('[data-dec-tool]').forEach((btn) => {
+      const active = btn.dataset.decTool === tool;
+      btn.classList.toggle('bo-btn--primary', active);
+      btn.classList.toggle('bo-btn--secondary', !active);
+    });
+    this.dialog?.querySelectorAll<HTMLElement>('[data-dec-place-controls]').forEach((el) => {
+      el.hidden = tool !== 'place';
+    });
+    if (tool === 'place') {
+      this.selectDecorationPlacement(null);
+    }
+    this.engine?.setDecorationToolMode(tool);
+    this.syncDecorationPreview();
+  }
+
+  private setGizmoMode(mode: GizmoMode): void {
+    this.gizmoMode = mode;
+    this.dialog?.querySelectorAll<HTMLButtonElement>('[data-gizmo-mode]').forEach((btn) => {
+      const active = btn.dataset.gizmoMode === mode;
+      btn.classList.toggle('bo-btn--primary', active);
+      btn.classList.toggle('bo-btn--secondary', !active);
+    });
+    this.engine?.setGizmoMode(mode);
+  }
+
+  private async handleTransformDecorationPlacement(
+    placement: ResolvedDecorationPlacement,
+    update: DecorationTransformUpdate,
+  ): Promise<void> {
+    if (isInheritedDecorationPlacement(this.isGalleryMode, placement)) return;
+    try {
+      const updated =
+        placement.source === 'gallery' || this.isGalleryMode
+          ? await api.updateGalleryDecorationPlacement(placement.id, update)
+          : await api.updateDecorationPlacement(placement.id, update);
+      const resolved = this.resolveDecorationPlacement(
+        updated,
+        placement.source ?? (this.isGalleryMode ? 'gallery' : 'exhibition'),
+      );
+      if (resolved) {
+        this.selectedDecorationPlacement = resolved;
+        if (update.rotation) {
+          const angleEl = this.dialog?.querySelector<HTMLElement>('[data-sel-angle]');
+          if (angleEl) {
+            const deg = stepRotationDeg(Math.round(((resolved.rotation?.y ?? 0) * 180) / Math.PI), 0);
+            angleEl.textContent = formatAngleDeg(deg);
+          }
+        }
+        if (update.scaleOverride !== undefined) {
+          await this.engine?.addOrUpdateDecorationPlacement(resolved);
+          this.selectDecorationPlacement(resolved);
+        }
+      }
+      this.showStatus(
+        this.t('backoffice.editor.decorationTransformedStatus', {
+          name: placement.decoration.name,
+        }),
+      );
+    } catch (err) {
+      this.showStatus(`${this.t('common.errorPrefix')}: ${(err as Error).message}`);
+    }
+  }
+
   private syncDecorationPreview(): void {
-    if (this.mode !== 'decorations' || !this.selectedDecorationId) {
+    if (this.mode !== 'decorations' || this.decorationToolMode !== 'place' || !this.selectedDecorationId) {
       this.engine?.setDecorationPreview(null, 0);
       return;
     }
@@ -824,11 +956,16 @@ export class PlacementEditor3D {
   }
 
   private selectDecorationPlacement(placement: ResolvedDecorationPlacement | null): void {
+    const setSelectedGroupsHidden = (hidden: boolean) => {
+      this.dialog?.querySelectorAll<HTMLElement>('[data-selected-dec-group]').forEach((el) => {
+        el.hidden = hidden;
+      });
+    };
+
     if (placement && isInheritedDecorationPlacement(this.isGalleryMode, placement)) {
       this.selectedDecorationPlacement = null;
       this.engine?.setSelectedDecorationPlacement(null);
-      const group = this.dialog?.querySelector<HTMLElement>('[data-selected-dec-group]');
-      if (group) group.hidden = true;
+      setSelectedGroupsHidden(true);
       this.showStatus(
         this.t('backoffice.editor.inheritedDecorationStatus', { name: placement.decoration.name }),
       );
@@ -838,18 +975,23 @@ export class PlacementEditor3D {
     this.selectedDecorationPlacement = placement;
     this.engine?.setSelectedDecorationPlacement(placement?.id ?? null);
 
-    const group = this.dialog?.querySelector<HTMLElement>('[data-selected-dec-group]');
     const nameEl = this.dialog?.querySelector<HTMLElement>('[data-selected-dec-name]');
     const angleEl = this.dialog?.querySelector<HTMLElement>('[data-sel-angle]');
-    if (!group) return;
+    const hotspotBtn = this.dialog?.querySelector<HTMLButtonElement>('[data-sel-hotspot]');
 
     if (!placement) {
-      group.hidden = true;
+      setSelectedGroupsHidden(true);
       return;
     }
 
+    if (hotspotBtn) {
+      const hasHotspot = Boolean(placement.hotspotOverride?.enabled ?? placement.decoration.hotspotConfig?.enabled);
+      hotspotBtn.classList.toggle('bo-btn--primary', hasHotspot);
+      hotspotBtn.classList.toggle('bo-btn--secondary', !hasHotspot);
+    }
+
     const deg = stepRotationDeg(Math.round(((placement.rotation?.y ?? 0) * 180) / Math.PI), 0);
-    group.hidden = false;
+    setSelectedGroupsHidden(false);
     if (nameEl) {
       nameEl.textContent = this.t('backoffice.editor.selectedDecoration', { name: placement.decoration.name });
     }
@@ -1335,8 +1477,8 @@ export class PlacementEditor3D {
       const decSpec = this.toDecorationSpec(dec);
       const rotRad = Number(((this.decorationRotationDeg * Math.PI) / 180).toFixed(4));
 
-      // Decals can be projected onto both walls (signs, ornaments) and floors (rugs, markings)
-      if (decSpec.type === 'decal') {
+      // Decals, video projections, and 3D wall texts can be placed onto both walls and floors
+      if (decSpec.type === 'decal' || decSpec.type === 'video' || decSpec.type === 'text_mesh') {
         if (pick.placementType !== 'wall' && pick.placementType !== 'floor') return;
         const decalData = {
           decorationId: dec.id,
@@ -1583,15 +1725,29 @@ export class PlacementEditor3D {
     return {
       id: d.id,
       name: String(d.name ?? ''),
-      type: (d.type as 'gltf' | 'procedural' | 'decal') ?? 'procedural',
+      type: (d.type as DecorationSpec['type']) ?? 'procedural',
       proceduralKind: (d.proceduralKind as DecorationSpec['proceduralKind']) ?? null,
       modelAssetUrl: d.modelAssetId ? `/api/assets/${String(d.modelAssetId)}/file` : null,
       textureAssetUrl: d.textureAssetId ? `/api/assets/${String(d.textureAssetId)}/file` : null,
+      videoAssetUrl: d.videoAssetId ? `/api/assets/${String(d.videoAssetId)}/file` : null,
+      videoLoop: d.videoLoop === undefined ? true : Boolean(d.videoLoop),
+      videoMuted: d.videoMuted === undefined ? true : Boolean(d.videoMuted),
+      videoAutoplay: d.videoAutoplay === undefined ? true : Boolean(d.videoAutoplay),
       decalWidthMeters: Number(d.decalWidthMeters ?? 1.2),
       decalHeightMeters: Number(d.decalHeightMeters ?? 1.2),
       decalOpacity: Number(d.decalOpacity ?? 1),
       decalTintColor: String(d.decalTintColor ?? '#ffffff'),
-      collidable: d.collidable === undefined ? d.type !== 'decal' : Boolean(d.collidable),
+      textContent: typeof d.textContent === 'string' ? d.textContent : null,
+      textFont: typeof d.textFont === 'string' ? d.textFont : null,
+      textSize: Number(d.textSize ?? 0.45),
+      textDepth: Number(d.textDepth ?? 0.06),
+      textResolution: Number(d.textResolution ?? 8),
+      materialConfig: (d.materialConfig as DecorationSpec['materialConfig']) ?? null,
+      hotspotConfig: (d.hotspotConfig as DecorationSpec['hotspotConfig']) ?? null,
+      collidable:
+        d.collidable === undefined
+          ? d.type !== 'decal' && d.type !== 'video' && d.type !== 'text_mesh'
+          : Boolean(d.collidable),
       scale: Number(d.scale ?? 1),
       alignX: Number(d.alignX ?? 0.5),
       alignZ: Number(d.alignZ ?? 0.5),
@@ -1615,6 +1771,7 @@ export class PlacementEditor3D {
       rotation: dp.rotation as { x: number; y: number; z: number },
       surfaceNormal: (dp.surfaceNormal as { x: number; y: number; z: number } | null | undefined) ?? null,
       scaleOverride: Number(dp.scaleOverride ?? 1),
+      hotspotOverride: (dp.hotspotOverride as ResolvedDecorationPlacement['hotspotOverride']) ?? null,
       decoration: this.toDecorationSpec(dec),
     };
   }

@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="color-scheme" content="light dark">
   <title>3D Art Gallery — Open-Source Self-Hostable Virtual Exhibition Platform</title>
-  <meta name="description" content="A free, open-source, self-hostable 3D Art Gallery in the browser, Fastify, and PostgreSQL. Includes a 3D Viewer, Curatorial Backoffice, and Artist Portal.">
+  <meta name="description" content="A free, open-source, self-hostable 3D Art Gallery platform with Babylon.js, Fastify, and PostgreSQL. Features 3D exhibitions, video art, audio guides, 3D wall text, multiplayer avatars & spatial voice, PDF catalogs, Stripe checkout, Backoffice, and Artist Portal.">
   <meta property="og:title" content="3D Art Gallery — Open-Source Virtual Exhibition Platform">
-  <meta property="og:description" content="Host interactive 3D exhibitions in the browser, a curatorial Backoffice, and an Artist Portal. Deploy in minutes via Docker or Node.js.">
+  <meta property="og:description" content="Host interactive 3D exhibitions with video art, audio guides, 3D typography, live multiplayer & voice chat, PDF catalogs, and Stripe checkout. Deploy in minutes via Docker or Node.js.">
   <meta property="og:image" content="assets/og-image.png">
   <meta property="og:type" content="website">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
@@ -78,20 +78,51 @@
             <span class="badge">Viewer</span>
             <h3>Real-Time 3D Exhibitions</h3>
             <p>
-              Procedural multi-room architecture or custom GLB/GLTF rooms, lighting, guided camera tours,
-              multi-track ambient audio playlists, artwork inspection modals, WebXR/VR support, and an
-              embeddable <code>&lt;art-gallery&gt;</code> Web Component.
+              Procedural multi-room architecture (5 layout types, 15 presets) or custom GLB/GLTF rooms,
+              customizable lighting, guided multi-room camera tours, multi-track ambient audio playlists,
+              artwork inspection modals, WebXR/VR support, and an embeddable <code>&lt;art-gallery&gt;</code>
+              Web Component.
+            </p>
+          </article>
+
+          <article class="card">
+            <span class="badge">Multimedia</span>
+            <h3>Video Art, Audio Guides &amp; 3D Text</h3>
+            <p>
+              Present self-hosted MP4/WebM video artworks &amp; 3D video screens, per-artwork audio guides with
+              automatic ambient-music ducking, extruded 3D wall typography (<code>text_mesh</code>) &amp;
+              automatic artwork title plates, plus interactive rich-HTML hotspots with hover highlight glow.
+            </p>
+          </article>
+
+          <article class="card">
+            <span class="badge">Live Events</span>
+            <h3>Multiplayer, Avatars &amp; Voice Chat</h3>
+            <p>
+              Host live vernissages with toggleable WebSocket multiplayer, 4 selectable 3D avatar styles
+              (including directional gaze cues), live text chat, self-hosted spatial WebRTC voice chat with
+              distance attenuation, and a moderated digital guestbook.
+            </p>
+          </article>
+
+          <article class="card">
+            <span class="badge">Print &amp; Promo</span>
+            <h3>PDF Catalogs, Video Clips &amp; VIP Access</h3>
+            <p>
+              Export 1-click PDF exhibition catalogs, 16:9 presentations, and printable A4 wall labels with QR
+              codes; record 16:9, 9:16 (Reels/TikTok), or 1:1 video walkthrough clips right in the browser;
+              download SVG/PNG QR codes &amp; social share links; and lock VIP previews with a password gate.
             </p>
           </article>
 
           <article class="card">
             <span class="badge">Backoffice</span>
-            <h3>Curatorial &amp; Business Control</h3>
+            <h3>3D Studio &amp; Image Restoration</h3>
             <p>
-              3D placement editor with an Auto-Hanging Assistant, procedural 3D frames &amp; pedestals,
-              PBR texture &amp; normal-map generator, in-browser artwork image editor &amp; restoration suite
-              (perspective correction, auto-enhance, white-balance eyedropper, sharpen &amp; denoise), batch
-              artwork import, open calls, double opt-in newsletter, contextual help, and commerce/mail/auth settings.
+              Interactive 3D editor with Select/Place modes, Move/Rotate/Scale gizmos, surface projection onto
+              walls &amp; 3D objects, and an Auto-Hanging Assistant; procedural frames/pedestals, PBR
+              normal-map generator, in-browser artwork image restoration (perspective warp, auto-enhance,
+              white-balance, sharpen/denoise), batch import, and open calls.
             </p>
           </article>
 
@@ -143,21 +174,12 @@
           </article>
 
           <article class="card">
-            <span class="badge">Storage &amp; Mail</span>
-            <h3>On-Premise or Cloud</h3>
+            <span class="badge">Storage, Mail &amp; i18n</span>
+            <h3>On-Premise, Cloud &amp; Multilingual</h3>
             <p>
-              Store uploaded media on local disk or any S3-compatible bucket. Automatic image optimization with
-              Sharp, transactional SMTP emails via Nodemailer, and a rich HTML email template editor with live
-              desktop/mobile preview and layout color customization.
-            </p>
-          </article>
-
-          <article class="card">
-            <span class="badge">Multilingual</span>
-            <h3>English &amp; German Built-In</h3>
-            <p>
-              All human-facing UI strings and email templates are internationalized out of the box with English
-              and German locales and automatic browser detection.
+              Store media on local disk or S3-compatible buckets with Sharp optimization, send SMTP mail via a
+              visual HTML template editor with desktop/mobile preview, and run natively in English &amp; German
+              with automatic browser locale detection.
             </p>
           </article>
 
@@ -166,9 +188,8 @@
             <h3>Opt-In LLM &amp; Vision Assistance</h3>
             <p>
               Disabled by default and completely optional. Connect OpenAI, Claude, Gemini, OpenRouter, Azure,
-              Ollama, LM Studio, or any custom OpenAI-compatible HTTP endpoint in Settings, set a custom style
-              prompt suffix, and draft editable artwork descriptions from artwork metadata, artist bio, and the
-              artwork image.
+              Ollama, LM Studio, or any custom OpenAI-compatible HTTP endpoint across 6 native protocols, set a
+              custom style prompt suffix, and draft editable multimodal artwork descriptions.
             </p>
           </article>
         </div>

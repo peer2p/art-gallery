@@ -11,11 +11,14 @@ import {
   TransformNode,
   Vector3,
   VertexData,
+  VideoTexture,
 } from '@babylonjs/core';
 import '@babylonjs/loaders/glTF';
+import type { ArtworkTitleTextConfig } from '@art-gallery/shared';
 import type { ResolvedPlacement } from '../types.js';
 import { buildProceduralFrame } from './FrameBuilder.js';
 import { buildProceduralPedestal } from './PedestalBuilder.js';
+import { buildArtworkTitleTextMesh } from './TextMeshBuilder.js';
 
 function createDemoArtTexture(
   name: string,
@@ -60,6 +63,8 @@ export interface RenderPlacementOptions {
   renderWallShadow?: boolean;
   /** Optional API base URL for resolving custom PBR texture assets on frames. */
   apiBase?: string;
+  /** Optional exhibition-level 3D wall/pedestal/floor title text configuration. */
+  artworkTitleText?: ArtworkTitleTextConfig | null;
 }
 
 interface RoundedPoint2D {
@@ -346,7 +351,7 @@ export async function renderPlacementInScene(
 
   const { artwork } = placement;
 
-  if (artwork.kind === 'painting') {
+  if (artwork.kind === 'painting' || artwork.kind === 'video') {
     const w = artwork.widthCm / 100;
     const h = artwork.heightCm / 100;
     const d = Math.max(artwork.depthCm / 100, 0.015);
@@ -412,7 +417,27 @@ export async function renderPlacementInScene(
     artMat.roughness = 0.62;
     artMat.metallic = 0;
 
-    if (artwork.primaryAssetUrl) {
+    if (artwork.kind === 'video' && artwork.primaryAssetUrl && typeof document !== 'undefined') {
+      const videoTex = new VideoTexture(
+        `video_tex_${artwork.id}`,
+        artwork.primaryAssetUrl,
+        scene,
+        false,
+        false,
+        VideoTexture.TRILINEAR_SAMPLINGMODE,
+        {
+          autoPlay: true,
+          loop: true,
+          muted: true,
+          autoUpdateTexture: true,
+        },
+      );
+      artMat.albedoTexture = videoTex;
+      artMat.emissiveTexture = videoTex;
+      artMat.emissiveColor = Color3.White();
+      artMat.emissiveIntensity = 0.85;
+      artMat.roughness = 0.28;
+    } else if (artwork.primaryAssetUrl && artwork.kind === 'painting') {
       artMat.albedoTexture = new Texture(artwork.primaryAssetUrl, scene);
     } else {
       artMat.albedoTexture = createDemoArtTexture(
@@ -449,6 +474,27 @@ export async function renderPlacementInScene(
       dot.material = dotMat;
       dot.parent = root;
     }
+
+    // Optional 3D wall title text below the painting/video
+    if (options.artworkTitleText?.enabled && artwork.title) {
+      const sizeM = Math.max(0.01, options.artworkTitleText.sizeCm / 100);
+      const marginY = Math.max(0.06, sizeM * 0.85);
+      const titleNode = buildArtworkTitleTextMesh(
+        `artwork_title_text_${placement.id}`,
+        {
+          title: artwork.title,
+          config: options.artworkTitleText,
+          referenceWidthMeters: w + frameBorderM * 2,
+          surface: 'wall',
+          position: {
+            y: -(h / 2 + frameBorderM) - marginY - sizeM / 2,
+            z: 0.004,
+          },
+        },
+        scene,
+      );
+      titleNode.parent = root;
+    }
   } else {
     // Sculpture (optionally mounted on a pedestal)
     let baseOffsetY = 0;
@@ -478,6 +524,49 @@ export async function renderPlacementInScene(
       const demoMesh = createDemoSculptureMesh(`sculpture_${artwork.id}`, targetHeight, baseOffsetY, scene);
       demoMesh.parent = root;
     }
+
+    // Optional 3D title text on pedestal front face OR flat on the floor in front of the sculpture
+    if (options.artworkTitleText?.enabled && artwork.title) {
+      const sizeM = Math.max(0.01, options.artworkTitleText.sizeCm / 100);
+      if (placement.placementType === 'pedestal' && placement.pedestal) {
+        const pedW = placement.pedestal.widthCm / 100;
+        const pedD = placement.pedestal.depthCm / 100;
+        const pedH = placement.pedestal.heightCm / 100;
+        const titleNode = buildArtworkTitleTextMesh(
+          `artwork_title_text_${placement.id}`,
+          {
+            title: artwork.title,
+            config: options.artworkTitleText,
+            referenceWidthMeters: pedW * 0.9,
+            surface: 'pedestal',
+            position: {
+              y: Math.max(sizeM, pedH - Math.max(0.12, sizeM * 1.4)),
+              z: pedD / 2 + 0.004,
+            },
+          },
+          scene,
+        );
+        titleNode.parent = root;
+      } else {
+        const scW = Math.max(0.3, artwork.widthCm / 100);
+        const scD = Math.max(0.3, artwork.depthCm / 100);
+        const titleNode = buildArtworkTitleTextMesh(
+          `artwork_title_text_${placement.id}`,
+          {
+            title: artwork.title,
+            config: options.artworkTitleText,
+            referenceWidthMeters: scW,
+            surface: 'floor',
+            position: {
+              y: 0.004,
+              z: scD / 2 + Math.max(0.16, sizeM * 1.6),
+            },
+          },
+          scene,
+        );
+        titleNode.parent = root;
+      }
+    }
   }
 
   // Optional artwork spotlight
@@ -500,7 +589,8 @@ export async function renderPlacementInScene(
     const isHelper =
       childMesh.name.includes('_glass') ||
       childMesh.name.startsWith('sold_dot_') ||
-      childMesh.name.startsWith('artwork_shadow_');
+      childMesh.name.startsWith('artwork_shadow_') ||
+      childMesh.name.startsWith('artwork_title_text_');
     if (isHelper) continue;
     childMesh.isPickable = true;
     childMesh.checkCollisions = true;

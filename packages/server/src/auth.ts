@@ -62,6 +62,58 @@ export function verifyAdminSessionToken(token: string | undefined, config: AppCo
   }
 }
 
+export function exhibitionAccessCookieName(exhibitionId: string): string {
+  return `ag_ex_access_${exhibitionId.replace(/[^a-zA-Z0-9_-]/g, '')}`;
+}
+
+export function hashExhibitionAccessCode(rawCode: string): string {
+  return crypto.createHash('sha256').update(rawCode).digest('hex');
+}
+
+export function verifyExhibitionAccessCode(rawCode: string, storedHash: string | null | undefined): boolean {
+  if (!storedHash || !rawCode) return false;
+  const computed = hashExhibitionAccessCode(rawCode);
+  const a = Buffer.from(computed);
+  const b = Buffer.from(storedHash);
+  if (a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
+}
+
+export function createExhibitionAccessToken(
+  exhibitionId: string,
+  accessCodeHash: string,
+  secret: string,
+): string {
+  const data = Buffer.from(
+    JSON.stringify({
+      exhibitionId,
+      hp: accessCodeHash.slice(0, 16),
+      iat: Date.now(),
+    }),
+  ).toString('base64url');
+  return signToken(data, secret);
+}
+
+export function verifyExhibitionAccessToken(
+  token: string | undefined,
+  exhibitionId: string,
+  accessCodeHash: string,
+  secret: string,
+): boolean {
+  if (!token) return false;
+  const payload = verifyToken(token, secret);
+  if (!payload) return false;
+  try {
+    const parsed = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as {
+      exhibitionId?: string;
+      hp?: string;
+    };
+    return parsed.exhibitionId === exhibitionId && parsed.hp === accessCodeHash.slice(0, 16);
+  } catch {
+    return false;
+  }
+}
+
 export function verifyAdminCredentials(email: string, password: string, config: AppConfig): boolean {
   if (!config.ADMIN_PASSWORD) return false;
   const emailBuf = Buffer.from(email.trim().toLowerCase());
