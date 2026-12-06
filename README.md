@@ -9,14 +9,20 @@
 </p>
 
 <p align="center">
+  <a href="https://arts.peermedia.de/">
+    <img src="https://img.shields.io/badge/Live%20Demo-arts.peermedia.de-d97706?style=for-the-badge" alt="Live Demo" />
+  </a>
+  <a href="https://peer2p.github.io/art-gallery/">
+    <img src="https://img.shields.io/badge/Docs-GitHub%20Pages-2563eb?style=for-the-badge" alt="Documentation" />
+  </a>
+</p>
+
+<p align="center">
   <a href="https://github.com/peer2p/art-gallery/actions/workflows/ci.yml">
     <img src="https://github.com/peer2p/art-gallery/actions/workflows/ci.yml/badge.svg" alt="CI" />
   </a>
   <a href="https://github.com/peer2p/art-gallery/pkgs/container/art-gallery">
     <img src="https://img.shields.io/badge/GHCR-ghcr.io%2Fpeer2p%2Fart--gallery-blue?logo=docker" alt="GHCR Image" />
-  </a>
-  <a href="https://peer2p.github.io/art-gallery/">
-    <img src="https://img.shields.io/badge/docs-GitHub%20Pages-informational" alt="Documentation" />
   </a>
   <a href="LICENSE">
     <img src="https://img.shields.io/badge/license-Apache--2.0-green" alt="License: Apache-2.0" />
@@ -27,12 +33,22 @@
 
 **3D Art Gallery** brings together a real-time 3D exhibition viewer, a curatorial backoffice, and an artist submission portal in a single self-hostable deployment. Designed for museums, independent galleries, cultural institutions, and artists who want full control over their digital exhibitions without vendor lock-in.
 
+- **Live Demo:** [**arts.peermedia.de**](https://arts.peermedia.de/) — walk through live 3D exhibitions directly in your browser (no account or installation required)
 - **Website & Documentation:** [peer2p.github.io/art-gallery](https://peer2p.github.io/art-gallery/)
 - **Container Registry:** `ghcr.io/peer2p/art-gallery`
 
+## Live Demo
+
+Experience the platform immediately at **[https://arts.peermedia.de/](https://arts.peermedia.de/)** — hosted with the official Docker image (`docker-compose.demo.yml`), no sign-up or installation required:
+
+- **Walk Through Live 3D Exhibitions:** Explore procedural multi-room galleries in real time with mouse, keyboard, touch controls, or WebXR/VR headsets — or start an automated **Guided Camera Tour**.
+- **Inspect Artworks & Try „View in Your Room“:** Click any painting or 3D sculpture to inspect high-resolution details, audio guides, and test true-to-scale **Augmented Reality** (WebXR AR / Apple AR Quick Look `.usdz` / Android Scene Viewer / Smartphone QR handoff) or **2D Room Staging** (including uploading a photo of your own wall locally in the browser).
+- **Multimedia & Visitor Interaction:** Experience 3D wall typography, interactive hotspots, ambient audio, digital guestbook, and shareable deep links (`?artwork=<slug>`).
+
 ## Key Features
 
-- **Real-Time 3D Viewer & Multimedia Storytelling (`/`):** Interactive Babylon.js gallery spaces with procedural multi-room architecture (5 layout types, 15 presets, customizable ceilings, windows, floors, and lighting) or custom GLB/GLTF rooms, **paintings, 3D sculptures, and self-hosted MP4/WebM video artworks & video screens**, **per-artwork audio guides** with automatic ambient-music ducking, **extruded 3D wall typography (`text_mesh`)**, automatic **artwork title wall text**, **interactive rich-HTML hotspots** with hover highlight glow, guided multi-room camera tours, WebXR/VR support, and an embeddable `<art-gallery>` Web Component (`npm run build:lib`).
+- **Procedural Multi-Room Architecture (7.7M+ Style Combinations) & Custom GLB Spaces (`/`):** Generate museum-grade Babylon.js galleries without 3D modeling software — combining **5 loop-closed layout topologies** (1–24 rooms, optional corridors & partition walls), **12 architectural ceiling styles**, **7 window & daylight styles**, **4 column styles**, **4 skirting styles**, **4 ceiling track-lighting styles**, **2 portal frame trims**, **12 procedural PBR floor presets**, **3 PBR wall presets**, and **4 lighting moods** (over **7.7 million** discrete architectural combinations before even counting custom dimensions, colors, PBR textures, or 12 procedural furniture types), plus **15 one-click architectural presets** and full custom `.glb`/`.gltf` room import.
+- **Real-Time 3D Viewer & Multimedia Storytelling (`/`):** Present **paintings, 3D sculptures, and self-hosted MP4/WebM video artworks & video screens**, **per-artwork audio guides** with automatic ambient-music ducking, **extruded 3D wall typography (`text_mesh`)**, automatic **artwork title wall text**, **interactive rich-HTML hotspots** with hover highlight glow, guided multi-room camera tours, WebXR/VR support, and an embeddable `<art-gallery>` Web Component (`npm run build:lib`).
 - **True-to-Scale AR & 2D Room Staging („View in Your Room“):** Right inside the artwork detail modal, buyers and artists can preview any framed artwork or sculpture at exact 1:1 physical dimensions (`widthCm`, `heightCm`, `depthCm`) in **Augmented Reality** (**WebXR `immersive-ar`** with hit-test placement, client-side **Apple AR Quick Look `.usdz`** export, **Android Scene Viewer** for GLB sculptures, and instant **Smartphone QR-Code handoff** via `?artwork=<slug>&view=ar`) or in **2D Room Mockups** (4 true-to-scale architectural interiors — Living Room, Industrial Loft, Studio & Office, Gallery Wall — with customizable wall colors, local **Client Room** wall-photo upload with 2-point ruler scale calibration, realistic frame/matboard/shadow rendering, and 1-click **PNG marketing image download**).
 - **Live Vernissages, Shared VR Visits & Visitor Engagement:** Per-exhibition toggleable **Shared Live VR Visit** (WebSocket sync) with **4 selectable 3D avatar styles** (*Minimal*, *Gallery Visor*, *Stylized Visitor*, *Studio Mannequin* — including directional gaze cues and transparent color-matched nameplates), **live text chat**, **self-hosted spatial WebRTC voice audio** (distance-attenuated audio + speaking rings, zero external media servers), a moderated **digital guestbook**, and anonymous artwork likes.
 - **PDF Print Export, Social Video Clips, QR Codes & VIP Previews:** 1-click **PDF Exhibition Catalog**, **16:9 Presentation**, and **printable A4 Wall Labels** with deep-link QR codes; in-browser **Video Walkthrough / Social-Media Clip Export** directly from the guided camera tour in **16:9, 9:16 (Reels/TikTok), or 1:1**; instant **SVG/PNG QR Code Generator** and **Social Share** links (`?artwork=<slug>`); plus **password-protected VIP exhibitions** with a native unlock gate in the public viewer.
@@ -122,6 +138,25 @@ Key environment variables:
 | `GOOGLE_CLIENT_ID` / `OIDC_ISSUER` | Optional OAuth / OpenID Connect SSO (also configurable in Backoffice) |
 | `SMTP_HOST` / `SMTP_FROM` | Optional SMTP server for transactional emails (also configurable in Backoffice) |
 | `CMS_API_KEY` | Optional API key for CMS / external shop webhook authentication (`x-api-key`) |
+
+## Procedural Gallery Architecture (7.7M+ Combinations)
+
+Instead of forcing curators into a handful of static templates, the built-in procedural generator builds full PBR 3D museum spaces on the fly from orthogonal architectural parameters. Start from **15 curated one-click architectural presets** (*Luminous Grid Enfilade*, *Kunsthalle Skylight*, *Brutalist Concrete & Wood*, *Altstadt Parquet*, *Dark Pop-Art Corridor*, *Pastel Museum*, *Contemporary Baffles*, *Industrial Column Loft*, *Modern Skylight Pavilion*, *Classical Arched Salon*, *Horizon Penthouse Concrete*, *Futuristic Ribbed White*, *Oculus Rotunda Oak*, *Checkered Marble Atrium*, *Brick & Oak Contemporary*) and freely recombine every dimension:
+
+| Architectural Dimension | Built-In Options | Details |
+| :--- | :---: | :--- |
+| **Floor Plan Topologies** | **5** | `single_hall`, `enfilade`, `corridor_wings`, `courtyard_loop`, `angled_loop` (all multi-room layouts close into loops with zero dead ends), **1–24 rooms**, optional connecting corridors & freestanding partition walls |
+| **Ceiling Architecture** | **12** | `flat_recessed`, `skylight_beams`, `coffered`, `luminous_grid`, `pitched_truss_skylight`, `pitched_panel_skylights`, `wood_slat_perimeter_skylight`, `exposed_joists`, `baffle_skylight`, `ribbed_led_canopy`, `oculus_sky`, `coffered_sky_grid` |
+| **Window & Daylight Reveals** | **7** | `none`, `industrial_end_window`, `corner_slit`, `low_ribbon`, `panoramic_landscape`, `arched_salon`, `skyline_terrace` |
+| **Structural Columns** | **4** | `none`, `square_concrete`, `round_concrete`, `cast_iron` |
+| **Skirting & Baseboards** | **4** | `flush`, `shadow_gap`, `vent_grille`, `recessed_plinth` (configurable height & color) |
+| **Ceiling Track Lighting** | **4** | `wall_wash`, `perimeter_loop`, `recessed_slot`, `suspended_cable` (ThinInstance rails + spotlights) |
+| **Portal Frame Trims** | **2** | `frameless`, `wood_trim` |
+| **Procedural PBR Floors** | **12** (+ custom) | `white_resin`, `charcoal_tiles`, `polished_concrete`, `warm_oak`, `herringbone_parquet`, `mosaic_parquet`, `terrazzo_dark`, `terrazzo_light`, `slate_tiles`, `striped_stone`, `bleached_oak_runners`, `checkered_marble` |
+| **Procedural PBR Walls** | **3** (+ custom) | `plaster_matte`, `raw_concrete`, `painted_brick` (+ accent walls, upper clerestory coves, partition edge colors) |
+| **Lighting & Post-Processing** | **4** moods | `daylight`, `warm_museum`, `dramatic_spot`, `bright_white_cube` + continuous sun elevation/azimuth, spotlight Kelvin (2400K–7000K), beam angle, spacing, SSAO, shadows, bloom & ACES tone mapping |
+
+Even counting only the built-in discrete style enums (`5 × 12 × 7 × 4 × 4 × 4 × 2 × 12 × 3 × 4`), the engine yields **7,741,440 distinct architectural style combinations** — before factoring in room counts (1–24), corridors, partition walls, continuous room dimensions (`3–100 m` width/depth, `2.4–20 m` height), custom hex colors, uploaded PBR texture maps, **12 procedural 3D furniture/decoration types** (benches, vitrines, pedestals, kiosks, planters, reception desks, floor lamps), or custom `.glb`/`.gltf` rooms.
 
 ## Multimedia Storytelling, 3D Typography & Hotspots
 

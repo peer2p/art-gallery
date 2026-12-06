@@ -32,6 +32,7 @@ export class ArtworkModal {
   private readonly shareDialog: ShareDialog;
   private readonly roomPreviewDialog: RoomPreviewDialog;
   private isolatedViewer: IsolatedArtworkViewer | null = null;
+  private activePlacement: ResolvedPlacement | null = null;
 
   constructor(
     private readonly apiBase: string,
@@ -60,6 +61,7 @@ export class ArtworkModal {
       this.onAudioGuidePlayingChange?.(false);
       this.isolatedViewer?.dispose();
       this.isolatedViewer = null;
+      this.activePlacement = null;
     });
 
     this.iframeDialog = document.createElement('dialog');
@@ -78,7 +80,18 @@ export class ArtworkModal {
     document.body.appendChild(this.dialog);
     document.body.appendChild(this.iframeDialog);
     this.shareDialog = new ShareDialog(t, theme);
-    this.roomPreviewDialog = new RoomPreviewDialog(apiBase, t, theme, commerce?.exhibitionSlug);
+    this.roomPreviewDialog = new RoomPreviewDialog(apiBase, t, theme, commerce?.exhibitionSlug, () => {
+      if ((this.dialog.open || this.dialog.hasAttribute('open')) && this.activePlacement && !this.isolatedViewer) {
+        const isoCanvas = this.dialog.querySelector<HTMLCanvasElement>('.ag-isolated-canvas');
+        if (isoCanvas) {
+          try {
+            this.isolatedViewer = new IsolatedArtworkViewer(isoCanvas, this.activePlacement);
+          } catch {
+            // Keep modal accessible even if secondary WebGL context fails
+          }
+        }
+      }
+    });
   }
 
   private openIframePopup(label: string, url: string): void {
@@ -115,6 +128,7 @@ export class ArtworkModal {
   public open(placement: ResolvedPlacement): void {
     this.isolatedViewer?.dispose();
     this.isolatedViewer = null;
+    this.activePlacement = placement;
     this.trackEvent('artwork_inspect', placement.exhibitionId, placement.artwork.id);
 
     const { artwork, artist } = placement;
@@ -479,7 +493,7 @@ export class ArtworkModal {
     this.dialog.querySelector('[data-close]')?.addEventListener('click', () => this.dialog.close());
 
     this.dialog.querySelector('[data-view-in-room]')?.addEventListener('click', () => {
-      void this.roomPreviewDialog.open(placement, 'staging');
+      this.openRoomPreview(placement, 'staging');
     });
 
     this.dialog.querySelectorAll<HTMLButtonElement>('[data-iframe-url]').forEach((btn) => {
@@ -651,11 +665,16 @@ export class ArtworkModal {
   }
 
   public openRoomPreview(placement: ResolvedPlacement, tab: RoomPreviewTab = 'staging'): void {
+    // Release the secondary WebGL context before opening the room/AR preview to stay within mobile memory budgets
+    this.isolatedViewer?.dispose();
+    this.isolatedViewer = null;
     void this.roomPreviewDialog.open(placement, tab);
   }
 
   public dispose(): void {
     this.isolatedViewer?.dispose();
+    this.isolatedViewer = null;
+    this.activePlacement = null;
     this.shareDialog.dispose();
     this.roomPreviewDialog.dispose();
     this.dialog.remove();

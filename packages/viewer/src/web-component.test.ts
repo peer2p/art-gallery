@@ -25,6 +25,7 @@ vi.mock('./scene/vrSupport.js', () => ({
   isVrSupported: vi.fn().mockResolvedValue(false),
 }));
 
+import { GalleryEngine } from './scene/GalleryEngine.js';
 import { registerArtGalleryElement } from './web-component.js';
 
 function makePayload(overrides?: {
@@ -155,6 +156,7 @@ describe('ArtGalleryElement autostartTour', () => {
 
   afterEach(() => {
     document.body.innerHTML = '';
+    window.history.replaceState({}, '', '/');
     vi.useRealTimers();
     vi.unstubAllGlobals();
   });
@@ -208,5 +210,24 @@ describe('ArtGalleryElement autostartTour', () => {
     expect(engineMock.prepareEntryIntro).not.toHaveBeenCalled();
     expect(engineMock.playEntryIntro).not.toHaveBeenCalled();
     expect(engineMock.startGuidedTour).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens lightweight AR view without booting GalleryEngine on ?artwork=...&view=ar deep links', async () => {
+    window.history.replaceState({}, '', '/autostart-test?artwork=work-one&view=ar');
+    const el = await mountWithPayload(makePayload());
+
+    expect(GalleryEngine).not.toHaveBeenCalled();
+    expect(el.querySelector('[data-ar-landing]')).not.toBeNull();
+    const roomDialog = document.body.querySelector<HTMLDialogElement>('dialog.ag-room-dialog');
+    expect(roomDialog).not.toBeNull();
+    expect(roomDialog?.querySelector<HTMLElement>('[data-room-panel="ar"]')?.hidden).toBe(false);
+    expect(roomDialog?.querySelector<HTMLElement>('[data-room-panel="staging"]')?.hidden).toBe(true);
+
+    // Entering 3D exhibition on demand boots GalleryEngine cleanly
+    el.querySelector<HTMLButtonElement>('[data-enter-3d]')?.click();
+    await vi.advanceTimersByTimeAsync(1500);
+
+    expect(GalleryEngine).toHaveBeenCalledTimes(1);
+    expect(engineMock.loadExhibition).toHaveBeenCalledTimes(1);
   });
 });

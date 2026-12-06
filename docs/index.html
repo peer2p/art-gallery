@@ -26,6 +26,8 @@
       </a>
       <nav aria-label="Primary">
         <ul class="nav-links">
+          <li><a href="https://arts.peermedia.de/" rel="noopener">Live Demo</a></li>
+          <li><a href="#procedural">Architecture</a></li>
           <li><a href="#features">Features</a></li>
           <li><a href="#quickstart">Quickstart</a></li>
           <li><a href="docs.html">Documentation</a></li>
@@ -47,9 +49,10 @@
             Docker container or standalone Node.js server.
           </p>
           <div class="btn-group">
-            <a class="btn btn--primary" href="docs.html">Read Documentation</a>
+            <a class="btn btn--primary" href="https://arts.peermedia.de/" rel="noopener">Explore Live Demo &rarr;</a>
+            <a class="btn btn--secondary" href="docs.html">Read Documentation</a>
             <a class="btn btn--secondary" href="#quickstart">Docker Quickstart</a>
-            <a class="btn btn--secondary" href="https://github.com/peer2p/art-gallery" rel="noopener">View on GitHub</a>
+            <a class="btn btn--secondary" href="https://github.com/peer2p/art-gallery" rel="noopener">GitHub</a>
           </div>
         </div>
 
@@ -60,6 +63,121 @@
             and Artist Portal (<code>/artist</code>).
           </figcaption>
         </figure>
+      </div>
+    </section>
+
+    <section class="section" id="demo">
+      <div class="container">
+        <div class="section-header">
+          <span class="kicker">Try It Now &middot; No Sign-Up Required</span>
+          <h2>Live Demo Environment</h2>
+          <p>
+            Walk through a live self-hosted instance at
+            <a href="https://arts.peermedia.de/" rel="noopener"><strong>arts.peermedia.de</strong></a>
+            running the official Docker image &mdash; directly in your desktop, tablet, or smartphone browser.
+          </p>
+        </div>
+
+        <div class="grid-3">
+          <article class="card">
+            <span class="badge">Interactive 3D</span>
+            <h3>Walkthrough &amp; Guided Tours</h3>
+            <p>
+              Navigate multi-room procedural exhibitions smoothly with mouse, keyboard, touch controls, or
+              WebXR/VR headsets, or sit back and start the automated multi-room camera tour.
+            </p>
+          </article>
+
+          <article class="card">
+            <span class="badge">True-to-Scale</span>
+            <h3>AR &amp; 2D Room Staging</h3>
+            <p>
+              Open any artwork detail view to test 1:1 <strong>View in Your Room</strong> staging &mdash;
+              launch WebXR AR, Apple AR Quick Look (<code>.usdz</code>), smartphone QR handoff, or preview
+              the framed piece on a photo of your own wall.
+            </p>
+          </article>
+
+          <article class="card">
+            <span class="badge">Curated Experience</span>
+            <h3>Multimedia, Hotspots &amp; Sharing</h3>
+            <p>
+              Experience 3D wall typography, interactive hotspots, audio guides, ambient playlists, digital
+              guestbook, and direct deep links (<code>?artwork=&lt;slug&gt;</code>) to individual works.
+            </p>
+          </article>
+        </div>
+
+        <div class="btn-group" style="margin-top: 1.75rem;">
+          <a class="btn btn--primary" href="https://arts.peermedia.de/" rel="noopener">Open arts.peermedia.de &rarr;</a>
+          <a class="btn btn--secondary" href="#quickstart">Self-Host Your Own Instance</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="procedural">
+      <div class="container">
+        <div class="section-header">
+          <span class="kicker">Procedural 3D Architecture Engine</span>
+          <h2>Over 7.7 million architectural combinations &mdash; zero 3D software required</h2>
+          <p>
+            Start from <strong>15 curated one-click architectural presets</strong> (from <em>Kunsthalle Skylight</em>
+            and <em>Brutalist Concrete &amp; Wood</em> to <em>Classical Arched Salon</em> and <em>Oculus Rotunda Oak</em>)
+            or freely combine every structural parameter to build unique museum-grade PBR spaces on the fly.
+          </p>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Architectural Dimension</th>
+                <th>Options</th>
+                <th>Available Variants</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Floor Plan Topologies</strong></td>
+                <td><strong>5</strong> (&times; 1&ndash;24 rooms)</td>
+                <td>Single Hall, Enfilade, Corridor Wings, Courtyard Loop, Angled Loop (all multi-room layouts close into zero-dead-end loops), plus optional connecting corridors &amp; partition walls</td>
+              </tr>
+              <tr>
+                <td><strong>Ceiling Architecture</strong></td>
+                <td><strong>12</strong></td>
+                <td>Flat Recessed, Skylight Beams, Coffered, Luminous Grid, Pitched Truss Skylight, Pitched Panel Skylights, Wood Slat Perimeter Skylight, Exposed Joists, Baffle Skylight, Ribbed LED Canopy, Oculus Sky, Coffered Sky Grid</td>
+              </tr>
+              <tr>
+                <td><strong>Window &amp; Daylight Reveals</strong></td>
+                <td><strong>7</strong></td>
+                <td>None, Industrial End Window, Corner Slit, Low Ribbon, Panoramic Landscape, Arched Salon, Skyline Terrace</td>
+              </tr>
+              <tr>
+                <td><strong>Columns, Skirting &amp; Portals</strong></td>
+                <td><strong>4 &times; 4 &times; 2</strong></td>
+                <td>Columns (None, Square Concrete, Round Concrete, Cast Iron) &middot; Skirting (Flush, Shadow Gap, Vent Grille, Recessed Plinth) &middot; Portal Trims (Frameless, Wood Trim)</td>
+              </tr>
+              <tr>
+                <td><strong>Track Lighting &amp; Moods</strong></td>
+                <td><strong>4 &times; 4</strong></td>
+                <td>Track Styles (Wall Wash, Perimeter Loop, Recessed Slot, Suspended Cable) &middot; Lighting Moods (Daylight, Warm Museum, Dramatic Spot, Bright White Cube) + continuous Kelvin (2400K&ndash;7000K), sun angle, SSAO, shadows &amp; ACES tone mapping</td>
+              </tr>
+              <tr>
+                <td><strong>Procedural PBR Materials</strong></td>
+                <td><strong>12 Floors &times; 3 Walls</strong></td>
+                <td>12 floor presets (White Resin, Charcoal Tiles, Polished Concrete, Warm Oak, Herringbone &amp; Mosaic Parquet, Dark/Light Terrazzo, Slate, Striped Stone, Bleached Oak Runners, Checkered Marble) &times; 3 wall presets (Plaster, Raw Concrete, Painted Brick) + custom PBR texture maps &amp; accent walls</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p style="color: var(--text-muted); margin-top: 0;">
+          Just the discrete built-in style options yield <strong>7,741,440 distinct gallery combinations</strong>
+          (<code>5 &times; 12 &times; 7 &times; 4 &times; 4 &times; 4 &times; 2 &times; 12 &times; 3 &times; 4</code>) &mdash;
+          before even counting 1&ndash;24 rooms, continuous dimensions (<code>3&ndash;100 m</code>), custom colors &amp; PBR
+          textures, <strong>12 procedural 3D furniture types</strong> (benches, vitrines, pedestals, kiosks, planters, reception
+          desks, floor lamps), or imported custom <code>.glb</code>/<code>.gltf</code> architecture.
+        </p>
       </div>
     </section>
 
@@ -78,7 +196,7 @@
             <span class="badge">Viewer</span>
             <h3>Real-Time 3D Exhibitions</h3>
             <p>
-              Procedural multi-room architecture (5 layout types, 15 presets) or custom GLB/GLTF rooms,
+              Procedural multi-room architecture (7.7M+ combinations, 15 presets) or custom GLB/GLTF rooms,
               customizable lighting, guided multi-room camera tours, multi-track ambient audio playlists,
               artwork inspection modals, WebXR/VR support, and an embeddable <code>&lt;art-gallery&gt;</code>
               Web Component.
@@ -289,6 +407,7 @@ docker compose up -d</code></pre>
     <div class="container footer-inner">
       <span>3D Art Gallery &mdash; Licensed under Apache-2.0.</span>
       <div class="footer-links">
+        <a href="https://arts.peermedia.de/" rel="noopener">Live Demo</a>
         <a href="docs.html">Documentation</a>
         <a href="https://github.com/peer2p/art-gallery" rel="noopener">GitHub</a>
         <a href="https://github.com/peer2p/art-gallery/issues" rel="noopener">Issues</a>

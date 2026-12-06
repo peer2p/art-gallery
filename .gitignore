@@ -34,3 +34,5 @@ pnpm-debug.log*
 .env
 .env.local
 .env.*.local
+
+marketing/

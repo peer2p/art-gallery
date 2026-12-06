@@ -1715,6 +1715,8 @@ export const en: TranslationDictionary = {
   'viewer.ar.copyArLink': 'Copy AR Link',
   'viewer.ar.copiedArLink': 'AR link copied!',
   'viewer.ar.videoNotSupportedNote': 'Video artworks are previewed using a still frame in AR and 2D room staging.',
+  'viewer.ar.enterExhibition': 'Enter 3D Exhibition',
+  'viewer.ar.reopenPreview': 'Open AR & Room Preview',
   'backoffice.meshEditor.back': '← Back',
   'backoffice.meshEditor.createAction': 'Create in Mesh Editor',
   'backoffice.meshEditor.editAction': 'Edit in Mesh Editor',

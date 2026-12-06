@@ -23,6 +23,13 @@ export interface LightingRigHandle {
   dispose: () => void;
 }
 
+function isIosBrowser(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent || '';
+  if (/iPad|iPhone|iPod/i.test(ua)) return true;
+  return navigator.platform === 'MacIntel' && (navigator.maxTouchPoints ?? 0) > 1;
+}
+
 /**
  * Sets up physically-motivated museum lighting:
  * - Studio IBL environment for realistic PBR floor & metal reflections
@@ -108,13 +115,15 @@ export function buildLightingRig(
       : kelvinToColor3(config.spotColorTempKelvin ?? 3800);
 
   let shadowGenerator: ShadowGenerator | null = null;
+  const isIos = isIosBrowser();
   if (config.shadowsEnabled ?? true) {
     const quality = config.shadowQuality ?? 'high';
-    const mapSize = quality === 'ultra' ? 4096 : quality === 'high' ? 2048 : quality === 'low' ? 512 : 1024;
+    const requestedMapSize = quality === 'ultra' ? 4096 : quality === 'high' ? 2048 : quality === 'low' ? 512 : 1024;
+    const mapSize = isIos ? Math.min(requestedMapSize, 1024) : requestedMapSize;
     try {
       shadowGenerator = new ShadowGenerator(mapSize, keyLight);
       shadowGenerator.usePercentageCloserFiltering = true;
-      shadowGenerator.filteringQuality = ShadowGenerator.QUALITY_HIGH;
+      shadowGenerator.filteringQuality = isIos ? ShadowGenerator.QUALITY_MEDIUM : ShadowGenerator.QUALITY_HIGH;
       shadowGenerator.transparencyShadow = true;
       shadowGenerator.bias = 0.0004;
       shadowGenerator.normalBias = 0.008;
@@ -151,9 +160,10 @@ export function buildLightingRig(
   let pipeline: DefaultRenderingPipeline | null = null;
   try {
     if (hasBrowserWebGL) {
-      pipeline = new DefaultRenderingPipeline('galleryPipeline', true, scene, [camera]);
+      // Avoid 16-bit float HDR + 4x MSAA render targets on iOS Safari to stay within WebKit's GPU memory limit
+      pipeline = new DefaultRenderingPipeline('galleryPipeline', !isIos, scene, [camera]);
       const caps = scene.getEngine().getCaps();
-      configurePipelineAntialiasing(pipeline, caps.maxMSAASamples ?? 1);
+      configurePipelineAntialiasing(pipeline, isIos ? 1 : (caps.maxMSAASamples ?? 1));
       pipeline.imageProcessingEnabled = true;
       pipeline.imageProcessing.toneMappingEnabled = true;
       pipeline.imageProcessing.toneMappingType =
@@ -177,7 +187,7 @@ export function buildLightingRig(
   // Optional Screen-Space Ambient Occlusion (SSAO2) for soft floor/wall/bench contact shadows (WebGL2 only)
   let ssao: SSAO2RenderingPipeline | null = null;
   try {
-    if ((config.ssaoEnabled ?? false) && hasBrowserWebGL && scene.getEngine().version >= 2) {
+    if (!isIos && (config.ssaoEnabled ?? false) && hasBrowserWebGL && scene.getEngine().version >= 2) {
       ssao = new SSAO2RenderingPipeline('gallerySSAO', scene, { ssaoRatio: 0.5, blurRatio: 1 }, [camera]);
       ssao.radius = 1.6;
       ssao.totalStrength = config.ssaoStrength ?? 1.0;

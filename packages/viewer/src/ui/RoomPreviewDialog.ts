@@ -36,6 +36,8 @@ function escapeHtml(value: string): string {
 export class RoomPreviewDialog {
   private readonly dialog: HTMLDialogElement;
   private stagingCanvas: RoomStagingCanvas | null = null;
+  private currentPlacement: ResolvedPlacement | null = null;
+  private stagingControlsBound = false;
   private arSession: WebXrArSession | null = null;
   private usdzObjectUrl: string | null = null;
   private activeTab: RoomPreviewTab = 'staging';
@@ -45,6 +47,7 @@ export class RoomPreviewDialog {
     private readonly t: Translator,
     theme?: ExhibitionThemeConfig,
     private readonly exhibitionSlug?: string,
+    private readonly onClose?: () => void,
   ) {
     this.dialog = document.createElement('dialog');
     this.dialog.className = 'ag-room-dialog';
@@ -58,6 +61,7 @@ export class RoomPreviewDialog {
 
     this.dialog.addEventListener('close', () => {
       this.cleanupSession();
+      this.onClose?.();
     });
 
     document.body.appendChild(this.dialog);
@@ -65,6 +69,7 @@ export class RoomPreviewDialog {
 
   public async open(placement: ResolvedPlacement, initialTab: RoomPreviewTab = 'staging'): Promise<void> {
     this.cleanupSession();
+    this.currentPlacement = placement;
     this.activeTab = initialTab;
 
     const { artwork } = placement;
@@ -93,7 +98,6 @@ export class RoomPreviewDialog {
     }
     this.dialog.querySelector<HTMLElement>('#ag-room-dialog-title')?.focus({ preventScroll: true });
 
-    this.bindStagingControls(placement);
     this.bindArControls(placement, capabilities, arDeepLink);
     this.bindTabControls();
     this.switchTab(initialTab);
@@ -117,6 +121,8 @@ export class RoomPreviewDialog {
   private cleanupSession(): void {
     this.stagingCanvas?.dispose();
     this.stagingCanvas = null;
+    this.currentPlacement = null;
+    this.stagingControlsBound = false;
     if (this.arSession) {
       void this.arSession.dispose();
       this.arSession = null;
@@ -386,6 +392,10 @@ export class RoomPreviewDialog {
     this.dialog.querySelectorAll<HTMLElement>('[data-room-panel]').forEach((panel) => {
       panel.hidden = panel.dataset.roomPanel !== tab;
     });
+    if (tab === 'staging' && !this.stagingControlsBound && this.currentPlacement) {
+      this.stagingControlsBound = true;
+      this.bindStagingControls(this.currentPlacement);
+    }
   }
 
   private bindStagingControls(placement: ResolvedPlacement): void {

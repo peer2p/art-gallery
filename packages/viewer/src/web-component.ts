@@ -13,11 +13,12 @@ import { prefersReducedMotion } from './scene/SceneIntro.js';
 import { VideoWalkthroughRecorder, type VideoAspectPreset } from './scene/VideoWalkthroughRecorder.js';
 import { isVrSupported } from './scene/vrSupport.js';
 import { applyClientSeoHead, buildClientExhibitionSeo } from './seo.js';
-import type { ExhibitionPayload } from './types.js';
+import type { ExhibitionPayload, ResolvedPlacement } from './types.js';
 import { ArtworkModal } from './ui/ArtworkModal.js';
 import { applyExhibitionTheme } from './ui/dialogUtils.js';
 import { GuestbookDrawer } from './ui/GuestbookDrawer.js';
 import { HotspotModal } from './ui/HotspotModal.js';
+import { RoomPreviewDialog, type RoomPreviewTab } from './ui/RoomPreviewDialog.js';
 import { buildArtworkDeepLink, ShareDialog } from './ui/ShareDialog.js';
 import { ViewerPanels } from './ui/ViewerPanels.js';
 
@@ -58,6 +59,7 @@ export class ArtGalleryElement extends HTMLElement {
   private shareDialog: ShareDialog | null = null;
   private hotspotModal: HotspotModal | null = null;
   private guestbookDrawer: GuestbookDrawer | null = null;
+  private standaloneRoomPreview: RoomPreviewDialog | null = null;
   private clipRecorder: VideoWalkthroughRecorder | null = null;
   private multiplayer: MultiplayerManager | null = null;
   private audioPlayer: AmbientAudioPlayer | null = null;
@@ -123,6 +125,108 @@ export class ArtGalleryElement extends HTMLElement {
         document,
       );
     }
+
+    // Fast-path for ?artwork=<slug>&view=ar|room deep links (e.g. smartphone QR scans):
+    // Open the lightweight AR/room preview directly without booting the heavy 3D WebGL engine,
+    // preventing iOS Safari Jetsam / OOM crashes from simultaneous WebGL contexts.
+    if (typeof window !== 'undefined') {
+      const searchParams = new URLSearchParams(window.location.search);
+      const targetArtworkSlug = searchParams.get('artwork');
+      const requestedView = searchParams.get('view');
+      if (targetArtworkSlug && (requestedView === 'ar' || requestedView === 'room')) {
+        const match = this.payload.placements.find((p) => p.artwork.slug === targetArtworkSlug);
+        if (match) {
+          this.mountLightweightArView(
+            this.payload,
+            match,
+            requestedView === 'ar' ? 'ar' : 'staging',
+            apiBase,
+            locale,
+            t,
+          );
+          return;
+        }
+      }
+    }
+
+    await this.mountFullExhibition(this.payload, apiBase, locale, t, curtainShownAt);
+  }
+
+  private mountLightweightArView(
+    payload: ExhibitionPayload,
+    placement: ResolvedPlacement,
+    initialTab: RoomPreviewTab,
+    apiBase: string,
+    locale: ReturnType<typeof resolveLocale>,
+    t: ReturnType<typeof createTranslator>,
+  ): void {
+    const safeTitle = escapeHtml(payload.exhibition.title);
+    const safeWorkTitle = escapeHtml(placement.artwork.title);
+    const safeArtist = placement.artist?.name ? escapeHtml(placement.artist.name) : '';
+    const previewImg =
+      placement.artwork.thumbnailUrl ||
+      (placement.artwork.kind === 'painting' ? placement.artwork.primaryAssetUrl : null);
+    const previewSrc = previewImg
+      ? previewImg.startsWith('http')
+        ? previewImg
+        : `${apiBase}${previewImg}`
+      : null;
+
+    this.innerHTML = `
+      <div class="ag-password-gate" data-ar-landing>
+        <div class="ag-password-card">
+          ${previewSrc ? `<img class="ag-password-poster" src="${escapeHtml(previewSrc)}" alt="${safeWorkTitle}" />` : ''}
+          <div class="ag-password-body">
+            <span class="ag-kicker">${renderIcon('scan', { size: 14 })} ${safeTitle}</span>
+            <h1>${safeWorkTitle}</h1>
+            ${safeArtist ? `<p class="ag-password-subtitle">${safeArtist}</p>` : ''}
+            <div class="ag-password-actions">
+              <button type="button" class="ag-btn ag-btn--primary" data-reopen-ar>
+                ${renderIcon('scan', { size: 15 })} ${escapeHtml(t('viewer.ar.reopenPreview'))}
+              </button>
+              <button type="button" class="ag-btn ag-btn--secondary" data-enter-3d>
+                ${renderIcon('box', { size: 15 })} ${escapeHtml(t('viewer.ar.enterExhibition'))}
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    this.standaloneRoomPreview?.dispose();
+    this.standaloneRoomPreview = new RoomPreviewDialog(
+      apiBase,
+      t,
+      payload.exhibition.themeConfig,
+      payload.exhibition.slug,
+    );
+
+    this.querySelector('[data-reopen-ar]')?.addEventListener('click', () => {
+      void this.standaloneRoomPreview?.open(placement, initialTab);
+    });
+
+    this.querySelector('[data-enter-3d]')?.addEventListener('click', () => {
+      this.standaloneRoomPreview?.dispose();
+      this.standaloneRoomPreview = null;
+      if (typeof window !== 'undefined' && typeof window.history?.replaceState === 'function') {
+        const url = new URL(window.location.href);
+        url.searchParams.delete('view');
+        window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
+      }
+      void this.mountFullExhibition(payload, apiBase, locale, t, Date.now());
+    });
+
+    void this.standaloneRoomPreview.open(placement, initialTab);
+  }
+
+  private async mountFullExhibition(
+    payload: ExhibitionPayload,
+    apiBase: string,
+    locale: ReturnType<typeof resolveLocale>,
+    t: ReturnType<typeof createTranslator>,
+    curtainShownAt: number,
+  ): Promise<void> {
+    this.payload = payload;
 
     const rawTourSpeed = this.payload.exhibition.sceneConfig.guidedTourSpeed;
     const guidedTourSpeed =
@@ -853,6 +957,8 @@ export class ArtGalleryElement extends HTMLElement {
     this.hotspotModal = null;
     this.guestbookDrawer?.dispose();
     this.guestbookDrawer = null;
+    this.standaloneRoomPreview?.dispose();
+    this.standaloneRoomPreview = null;
     this.multiplayer?.dispose();
     this.multiplayer = null;
     if (this.clipRecorder?.isRecording()) {

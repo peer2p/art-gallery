@@ -336,6 +336,41 @@ ${backingMesh}
 `;
 }
 
+const MAX_USDZ_TEXTURE_BYTES = 2 * 1024 * 1024;
+const MAX_USDZ_TEXTURE_DIM = 1536;
+
+async function transcodeImageBytesForUsdz(
+  bytes: Uint8Array,
+  mimeType: string,
+): Promise<Uint8Array | null> {
+  if (typeof document === 'undefined' || typeof createImageBitmap !== 'function') {
+    return null;
+  }
+  let bitmap: ImageBitmap | null = null;
+  try {
+    const sourceBlob = new Blob([bytes.buffer as ArrayBuffer], { type: mimeType || 'image/png' });
+    bitmap = await createImageBitmap(sourceBlob);
+    const scale = Math.min(1, MAX_USDZ_TEXTURE_DIM / Math.max(1, bitmap.width, bitmap.height));
+    const width = Math.max(1, Math.round(bitmap.width * scale));
+    const height = Math.max(1, Math.round(bitmap.height * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    ctx.drawImage(bitmap, 0, 0, width, height);
+    const outBlob = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob(resolve, 'image/jpeg', 0.86),
+    );
+    if (!outBlob) return null;
+    return new Uint8Array(await outBlob.arrayBuffer());
+  } catch {
+    return null;
+  } finally {
+    bitmap?.close();
+  }
+}
+
 async function resolveArtworkTexturePng(placement: ResolvedPlacement, apiBase: string): Promise<Uint8Array> {
   const { artwork } = placement;
   const assetUrl =
@@ -350,8 +385,19 @@ async function resolveArtworkTexturePng(placement: ResolvedPlacement, apiBase: s
       const res = await fetch(assetUrl);
       if (res.ok) {
         const contentType = (res.headers.get('content-type') || '').toLowerCase();
-        if (contentType.includes('image/png') || contentType.includes('image/jpeg')) {
-          return new Uint8Array(await res.arrayBuffer());
+        const isNativeUsdImage = contentType.includes('image/png') || contentType.includes('image/jpeg');
+        if (isNativeUsdImage || contentType.startsWith('image/')) {
+          const rawBytes = new Uint8Array(await res.arrayBuffer());
+          if (isNativeUsdImage && rawBytes.length <= MAX_USDZ_TEXTURE_BYTES) {
+            return rawBytes;
+          }
+          const transcoded = await transcodeImageBytesForUsdz(rawBytes, contentType);
+          if (transcoded) {
+            return transcoded;
+          }
+          if (isNativeUsdImage) {
+            return rawBytes;
+          }
         }
       }
     } catch {

@@ -1672,6 +1672,8 @@ export interface TranslationDictionary {
   'viewer.ar.copyArLink': string;
   'viewer.ar.copiedArLink': string;
   'viewer.ar.videoNotSupportedNote': string;
+  'viewer.ar.enterExhibition': string;
+  'viewer.ar.reopenPreview': string;
   'backoffice.meshEditor.back': string;
   'backoffice.meshEditor.createAction': string;
   'backoffice.meshEditor.editAction': string;

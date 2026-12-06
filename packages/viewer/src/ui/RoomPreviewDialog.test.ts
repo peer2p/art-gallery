@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { createTranslator, type ExhibitionThemeConfig } from '@art-gallery/shared';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ResolvedPlacement } from '../types.js';
 import { RoomPreviewDialog } from './RoomPreviewDialog.js';
 
@@ -105,8 +105,9 @@ describe('RoomPreviewDialog', () => {
     expect(document.body.querySelector('dialog.ag-room-dialog')).toBeNull();
   });
 
-  it('can open directly on the AR tab (e.g. from ?view=ar deep links)', async () => {
-    const dialog = new RoomPreviewDialog('', createTranslator('en'), undefined, 'autumn-2026');
+  it('can open directly on the AR tab (e.g. from ?view=ar deep links) and notifies onClose', async () => {
+    const onClose = vi.fn();
+    const dialog = new RoomPreviewDialog('', createTranslator('en'), undefined, 'autumn-2026', onClose);
     await dialog.open(makePlacement(), 'ar');
 
     const el = document.body.querySelector<HTMLDialogElement>('dialog.ag-room-dialog');
@@ -115,6 +116,14 @@ describe('RoomPreviewDialog', () => {
     expect(stagingPanel?.hidden).toBe(true);
     expect(arPanel?.hidden).toBe(false);
     expect(arPanel?.textContent).toContain('Place True-to-Scale in Your Space');
+
+    // Switching to staging tab lazily initializes the staging panel
+    el?.querySelector<HTMLButtonElement>('[data-room-tab="staging"]')?.click();
+    expect(stagingPanel?.hidden).toBe(false);
+    expect(arPanel?.hidden).toBe(true);
+
+    el?.dispatchEvent(new Event('close'));
+    expect(onClose).toHaveBeenCalledTimes(1);
 
     dialog.dispose();
   });
