@@ -578,6 +578,7 @@ export const de: TranslationDictionary = {
   'backoffice.exhibitions.tourOrderMode.room_counterclockwise': 'Raumweise — Gegen den Uhrzeigersinn (rechts herum)',
   'backoffice.exhibitions.tourOrderMode.nearest_neighbor': 'Kürzester Weg (nächstgelegenes Werk)',
   'backoffice.exhibitions.tourOrderMode.manual': 'Manuell (Aufhängreihenfolge)',
+  'backoffice.exhibitions.subtitle': 'Untertitel',
   'backoffice.exhibitions.description': 'Beschreibung',
   'backoffice.exhibitions.placeIn3d': 'Ausstellung hängen',
   'backoffice.exhibitions.backgroundMusic': 'Hintergrundmusik-Playlist (optional)',

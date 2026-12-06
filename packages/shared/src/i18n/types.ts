@@ -584,6 +584,7 @@ export interface TranslationDictionary {
   'backoffice.exhibitions.tourOrderMode.room_counterclockwise': string;
   'backoffice.exhibitions.tourOrderMode.nearest_neighbor': string;
   'backoffice.exhibitions.tourOrderMode.manual': string;
+  'backoffice.exhibitions.subtitle': string;
   'backoffice.exhibitions.description': string;
   'backoffice.exhibitions.placeIn3d': string;
   'backoffice.exhibitions.backgroundMusic': string;

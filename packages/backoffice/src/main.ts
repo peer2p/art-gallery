@@ -46,6 +46,10 @@ import { getArtistPortalUrl, getGalleryUrl } from './urls.js';
 import { stripFileExtension } from './filenameUtils.js';
 import { bindArtworkFormControls } from './artworkForm.js';
 import {
+  extractExhibitionSubtitleFromFormData,
+  renderExhibitionSubtitleField,
+} from './exhibitionForm.js';
+import {
   bindGenerateArtworkDescriptionButton,
   renderGenerateDescriptionButton,
 } from './aiArtworkDescription.js';
@@ -2654,6 +2658,7 @@ function renderMasterForm(
           <div class="bo-field"><label>${escapeHtml(t('columns.title'))}</label><input name="title" required value="${escapeHtml(String(selected?.title ?? ''))}" /></div>
           <div class="bo-field"><label>${escapeHtml(t('columns.slug'))}</label><input name="slug" required value="${escapeHtml(String(selected?.slug ?? ''))}" /></div>
         </div>
+        ${renderExhibitionSubtitleField(selected?.subtitle, t)}
         <div class="bo-row bo-row--2">
           <div class="bo-field"><label>${escapeHtml(t('backoffice.exhibitions.gallery'))}</label>
             <select name="galleryId" required>${refs.galleriesList.map((g) => `<option value="${g.id}" ${selected?.galleryId === g.id ? 'selected' : ''}>${escapeHtml(String(g.name))}</option>`).join('')}</select>
@@ -3976,6 +3981,7 @@ async function buildFormPayload(
   return {
     galleryId: String(fd.get('galleryId')),
     title: String(fd.get('title')),
+    subtitle: extractExhibitionSubtitleFromFormData(fd),
     slug: String(fd.get('slug')),
     status: String(fd.get('status')),
     visibility,
