@@ -3,6 +3,7 @@ import { defineConfig } from 'vite';
 export default defineConfig({
   base: '/backoffice/',
   server: {
+    host: true,
     port: 5174,
     proxy: {
       '/api': {

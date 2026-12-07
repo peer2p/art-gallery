@@ -242,8 +242,8 @@ img {
 
 .hero-grid {
   display: grid;
-  grid-template-columns: 1.15fr 0.85fr;
-  gap: 3rem;
+  grid-template-columns: 1.05fr 0.95fr;
+  gap: 2.75rem;
   align-items: center;
 }
 
@@ -272,15 +272,20 @@ img {
 }
 
 .hero-card {
+  margin: 0;
   border: 1px solid var(--border);
   border-radius: var(--radius);
   overflow: hidden;
   background: var(--surface);
 }
 
+.hero-card > a {
+  display: block;
+}
+
 .hero-card img {
   width: 100%;
-  aspect-ratio: 1200 / 630;
+  aspect-ratio: 1200 / 896;
   object-fit: cover;
 }
 

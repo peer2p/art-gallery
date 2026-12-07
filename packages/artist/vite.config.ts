@@ -3,6 +3,7 @@ import { defineConfig } from 'vite';
 export default defineConfig({
   base: '/artist/',
   server: {
+    host: true,
     port: 5175,
     proxy: {
       '/api': {
