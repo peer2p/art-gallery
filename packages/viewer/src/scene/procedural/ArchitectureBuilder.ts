@@ -24,6 +24,50 @@ export interface BuiltArchitecture {
 }
 
 /**
+ * Merges a batch of static architectural meshes that share the same material into a single
+ * draw call while preserving collisions, shadow-casting, and pickability flags.
+ */
+function mergeArchitecturalMeshes(
+  meshes: Mesh[],
+  mergedName: string,
+  allMeshes: AbstractMesh[],
+  options: {
+    material: PBRMaterial;
+    isPickable?: boolean;
+    checkCollisions?: boolean;
+    receiveShadows?: boolean;
+    shadowCasters?: AbstractMesh[];
+  },
+): void {
+  if (meshes.length === 0) return;
+  for (const m of meshes) {
+    m.material = options.material;
+    m.computeWorldMatrix(true);
+  }
+  const result =
+    meshes.length === 1
+      ? meshes[0]
+      : Mesh.MergeMeshes(meshes, true, true, undefined, false, false);
+  if (result) {
+    result.name = mergedName;
+    result.material = options.material;
+    result.isPickable = options.isPickable ?? false;
+    if (options.checkCollisions) result.checkCollisions = true;
+    if (options.receiveShadows) result.receiveShadows = true;
+    options.shadowCasters?.push(result);
+    allMeshes.push(result);
+    return;
+  }
+  for (const m of meshes) {
+    m.isPickable = options.isPickable ?? false;
+    if (options.checkCollisions) m.checkCollisions = true;
+    if (options.receiveShadows) m.receiveShadows = true;
+    options.shadowCasters?.push(m);
+    allMeshes.push(m);
+  }
+}
+
+/**
  * Rewrites a floor mesh's UV coordinates into continuous world-space coordinates
  * normalized by the reference hall dimensions so all halls and corridors share the
  * exact same texel density and align seamlessly across room-to-corridor thresholds.
@@ -191,6 +235,21 @@ export function buildArchitecture(
 
   // 2. Architectural Walls, Accent Edges, Upper Clerestory Cove, Skirting & Portal Trim
   const portalFrameStyle = config.portalFrameStyle ?? 'frameless';
+  const partitionEdgeParts: Mesh[] = [];
+  const upperCoveParts: Mesh[] = [];
+  const skirtingParts: Mesh[] = [];
+  const skirtingVentParts: Mesh[] = [];
+  const louverMat =
+    skirtingStyle === 'vent_grille'
+      ? (() => {
+          const m = new PBRMaterial('pbr_skirting_louver', scene);
+          m.albedoColor = Color3.FromHexString('#1f1f22');
+          m.roughness = 0.4;
+          m.metallic = 0.5;
+          return m;
+        })()
+      : null;
+
   for (const seg of plan.walls) {
     const useAccent = accentWallMat !== null && (seg.side === 'east' || (seg.side === 'north' && seg.roomId !== 'room_0'));
     const isRecessedPlinth = skirtingStyle === 'recessed_plinth' && skirtingH > 0.005 && seg.hasSkirting;
@@ -232,9 +291,7 @@ export function buildArchitecture(
           seg.centerZ + tangentZ * sign * (seg.length / 2),
         );
         cap.rotation.y = seg.rotationY;
-        cap.material = partitionEdgeMat;
-        cap.isPickable = false;
-        allMeshes.push(cap);
+        partitionEdgeParts.push(cap);
       }
     }
 
@@ -247,10 +304,7 @@ export function buildArchitecture(
       );
       band.position = new Vector3(seg.centerX, seg.height - upperCoveH / 2, seg.centerZ);
       band.rotation.y = seg.rotationY;
-      band.material = coveWhiteMat;
-      band.isPickable = false;
-      band.receiveShadows = true;
-      allMeshes.push(band);
+      upperCoveParts.push(band);
     }
 
     // Skirting / Shadow-gap / Vent-grille / Inward-recessed floating plinth baseboard
@@ -269,16 +323,9 @@ export function buildArchitecture(
       );
       skirt.position = new Vector3(seg.centerX, effectiveH / 2, seg.centerZ);
       skirt.rotation.y = seg.rotationY;
-      skirt.material = skirtingMat;
-      skirt.isPickable = false;
-      skirt.receiveShadows = true;
-      allMeshes.push(skirt);
+      skirtingParts.push(skirt);
 
-      if (skirtingStyle === 'vent_grille' && effectiveH >= 0.08) {
-        const louverMat = new PBRMaterial(`pbr_louver_${seg.id}`, scene);
-        louverMat.albedoColor = Color3.FromHexString('#1f1f22');
-        louverMat.roughness = 0.4;
-        louverMat.metallic = 0.5;
+      if (skirtingStyle === 'vent_grille' && effectiveH >= 0.08 && louverMat) {
         for (const frac of [0.32, 0.68]) {
           const slat = MeshBuilder.CreateBox(
             `skirting_vent_${seg.id}_${frac}`,
@@ -287,9 +334,7 @@ export function buildArchitecture(
           );
           slat.position = new Vector3(seg.centerX, effectiveH * frac, seg.centerZ);
           slat.rotation.y = seg.rotationY;
-          slat.material = louverMat;
-          slat.isPickable = false;
-          allMeshes.push(slat);
+          skirtingVentParts.push(slat);
         }
       }
     }
@@ -334,6 +379,25 @@ export function buildArchitecture(
         }
       }
     }
+  }
+
+  if (partitionEdgeMat) {
+    mergeArchitecturalMeshes(partitionEdgeParts, 'partition_edge_merged', allMeshes, {
+      material: partitionEdgeMat,
+    });
+  }
+  mergeArchitecturalMeshes(upperCoveParts, 'upper_cove_merged', allMeshes, {
+    material: coveWhiteMat,
+    receiveShadows: true,
+  });
+  mergeArchitecturalMeshes(skirtingParts, 'skirting_merged', allMeshes, {
+    material: skirtingMat,
+    receiveShadows: true,
+  });
+  if (louverMat) {
+    mergeArchitecturalMeshes(skirtingVentParts, 'skirting_vent_merged', allMeshes, {
+      material: louverMat,
+    });
   }
 
   // 3. Structural Interior Columns
@@ -389,6 +453,7 @@ function buildSkylightBeamCeiling(
 
   const countZ = Math.max(2, Math.floor(room.depth / beamSpacing));
   const stepZ = room.depth / countZ;
+  const beamParts: Mesh[] = [];
   for (let i = 0; i <= countZ; i++) {
     const z = room.centerZ - room.depth / 2 + i * stepZ;
     const beam = MeshBuilder.CreateBox(
@@ -397,11 +462,7 @@ function buildSkylightBeamCeiling(
       scene,
     );
     beam.position = new Vector3(room.centerX, h + beamDepth / 2, z);
-    beam.material = structMat;
-    beam.checkCollisions = true;
-    beam.isPickable = false;
-    shadowCasters.push(beam);
-    allMeshes.push(beam);
+    beamParts.push(beam);
   }
 
   for (const sign of [-1, 1]) {
@@ -411,11 +472,13 @@ function buildSkylightBeamCeiling(
       scene,
     );
     longBeam.position = new Vector3(room.centerX + sign * (room.width * 0.28), h + beamDepth / 2, room.centerZ);
-    longBeam.material = structMat;
-    longBeam.isPickable = false;
-    shadowCasters.push(longBeam);
-    allMeshes.push(longBeam);
+    beamParts.push(longBeam);
   }
+  mergeArchitecturalMeshes(beamParts, `beam_z_${room.id}_merged`, allMeshes, {
+    material: structMat,
+    checkCollisions: true,
+    shadowCasters,
+  });
 }
 
 function buildLuminousGridCeiling(
@@ -444,6 +507,7 @@ function buildLuminousGridCeiling(
   const stepX = room.width / cols;
   const stepZ = room.depth / rows;
 
+  const gridParts: Mesh[] = [];
   for (let i = 0; i <= cols; i++) {
     const x = room.centerX - room.width / 2 + i * stepX;
     const bar = MeshBuilder.CreateBox(
@@ -452,9 +516,7 @@ function buildLuminousGridCeiling(
       scene,
     );
     bar.position = new Vector3(x, y, room.centerZ);
-    bar.material = ceilingMat;
-    bar.isPickable = false;
-    allMeshes.push(bar);
+    gridParts.push(bar);
   }
 
   for (let j = 0; j <= rows; j++) {
@@ -465,10 +527,11 @@ function buildLuminousGridCeiling(
       scene,
     );
     bar.position = new Vector3(room.centerX, y, z);
-    bar.material = ceilingMat;
-    bar.isPickable = false;
-    allMeshes.push(bar);
+    gridParts.push(bar);
   }
+  mergeArchitecturalMeshes(gridParts, `luminous_grid_${room.id}_merged`, allMeshes, {
+    material: ceilingMat,
+  });
 }
 
 function buildPitchedTrussSkylightCeiling(
@@ -530,36 +593,31 @@ function buildPitchedTrussSkylightCeiling(
     allMeshes.push(glass);
   }
 
-  // Exposed white steel truss rafters spanning across the room
+  // Exposed white steel truss rafters spanning across the room (merged per material)
   const spacing = config.beamSpacingMeters ?? 3.2;
   const countZ = Math.max(2, Math.floor(room.depth / spacing));
   const stepZ = room.depth / countZ;
+  const lowerChords: Mesh[] = [];
+  const upperChords: Mesh[] = [];
+  const trussPosts: Mesh[] = [];
   for (let i = 1; i < countZ; i++) {
     const z = room.centerZ - room.depth / 2 + i * stepZ;
-    // Lower tie chord
     const lowerChord = MeshBuilder.CreateBox(
       `truss_lower_${room.id}_${i}`,
       { width: room.width * 0.96, height: 0.12, depth: 0.12 },
       scene,
     );
     lowerChord.position = new Vector3(room.centerX, h + 0.25, z);
-    lowerChord.material = structMat;
-    lowerChord.isPickable = false;
-    shadowCasters.push(lowerChord);
-    allMeshes.push(lowerChord);
+    lowerChords.push(lowerChord);
 
-    // Upper chord forming an open web truss
     const upperChord = MeshBuilder.CreateBox(
       `truss_upper_${room.id}_${i}`,
       { width: room.width * 0.82, height: 0.1, depth: 0.1 },
       scene,
     );
     upperChord.position = new Vector3(room.centerX, h + 0.72, z);
-    upperChord.material = structMat;
-    upperChord.isPickable = false;
-    allMeshes.push(upperChord);
+    upperChords.push(upperChord);
 
-    // Vertical web posts along truss
     const posts = 5;
     for (let p = 0; p <= posts; p++) {
       const px = room.centerX - room.width * 0.38 + (p / posts) * (room.width * 0.76);
@@ -569,11 +627,19 @@ function buildPitchedTrussSkylightCeiling(
         scene,
       );
       post.position = new Vector3(px, h + 0.48, z);
-      post.material = accentMat;
-      post.isPickable = false;
-      allMeshes.push(post);
+      trussPosts.push(post);
     }
   }
+  mergeArchitecturalMeshes(lowerChords, `truss_lower_${room.id}_merged`, allMeshes, {
+    material: structMat,
+    shadowCasters,
+  });
+  mergeArchitecturalMeshes(upperChords, `truss_upper_${room.id}_merged`, allMeshes, {
+    material: structMat,
+  });
+  mergeArchitecturalMeshes(trussPosts, `truss_post_${room.id}_merged`, allMeshes, {
+    material: accentMat,
+  });
 }
 
 function buildPitchedPanelSkylightsCeiling(
@@ -745,10 +811,11 @@ function buildWoodSlatPerimeterSkylightCeiling(
   shadowCasters.push(backing);
   allMeshes.push(backing);
 
-  // Rhythmic wooden acoustic slats across the canopy underside
+  // Rhythmic wooden acoustic slats across the canopy underside (merged into 1 draw call)
   const slatSpacing = Math.max(0.28, (config.beamSpacingMeters ?? 2.0) * 0.18);
   const slatCount = Math.max(6, Math.floor((room.depth - 0.8) / slatSpacing));
   const stepZ = (room.depth - 0.8) / slatCount;
+  const slatParts: Mesh[] = [];
   for (let i = 0; i <= slatCount; i++) {
     const z = room.centerZ - (room.depth - 0.8) / 2 + i * stepZ;
     const slat = MeshBuilder.CreateBox(
@@ -757,10 +824,11 @@ function buildWoodSlatPerimeterSkylightCeiling(
       scene,
     );
     slat.position = new Vector3(room.centerX, h + 0.04, z);
-    slat.material = woodMat;
-    slat.isPickable = false;
-    allMeshes.push(slat);
+    slatParts.push(slat);
   }
+  mergeArchitecturalMeshes(slatParts, `wood_slat_${room.id}_merged`, allMeshes, {
+    material: woodMat,
+  });
 }
 
 function buildExposedJoistsCeiling(
@@ -780,6 +848,7 @@ function buildExposedJoistsCeiling(
   const stepZ = room.depth / countZ;
   const joistH = 0.22;
 
+  const joistParts: Mesh[] = [];
   for (let i = 1; i < countZ; i++) {
     const z = room.centerZ - room.depth / 2 + i * stepZ;
     const joist = MeshBuilder.CreateBox(
@@ -788,11 +857,12 @@ function buildExposedJoistsCeiling(
       scene,
     );
     joist.position = new Vector3(room.centerX, room.height - joistH / 2 - layerOffsetY, z);
-    joist.material = structMat;
-    joist.isPickable = false;
-    shadowCasters.push(joist);
-    allMeshes.push(joist);
+    joistParts.push(joist);
   }
+  mergeArchitecturalMeshes(joistParts, `joist_${room.id}_merged`, allMeshes, {
+    material: structMat,
+    shadowCasters,
+  });
 }
 
 function buildBaffleSkylightCeiling(
@@ -822,6 +892,7 @@ function buildBaffleSkylightCeiling(
 
   const countZ = Math.max(2, Math.floor(room.depth / spacing));
   const stepZ = room.depth / countZ;
+  const baffleParts: Mesh[] = [];
   for (let i = 0; i <= countZ; i++) {
     const z = room.centerZ - room.depth / 2 + i * stepZ;
     const baffle = MeshBuilder.CreateBox(
@@ -830,11 +901,12 @@ function buildBaffleSkylightCeiling(
       scene,
     );
     baffle.position = new Vector3(room.centerX, h + baffleH / 2, z);
-    baffle.material = ceilingMat;
-    baffle.isPickable = false;
-    shadowCasters.push(baffle);
-    allMeshes.push(baffle);
+    baffleParts.push(baffle);
   }
+  mergeArchitecturalMeshes(baffleParts, `baffle_${room.id}_merged`, allMeshes, {
+    material: ceilingMat,
+    shadowCasters,
+  });
 }
 
 function buildRibbedLedCanopyCeiling(
@@ -863,6 +935,8 @@ function buildRibbedLedCanopyCeiling(
   const countX = Math.max(4, Math.floor(room.width / spacing));
   const stepX = room.width / countX;
 
+  const finParts: Mesh[] = [];
+  const ledParts: Mesh[] = [];
   for (let i = 0; i <= countX; i++) {
     const x = room.centerX - room.width / 2 + i * stepX;
     const rib = MeshBuilder.CreateBox(
@@ -871,10 +945,7 @@ function buildRibbedLedCanopyCeiling(
       scene,
     );
     rib.position = new Vector3(x, h + 0.11, room.centerZ);
-    rib.material = structMat;
-    rib.isPickable = false;
-    shadowCasters.push(rib);
-    allMeshes.push(rib);
+    finParts.push(rib);
 
     if (i < countX && i % 2 === 0) {
       const strip = MeshBuilder.CreateBox(
@@ -883,11 +954,16 @@ function buildRibbedLedCanopyCeiling(
         scene,
       );
       strip.position = new Vector3(x + stepX / 2, h + 0.22, room.centerZ);
-      strip.material = lensMat;
-      strip.isPickable = false;
-      allMeshes.push(strip);
+      ledParts.push(strip);
     }
   }
+  mergeArchitecturalMeshes(finParts, `ribbed_fin_${room.id}_merged`, allMeshes, {
+    material: structMat,
+    shadowCasters,
+  });
+  mergeArchitecturalMeshes(ledParts, `ribbed_led_${room.id}_merged`, allMeshes, {
+    material: lensMat,
+  });
 }
 
 function buildOculusSkyCeiling(
@@ -1110,6 +1186,7 @@ function buildFlatRecessedCeiling(
   const stepX = room.width / (cols + 1);
   const stepZ = room.depth / (rows + 1);
 
+  const downlightParts: Mesh[] = [];
   for (let cx = 1; cx <= cols; cx++) {
     for (let rz = 1; rz <= rows; rz++) {
       const disc = MeshBuilder.CreateDisc(`downlight_${room.id}_${cx}_${rz}`, { radius: 0.14, tessellation: 18 }, scene);
@@ -1119,11 +1196,12 @@ function buildFlatRecessedCeiling(
         room.centerZ - room.depth / 2 + rz * stepZ,
       );
       disc.rotation.x = -Math.PI / 2;
-      disc.material = lensMat;
-      disc.isPickable = false;
-      allMeshes.push(disc);
+      downlightParts.push(disc);
     }
   }
+  mergeArchitecturalMeshes(downlightParts, `downlight_${room.id}_merged`, allMeshes, {
+    material: lensMat,
+  });
 }
 
 function buildCofferedCeiling(
@@ -1595,6 +1673,7 @@ function buildTrackLightingFixtures(
           : 0.14;
   const fixtureMatrices: Matrix[] = [];
   const lensMatrices: Matrix[] = [];
+  const railParts: Mesh[] = [];
 
   for (const wall of walls) {
     if (!wall.isDisplayWall || wall.side === 'partition' || wall.length < 2.2) continue;
@@ -1615,9 +1694,7 @@ function buildTrackLightingFixtures(
     );
     rail.position = new Vector3(railX, railY, railZ);
     rail.rotation.y = wall.rotationY;
-    rail.material = trackMat;
-    rail.isPickable = false;
-    allMeshes.push(rail);
+    railParts.push(rail);
 
     const tangentX = Math.cos(wall.rotationY);
     const tangentZ = -Math.sin(wall.rotationY);
@@ -1636,9 +1713,7 @@ function buildTrackLightingFixtures(
           wall.height - rodH / 2,
           railZ + tangentZ * frac * railLen,
         );
-        rod.material = trackMat;
-        rod.isPickable = false;
-        allMeshes.push(rod);
+        railParts.push(rod);
       }
     }
 
@@ -1661,6 +1736,10 @@ function buildTrackLightingFixtures(
       );
     }
   }
+
+  mergeArchitecturalMeshes(railParts, 'track_rails_merged', allMeshes, {
+    material: trackMat,
+  });
 
   if (fixtureMatrices.length > 0) {
     const housingProto = MeshBuilder.CreateCylinder(

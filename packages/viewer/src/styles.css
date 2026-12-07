@@ -2563,3 +2563,21 @@ art-gallery {
     border-top: 1px solid color-mix(in srgb, var(--ag-text) 10%, transparent);
   }
 }
+
+/* Disable expensive per-frame compositor backdrop-filter readbacks over the live WebGL canvas on touch/mobile */
+@media (pointer: coarse), (max-width: 900px) {
+  .ag-hud,
+  .ag-toolbar,
+  .ag-hud-restore,
+  .ag-mp-panel,
+  .ag-ar-session-hud {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  .ag-hud,
+  .ag-toolbar,
+  .ag-hud-restore {
+    background: color-mix(in srgb, var(--ag-surface) 95%, transparent);
+  }
+}

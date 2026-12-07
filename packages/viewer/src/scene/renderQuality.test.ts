@@ -3,11 +3,15 @@ import {
   applyEngineRenderQuality,
   computeArtworkAnisotropy,
   computeHardwareScalingLevel,
+  computeSurfaceAnisotropy,
   configurePipelineAntialiasing,
   DEFAULT_PIPELINE_MSAA_SAMPLES,
   MAX_ARTWORK_ANISOTROPY_DESKTOP,
   MAX_ARTWORK_ANISOTROPY_MOBILE,
   MAX_DEVICE_PIXEL_RATIO,
+  MAX_DEVICE_PIXEL_RATIO_MOBILE,
+  MAX_SURFACE_ANISOTROPY_DESKTOP,
+  MAX_SURFACE_ANISOTROPY_MOBILE,
 } from './renderQuality.js';
 
 describe('renderQuality', () => {
@@ -58,5 +62,15 @@ describe('renderQuality', () => {
     expect(computeArtworkAnisotropy(16, true)).toBe(MAX_ARTWORK_ANISOTROPY_MOBILE);
     expect(computeArtworkAnisotropy(0, false)).toBe(1);
     expect(computeArtworkAnisotropy(Number.NaN, false)).toBe(1);
+  });
+
+  it('caps hardware scaling DPR and surface anisotropy more aggressively on mobile', () => {
+    expect(computeHardwareScalingLevel(3, true)).toBeCloseTo(1 / MAX_DEVICE_PIXEL_RATIO_MOBILE, 5);
+    expect(computeHardwareScalingLevel(2, true)).toBeCloseTo(1 / MAX_DEVICE_PIXEL_RATIO_MOBILE, 5);
+    expect(computeHardwareScalingLevel(1, true)).toBe(1);
+
+    expect(computeSurfaceAnisotropy(16, false)).toBe(MAX_SURFACE_ANISOTROPY_DESKTOP);
+    expect(computeSurfaceAnisotropy(16, true)).toBe(MAX_SURFACE_ANISOTROPY_MOBILE);
+    expect(computeSurfaceAnisotropy(0, true)).toBe(1);
   });
 });

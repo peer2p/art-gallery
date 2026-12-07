@@ -75,21 +75,25 @@ const TEST_PAINTING_PLACEMENT: ResolvedPlacement = {
 };
 
 describe('@art-gallery/viewer 3D builders & UI utils', () => {
-  it('builds a procedural 3D frame with 4 bars, matboard, and museum glass', () => {
+  it('builds a procedural 3D frame with merged bars, matboard, and museum glass, sharing materials across frames', () => {
     const engine = new NullEngine();
     const scene = new Scene(engine);
 
     const frameNode = buildProceduralFrame('test_frame', 1.4, 1.0, TEST_FRAME, scene);
     const childNames = frameNode.getChildMeshes().map((m) => m.name);
 
-    expect(childNames).toContain('test_frame_top');
-    expect(childNames).toContain('test_frame_bottom');
-    expect(childNames).toContain('test_frame_left');
-    expect(childNames).toContain('test_frame_right');
+    // All 4 mitered bars are merged into 1 single draw call
+    expect(childNames).toContain('test_frame_bars');
     expect(childNames).toContain('test_frame_matboard');
     expect(childNames).toContain('test_frame_glass');
     // Default paddingCm = 0 sits flush with no shadow backing
     expect(childNames).not.toContain('test_frame_shadow_backing');
+
+    // Second frame with identical spec reuses cached PBR materials
+    const frameNode2 = buildProceduralFrame('test_frame_2', 0.9, 0.7, TEST_FRAME, scene);
+    const bars1 = frameNode.getChildMeshes().find((m) => m.name === 'test_frame_bars');
+    const bars2 = frameNode2.getChildMeshes().find((m) => m.name === 'test_frame_2_bars');
+    expect(bars1?.material).toBe(bars2?.material);
 
     const paddedFrame = buildProceduralFrame(
       'padded_frame',
@@ -140,37 +144,32 @@ describe('@art-gallery/viewer 3D builders & UI utils', () => {
       scene,
     );
 
-    const ornateTop = ornateNode.getChildMeshes().find((m) => m.name === 'ornate_gold_top');
-    const flatTop = flatNode.getChildMeshes().find((m) => m.name === 'flat_frame_top');
-    expect(ornateTop).toBeDefined();
-    expect(flatTop).toBeDefined();
-    expect(ornateTop!.getTotalVertices()).toBeGreaterThan(flatTop!.getTotalVertices());
+    const ornateBars = ornateNode.getChildMeshes().find((m) => m.name === 'ornate_gold_bars');
+    const flatBars = flatNode.getChildMeshes().find((m) => m.name === 'flat_frame_bars');
+    expect(ornateBars).toBeDefined();
+    expect(flatBars).toBeDefined();
+    expect(ornateBars!.getTotalVertices()).toBeGreaterThan(flatBars!.getTotalVertices());
 
     // Verify full PBR material properties are propagated via createPbrMaterial
-    const mat = ornateTop!.material as PBRMaterial;
+    const mat = ornateBars!.material as PBRMaterial;
     expect(mat).toBeInstanceOf(PBRMaterial);
     expect(mat.metallic).toBeCloseTo(0.88, 3);
     expect(mat.roughness).toBeCloseTo(0.32, 3);
     expect(mat.clearCoat.isEnabled).toBe(true);
     expect(mat.clearCoat.intensity).toBeCloseTo(0.25, 3);
 
-    // Verify outward-facing +Z normals on front sculpted faces across all 4 bars
-    for (const suffix of ['top', 'right', 'bottom', 'left']) {
-      const bar = ornateNode.getChildMeshes().find((m) => m.name === `ornate_gold_${suffix}`);
-      expect(bar).toBeDefined();
-      const normals = bar!.getVerticesData(VertexBuffer.NormalKind);
-      expect(normals).toBeTruthy();
-      let hasPositiveZ = false;
-      for (let i = 2; i < normals!.length; i += 3) {
-        if (normals![i] > 0.5) {
-          hasPositiveZ = true;
-          break;
-        }
+    // Verify outward-facing +Z normals on front sculpted faces in the merged frame mesh
+    const normals = ornateBars!.getVerticesData(VertexBuffer.NormalKind);
+    expect(normals).toBeTruthy();
+    let positiveZCount = 0;
+    for (let i = 2; i < normals!.length; i += 3) {
+      if (normals![i] > 0.5) {
+        positiveZCount += 1;
       }
-      expect(hasPositiveZ).toBe(true);
     }
+    expect(positiveZCount).toBeGreaterThan(16);
 
-    // Verify beveled profile also builds cleanly
+    // Verify beveled profile also builds cleanly into 1 merged bars mesh
     const beveledNode = buildProceduralFrame(
       'beveled_frame',
       0.8,
@@ -178,7 +177,7 @@ describe('@art-gallery/viewer 3D builders & UI utils', () => {
       { ...goldOrnateFrame, profileShape: 'beveled' },
       scene,
     );
-    expect(beveledNode.getChildMeshes().length).toBe(4);
+    expect(beveledNode.getChildMeshes().length).toBe(1);
 
     scene.dispose();
     engine.dispose();
@@ -249,7 +248,7 @@ describe('@art-gallery/viewer 3D builders & UI utils', () => {
           !m.name.startsWith('sold_dot_') &&
           !m.name.startsWith('artwork_shadow_'),
       );
-    expect(physicalMeshes.length).toBeGreaterThanOrEqual(6);
+    expect(physicalMeshes.length).toBeGreaterThanOrEqual(4);
     for (const mesh of physicalMeshes) {
       expect(mesh.checkCollisions).toBe(true);
       expect(mesh.isPickable).toBe(true);
@@ -336,13 +335,13 @@ describe('@art-gallery/viewer 3D builders & UI utils', () => {
     expect(framedDot!.position.x).toBeCloseTo(1.4 / 2 + frameBorderM + 0.08, 4);
     expect(framedDot!.position.y).toBeCloseTo(-(1.0 / 2 + frameBorderM) + 0.04, 4);
 
-    // Ensure the dot sits strictly to the right of the right frame bar's outer edge
-    const rightBar = framedRoot.getChildMeshes().find((m) => m.name === 'frame_placement-sold-framed_right');
-    expect(rightBar).toBeDefined();
-    const rightPositions = rightBar!.getVerticesData(VertexBuffer.PositionKind)!;
+    // Ensure the dot sits strictly to the right of the merged frame's outer edge
+    const frameBars = framedRoot.getChildMeshes().find((m) => m.name === 'frame_placement-sold-framed_bars');
+    expect(frameBars).toBeDefined();
+    const framePositions = frameBars!.getVerticesData(VertexBuffer.PositionKind)!;
     let maxFrameX = -Infinity;
-    for (let i = 0; i < rightPositions.length; i += 3) {
-      if (rightPositions[i] > maxFrameX) maxFrameX = rightPositions[i];
+    for (let i = 0; i < framePositions.length; i += 3) {
+      if (framePositions[i] > maxFrameX) maxFrameX = framePositions[i];
     }
     expect(framedDot!.position.x - 0.018).toBeGreaterThan(maxFrameX);
 

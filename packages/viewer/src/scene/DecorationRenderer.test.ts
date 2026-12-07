@@ -95,7 +95,54 @@ describe('@art-gallery/viewer DecorationRenderer & distribution', () => {
         expect(pot && soil).toBeTruthy();
         expect(soil!.position.y).toBeGreaterThan(0.64);
       }
+      if (kind === 'round_bench') {
+        // Merged apron+6 legs, center inlay, and merged 4 cushions = 3 draw calls (down from 12)
+        expect(meshes.length).toBe(3);
+      }
+      if (kind === 'l_bench' || kind === 'wooden_bench') {
+        // All same-material blocks merged into 1 single draw call
+        expect(meshes.length).toBe(1);
+      }
     }
+
+    // Multiple instances of the same procedural decoration share cached PBR materials
+    const benchA = await renderDecorationInScene(
+      'bench_a',
+      {
+        id: 'dec_bench_a',
+        name: 'Bench A',
+        type: 'procedural',
+        proceduralKind: 'wooden_bench',
+        modelAssetUrl: null,
+        scale: 1,
+        alignX: 0.5,
+        alignZ: 0.5,
+        rotationYDeg: 0,
+      },
+      { x: 0, y: 0, z: 0 },
+      0,
+      1,
+      scene,
+    );
+    const benchB = await renderDecorationInScene(
+      'bench_b',
+      {
+        id: 'dec_bench_b',
+        name: 'Bench B',
+        type: 'procedural',
+        proceduralKind: 'wooden_bench',
+        modelAssetUrl: null,
+        scale: 1,
+        alignX: 0.5,
+        alignZ: 0.5,
+        rotationYDeg: 0,
+      },
+      { x: 2, y: 0, z: 0 },
+      0,
+      1,
+      scene,
+    );
+    expect(benchA.getChildMeshes()[0].material).toBe(benchB.getChildMeshes()[0].material);
 
     scene.dispose();
     engine.dispose();

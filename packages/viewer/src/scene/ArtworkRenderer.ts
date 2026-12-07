@@ -21,6 +21,26 @@ import { buildProceduralPedestal } from './PedestalBuilder.js';
 import { computeArtworkAnisotropy } from './renderQuality.js';
 import { buildArtworkTitleTextMesh } from './TextMeshBuilder.js';
 
+const artworkMaterialCache = new WeakMap<Scene, Map<string, PBRMaterial>>();
+
+function getSharedArtworkMaterial(
+  scene: Scene,
+  key: string,
+  factory: () => PBRMaterial,
+): PBRMaterial {
+  let cache = artworkMaterialCache.get(scene);
+  if (!cache) {
+    cache = new Map();
+    artworkMaterialCache.set(scene, cache);
+  }
+  let mat = cache.get(key);
+  if (!mat) {
+    mat = factory();
+    cache.set(key, mat);
+  }
+  return mat;
+}
+
 function createDemoArtTexture(
   name: string,
   title: string,
@@ -408,10 +428,14 @@ export async function renderPlacementInScene(
     canvasBacking.receiveShadows = true;
     canvasBacking.parent = root;
 
-    const backingMat = new PBRMaterial(`artwork_backing_mat_${artwork.id}`, scene);
-    backingMat.albedoColor = Color3.FromHexString(artwork.canvasColor || '#e6e2d8');
-    backingMat.roughness = 0.88;
-    backingMat.metallic = 0;
+    const canvasHex = (artwork.canvasColor || '#e6e2d8').toLowerCase();
+    const backingMat = getSharedArtworkMaterial(scene, `backing:${canvasHex}`, () => {
+      const mat = new PBRMaterial(`artwork_backing_mat_${canvasHex}`, scene);
+      mat.albedoColor = Color3.FromHexString(canvasHex);
+      mat.roughness = 0.88;
+      mat.metallic = 0;
+      return mat;
+    });
     canvasBacking.material = backingMat;
 
     // Front artwork surface sits flush with the open-front backing rim facing +Z (rotation.y = Math.PI)
@@ -500,11 +524,14 @@ export async function renderPlacementInScene(
       const dot = MeshBuilder.CreateDisc(`sold_dot_${artwork.id}`, { radius: 0.018 }, scene);
       dot.position = new Vector3(w / 2 + frameBorderM + 0.08, -(h / 2 + frameBorderM) + 0.04, 0.005);
       dot.rotation.y = Math.PI;
-      const dotMat = new PBRMaterial(`sold_dot_mat_${artwork.id}`, scene);
-      dotMat.albedoColor = Color3.FromHexString('#dc2626');
-      dotMat.emissiveColor = Color3.FromHexString('#991b1b');
-      dotMat.roughness = 0.4;
-      dotMat.metallic = 0;
+      const dotMat = getSharedArtworkMaterial(scene, 'sold_dot_mat', () => {
+        const mat = new PBRMaterial('sold_dot_shared_mat', scene);
+        mat.albedoColor = Color3.FromHexString('#dc2626');
+        mat.emissiveColor = Color3.FromHexString('#991b1b');
+        mat.roughness = 0.4;
+        mat.metallic = 0;
+        return mat;
+      });
       dot.material = dotMat;
       dot.parent = root;
     }

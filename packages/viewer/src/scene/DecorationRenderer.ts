@@ -154,14 +154,65 @@ function createRingSectorMesh(
 
   const normals: number[] = [];
   VertexData.ComputeNormals(positions, indices, normals);
+  const uvs = new Float32Array((positions.length / 3) * 2);
   const vd = new VertexData();
   vd.positions = positions;
   vd.indices = indices;
   vd.normals = normals;
+  vd.uvs = uvs;
 
   const mesh = new Mesh(name, scene);
   vd.applyToMesh(mesh);
   return mesh;
+}
+
+const proceduralDecMatCache = new WeakMap<Scene, Map<string, PBRMaterial>>();
+
+function getSharedDecMat(
+  scene: Scene,
+  key: string,
+  factory: () => PBRMaterial,
+): PBRMaterial {
+  let cache = proceduralDecMatCache.get(scene);
+  if (!cache) {
+    cache = new Map();
+    proceduralDecMatCache.set(scene, cache);
+  }
+  let mat = cache.get(key);
+  if (!mat) {
+    mat = factory();
+    cache.set(key, mat);
+  }
+  return mat;
+}
+
+function mergeDecorationParts(
+  parts: Mesh[],
+  mergedName: string,
+  material: PBRMaterial,
+  parent: TransformNode,
+): void {
+  if (parts.length === 0) return;
+  if (parts.length === 1) {
+    parts[0].name = mergedName;
+    parts[0].material = material;
+    parts[0].parent = parent;
+    return;
+  }
+  for (const part of parts) {
+    part.computeWorldMatrix(true);
+  }
+  const merged = Mesh.MergeMeshes(parts, true, true, undefined, false, false);
+  if (merged) {
+    merged.name = mergedName;
+    merged.material = material;
+    merged.parent = parent;
+  } else {
+    for (const part of parts) {
+      part.material = material;
+      part.parent = parent;
+    }
+  }
 }
 
 function buildProceduralDecorationMeshes(
@@ -171,20 +222,29 @@ function buildProceduralDecorationMeshes(
   scene: Scene,
 ): void {
   if (kind === 'plant_pot') {
-    const potMat = new PBRMaterial(`${name}_pot_mat`, scene);
-    potMat.albedoColor = Color3.FromHexString('#e5e5e0');
-    potMat.roughness = 0.72;
-    potMat.metallic = 0.02;
+    const potMat = getSharedDecMat(scene, 'plant_pot_pot', () => {
+      const m = new PBRMaterial('shared_plant_pot_mat', scene);
+      m.albedoColor = Color3.FromHexString('#e5e5e0');
+      m.roughness = 0.72;
+      m.metallic = 0.02;
+      return m;
+    });
 
-    const soilMat = new PBRMaterial(`${name}_soil_mat`, scene);
-    soilMat.albedoColor = Color3.FromHexString('#3b2f26');
-    soilMat.roughness = 0.95;
-    soilMat.metallic = 0;
+    const soilMat = getSharedDecMat(scene, 'plant_pot_soil', () => {
+      const m = new PBRMaterial('shared_plant_soil_mat', scene);
+      m.albedoColor = Color3.FromHexString('#3b2f26');
+      m.roughness = 0.95;
+      m.metallic = 0;
+      return m;
+    });
 
-    const foliageMat = new PBRMaterial(`${name}_foliage_mat`, scene);
-    foliageMat.albedoColor = Color3.FromHexString('#3f6246');
-    foliageMat.roughness = 0.75;
-    foliageMat.metallic = 0;
+    const foliageMat = getSharedDecMat(scene, 'plant_pot_foliage', () => {
+      const m = new PBRMaterial('shared_plant_foliage_mat', scene);
+      m.albedoColor = Color3.FromHexString('#3f6246');
+      m.roughness = 0.75;
+      m.metallic = 0;
+      return m;
+    });
 
     const pot = MeshBuilder.CreateCylinder(`${name}_pot`, { diameterTop: 0.62, diameterBottom: 0.46, height: 0.65, tessellation: 24 }, scene);
     pot.position.y = 0.325;
@@ -199,26 +259,30 @@ function buildProceduralDecorationMeshes(
     const crown = MeshBuilder.CreateSphere(`${name}_crown_main`, { diameter: 0.72, segments: 12 }, scene);
     crown.position = new Vector3(0, 1.05, 0);
     crown.scaling = new Vector3(1, 1.25, 1);
-    crown.material = foliageMat;
-    crown.parent = root;
 
     const side = MeshBuilder.CreateSphere(`${name}_crown_side`, { diameter: 0.46, segments: 10 }, scene);
     side.position = new Vector3(0.24, 0.9, 0.14);
-    side.material = foliageMat;
-    side.parent = root;
+
+    mergeDecorationParts([crown, side], `${name}_foliage`, foliageMat, root);
     return;
   }
 
   if (kind === 'info_kiosk') {
-    const bodyMat = new PBRMaterial(`${name}_body_mat`, scene);
-    bodyMat.albedoColor = Color3.FromHexString('#f4f4f5');
-    bodyMat.roughness = 0.5;
-    bodyMat.metallic = 0.05;
+    const bodyMat = getSharedDecMat(scene, 'info_kiosk_body', () => {
+      const m = new PBRMaterial('shared_info_kiosk_body_mat', scene);
+      m.albedoColor = Color3.FromHexString('#f4f4f5');
+      m.roughness = 0.5;
+      m.metallic = 0.05;
+      return m;
+    });
 
-    const panelMat = new PBRMaterial(`${name}_panel_mat`, scene);
-    panelMat.albedoColor = Color3.FromHexString('#18181b');
-    panelMat.roughness = 0.25;
-    panelMat.metallic = 0.3;
+    const panelMat = getSharedDecMat(scene, 'info_kiosk_panel', () => {
+      const m = new PBRMaterial('shared_info_kiosk_panel_mat', scene);
+      m.albedoColor = Color3.FromHexString('#18181b');
+      m.roughness = 0.25;
+      m.metallic = 0.3;
+      return m;
+    });
 
     const base = MeshBuilder.CreateBox(`${name}_base`, { width: 0.5, height: 1.05, depth: 0.35 }, scene);
     base.position.y = 0.525;
@@ -234,47 +298,59 @@ function buildProceduralDecorationMeshes(
   }
 
   if (kind === 'sculpture_platform') {
-    const deckMat = new PBRMaterial(`${name}_deck_mat`, scene);
-    deckMat.albedoColor = Color3.FromHexString('#f5f4f0');
-    deckMat.roughness = 0.65;
-    deckMat.metallic = 0.02;
+    const deckMat = getSharedDecMat(scene, 'sculpture_platform_deck', () => {
+      const m = new PBRMaterial('shared_sculpture_platform_deck_mat', scene);
+      m.albedoColor = Color3.FromHexString('#f5f4f0');
+      m.roughness = 0.65;
+      m.metallic = 0.02;
+      return m;
+    });
 
-    const ribMat = new PBRMaterial(`${name}_rib_mat`, scene);
-    ribMat.albedoColor = Color3.FromHexString('#c8a97e');
-    ribMat.roughness = 0.6;
-    ribMat.metallic = 0;
+    const ribMat = getSharedDecMat(scene, 'sculpture_platform_rib', () => {
+      const m = new PBRMaterial('shared_sculpture_platform_rib_mat', scene);
+      m.albedoColor = Color3.FromHexString('#c8a97e');
+      m.roughness = 0.6;
+      m.metallic = 0;
+      return m;
+    });
 
     const deck = MeshBuilder.CreateBox(`${name}_deck`, { width: 3.4, height: 0.08, depth: 2.0 }, scene);
     deck.position.y = 0.44;
     deck.material = deckMat;
     deck.parent = root;
 
+    const ribParts: Mesh[] = [];
     for (let i = -3; i <= 3; i++) {
       const rib = MeshBuilder.CreateBox(`${name}_rib_${i}`, { width: 0.06, height: 0.4, depth: 1.84 }, scene);
       rib.position = new Vector3(i * 0.48, 0.2, 0);
-      rib.material = ribMat;
-      rib.parent = root;
+      ribParts.push(rib);
     }
 
     const spine = MeshBuilder.CreateBox(`${name}_spine`, { width: 3.2, height: 0.36, depth: 0.08 }, scene);
     spine.position.y = 0.2;
-    spine.material = ribMat;
-    spine.parent = root;
+    ribParts.push(spine);
+    mergeDecorationParts(ribParts, `${name}_ribs`, ribMat, root);
     return;
   }
 
   if (kind === 'display_vitrine') {
-    const plinthMat = new PBRMaterial(`${name}_plinth_mat`, scene);
-    plinthMat.albedoColor = Color3.FromHexString('#f4f4f2');
-    plinthMat.roughness = 0.72;
-    plinthMat.metallic = 0;
+    const plinthMat = getSharedDecMat(scene, 'display_vitrine_plinth', () => {
+      const m = new PBRMaterial('shared_display_vitrine_plinth_mat', scene);
+      m.albedoColor = Color3.FromHexString('#f4f4f2');
+      m.roughness = 0.72;
+      m.metallic = 0;
+      return m;
+    });
 
-    const glassMat = new PBRMaterial(`${name}_glass_mat`, scene);
-    glassMat.albedoColor = Color3.FromHexString('#e8f4f8');
-    glassMat.roughness = 0.08;
-    glassMat.metallic = 0.1;
-    glassMat.alpha = 0.28;
-    glassMat.transparencyMode = PBRMaterial.PBRMATERIAL_ALPHABLEND;
+    const glassMat = getSharedDecMat(scene, 'display_vitrine_glass', () => {
+      const m = new PBRMaterial('shared_display_vitrine_glass_mat', scene);
+      m.albedoColor = Color3.FromHexString('#e8f4f8');
+      m.roughness = 0.08;
+      m.metallic = 0.1;
+      m.alpha = 0.28;
+      m.transparencyMode = PBRMaterial.PBRMATERIAL_ALPHABLEND;
+      return m;
+    });
 
     const plinth = MeshBuilder.CreateBox(`${name}_plinth`, { width: 0.9, height: 0.95, depth: 0.9 }, scene);
     plinth.position.y = 0.475;
@@ -289,18 +365,24 @@ function buildProceduralDecorationMeshes(
   }
 
   if (kind === 'reception_desk') {
-    const bodyMat = new PBRMaterial(`${name}_desk_mat`, scene);
-    bodyMat.albedoColor = Color3.FromHexString('#f8f8f6');
-    bodyMat.roughness = 0.25;
-    bodyMat.metallic = 0.05;
-    bodyMat.clearCoat.isEnabled = true;
-    bodyMat.clearCoat.intensity = 0.45;
-    bodyMat.clearCoat.roughness = 0.14;
+    const bodyMat = getSharedDecMat(scene, 'reception_desk_body', () => {
+      const m = new PBRMaterial('shared_reception_desk_mat', scene);
+      m.albedoColor = Color3.FromHexString('#f8f8f6');
+      m.roughness = 0.25;
+      m.metallic = 0.05;
+      m.clearCoat.isEnabled = true;
+      m.clearCoat.intensity = 0.45;
+      m.clearCoat.roughness = 0.14;
+      return m;
+    });
 
-    const kickMat = new PBRMaterial(`${name}_kick_mat`, scene);
-    kickMat.albedoColor = Color3.FromHexString('#3f3f46');
-    kickMat.roughness = 0.55;
-    kickMat.metallic = 0.2;
+    const kickMat = getSharedDecMat(scene, 'reception_desk_kick', () => {
+      const m = new PBRMaterial('shared_reception_kick_mat', scene);
+      m.albedoColor = Color3.FromHexString('#3f3f46');
+      m.roughness = 0.55;
+      m.metallic = 0.2;
+      return m;
+    });
 
     const kick = MeshBuilder.CreateBox(`${name}_kick`, { width: 2.32, height: 0.1, depth: 0.78 }, scene);
     kick.position.y = 0.05;
@@ -309,37 +391,52 @@ function buildProceduralDecorationMeshes(
 
     const mainBody = MeshBuilder.CreateBox(`${name}_body`, { width: 2.4, height: 0.9, depth: 0.85 }, scene);
     mainBody.position.y = 0.55;
-    mainBody.material = bodyMat;
-    mainBody.parent = root;
 
     const upperCounter = MeshBuilder.CreateBox(`${name}_counter`, { width: 1.5, height: 0.18, depth: 0.36 }, scene);
     upperCounter.position = new Vector3(-0.35, 1.09, -0.24);
-    upperCounter.material = bodyMat;
-    upperCounter.parent = root;
+
+    mergeDecorationParts([mainBody, upperCounter], `${name}_body`, bodyMat, root);
     return;
   }
 
   if (kind === 'round_bench') {
-    const woodFrameMat = new PBRMaterial(`${name}_wood_frame_mat`, scene);
-    woodFrameMat.albedoColor = Color3.FromHexString('#c59b6d');
-    woodFrameMat.roughness = 0.56;
-    woodFrameMat.metallic = 0.02;
+    const woodFrameMat = getSharedDecMat(scene, 'round_bench_wood_frame', () => {
+      const m = new PBRMaterial('shared_round_bench_wood_frame_mat', scene);
+      m.albedoColor = Color3.FromHexString('#c59b6d');
+      m.roughness = 0.56;
+      m.metallic = 0.02;
+      return m;
+    });
 
-    const woodInlayMat = new PBRMaterial(`${name}_wood_inlay_mat`, scene);
-    woodInlayMat.albedoColor = Color3.FromHexString('#d2ad80');
-    woodInlayMat.roughness = 0.52;
-    woodInlayMat.metallic = 0.02;
+    const woodInlayMat = getSharedDecMat(scene, 'round_bench_wood_inlay', () => {
+      const m = new PBRMaterial('shared_round_bench_wood_inlay_mat', scene);
+      m.albedoColor = Color3.FromHexString('#d2ad80');
+      m.roughness = 0.52;
+      m.metallic = 0.02;
+      return m;
+    });
 
-    const cushionMat = new PBRMaterial(`${name}_cushion_mat`, scene);
-    cushionMat.albedoColor = Color3.FromHexString('#3d2b24');
-    cushionMat.roughness = 0.64;
-    cushionMat.metallic = 0.02;
+    const cushionMat = getSharedDecMat(scene, 'round_bench_cushion', () => {
+      const m = new PBRMaterial('shared_round_bench_cushion_mat', scene);
+      m.albedoColor = Color3.FromHexString('#3d2b24');
+      m.roughness = 0.64;
+      m.metallic = 0.02;
+      return m;
+    });
 
-    // Outer wooden ring apron
+    // Outer wooden ring apron + 6 sturdy wooden legs merged into 1 mesh
+    const frameParts: Mesh[] = [];
     const apron = createRingSectorMesh(`${name}_apron`, 0.56, 1.05, 0.09, 0, Math.PI * 2, 40, scene);
     apron.position.y = 0.295;
-    apron.material = woodFrameMat;
-    apron.parent = root;
+    frameParts.push(apron);
+
+    for (let i = 0; i < 6; i++) {
+      const angle = (i / 6) * Math.PI * 2;
+      const leg = MeshBuilder.CreateCylinder(`${name}_leg_${i}`, { diameterTop: 0.08, diameterBottom: 0.065, height: 0.26, tessellation: 14 }, scene);
+      leg.position = new Vector3(Math.cos(angle) * 0.94, 0.13, Math.sin(angle) * 0.94);
+      frameParts.push(leg);
+    }
+    mergeDecorationParts(frameParts, `${name}_frame`, woodFrameMat, root);
 
     // Central circular wooden inlay table
     const centerInlay = MeshBuilder.CreateCylinder(`${name}_center_inlay`, { diameter: 1.14, height: 0.06, tessellation: 32 }, scene);
@@ -347,35 +444,30 @@ function buildProceduralDecorationMeshes(
     centerInlay.material = woodInlayMat;
     centerInlay.parent = root;
 
-    // 6 sturdy wooden legs around the outer ring
-    for (let i = 0; i < 6; i++) {
-      const angle = (i / 6) * Math.PI * 2;
-      const leg = MeshBuilder.CreateCylinder(`${name}_leg_${i}`, { diameterTop: 0.08, diameterBottom: 0.065, height: 0.26, tessellation: 14 }, scene);
-      leg.position = new Vector3(Math.cos(angle) * 0.94, 0.13, Math.sin(angle) * 0.94);
-      leg.material = woodFrameMat;
-      leg.parent = root;
-    }
-
-    // 4 curved upholstered cushion quadrants with clean radial gaps
+    // 4 curved upholstered cushion quadrants merged into 1 mesh
     const gapRad = 0.07;
+    const cushionParts: Mesh[] = [];
     for (let q = 0; q < 4; q++) {
       const startA = q * (Math.PI / 2) + gapRad;
       const endA = (q + 1) * (Math.PI / 2) - gapRad;
       const cushion = createRingSectorMesh(`${name}_cushion_${q}`, 0.54, 1.07, 0.11, startA, endA, 12, scene);
       cushion.position.y = 0.395;
-      cushion.material = cushionMat;
-      cushion.parent = root;
+      cushionParts.push(cushion);
     }
+    mergeDecorationParts(cushionParts, `${name}_cushions`, cushionMat, root);
     return;
   }
 
   if (kind === 'l_bench') {
-    const monolithMat = new PBRMaterial(`${name}_monolith_mat`, scene);
-    monolithMat.albedoColor = Color3.FromHexString('#f1f0ec');
-    monolithMat.roughness = 0.68;
-    monolithMat.metallic = 0.02;
+    const monolithMat = getSharedDecMat(scene, 'l_bench_monolith', () => {
+      const m = new PBRMaterial('shared_l_bench_monolith_mat', scene);
+      m.albedoColor = Color3.FromHexString('#f1f0ec');
+      m.roughness = 0.68;
+      m.metallic = 0.02;
+      return m;
+    });
 
-    // Monolithic L-shaped architectural bench/counter (non-overlapping blocks for clean shading)
+    // Monolithic L-shaped architectural bench/counter merged into 1 mesh
     const backH = 0.92;
     const backT = 0.22;
     const seatH = 0.48;
@@ -383,80 +475,88 @@ function buildProceduralDecorationMeshes(
     const totalW = 2.6;
     const totalD = 2.0;
 
-    // Outer tall backrest along the long arm (-Z edge)
     const backLong = MeshBuilder.CreateBox(`${name}_back_long`, { width: totalW, height: backH, depth: backT }, scene);
     backLong.position = new Vector3(0, backH / 2, -totalD / 2 + backT / 2);
-    backLong.material = monolithMat;
-    backLong.parent = root;
 
-    // Outer tall return wall along the short arm (+X edge)
     const backShortD = totalD - backT;
     const backShort = MeshBuilder.CreateBox(`${name}_back_short`, { width: backT, height: backH, depth: backShortD }, scene);
     backShort.position = new Vector3(totalW / 2 - backT / 2, backH / 2, backT / 2);
-    backShort.material = monolithMat;
-    backShort.parent = root;
 
-    // Inner lower monolithic bench along the long arm
     const seatLongW = totalW - backT;
     const seatLong = MeshBuilder.CreateBox(`${name}_seat_long`, { width: seatLongW, height: seatH, depth: seatD }, scene);
     seatLong.position = new Vector3(-backT / 2, seatH / 2, -totalD / 2 + backT + seatD / 2);
-    seatLong.material = monolithMat;
-    seatLong.parent = root;
 
-    // Inner lower monolithic bench along the short arm
     const seatShortD = totalD - backT - seatD;
     const seatShort = MeshBuilder.CreateBox(`${name}_seat_short`, { width: seatD, height: seatH, depth: seatShortD }, scene);
     seatShort.position = new Vector3(totalW / 2 - backT - seatD / 2, seatH / 2, -totalD / 2 + backT + seatD + seatShortD / 2);
-    seatShort.material = monolithMat;
-    seatShort.parent = root;
+
+    mergeDecorationParts([backLong, backShort, seatLong, seatShort], `${name}_monolith`, monolithMat, root);
     return;
   }
 
   if (kind === 'wooden_bench') {
-    const oakMat = new PBRMaterial(`${name}_oak_mat`, scene);
-    oakMat.albedoColor = Color3.FromHexString('#c89f70');
-    oakMat.roughness = 0.54;
-    oakMat.metallic = 0.02;
+    const oakMat = getSharedDecMat(scene, 'wooden_bench_oak', () => {
+      const m = new PBRMaterial('shared_wooden_bench_oak_mat', scene);
+      m.albedoColor = Color3.FromHexString('#c89f70');
+      m.roughness = 0.54;
+      m.metallic = 0.02;
+      return m;
+    });
 
+    const parts: Mesh[] = [];
     const top = MeshBuilder.CreateBox(`${name}_top`, { width: 1.8, height: 0.07, depth: 0.52 }, scene);
     top.position.y = 0.415;
-    top.material = oakMat;
-    top.parent = root;
+    parts.push(top);
 
     for (const sign of [-1, 1]) {
       const leg = MeshBuilder.CreateBox(`${name}_leg_${sign > 0 ? 'r' : 'l'}`, { width: 0.12, height: 0.38, depth: 0.44 }, scene);
       leg.position = new Vector3(sign * 0.66, 0.19, 0);
-      leg.material = oakMat;
-      leg.parent = root;
+      parts.push(leg);
     }
+    mergeDecorationParts(parts, `${name}_bench`, oakMat, root);
     return;
   }
 
   if (kind === 'planter_box') {
-    const boxMat = new PBRMaterial(`${name}_box_mat`, scene);
-    boxMat.albedoColor = Color3.FromHexString('#b88e5e');
-    boxMat.roughness = 0.6;
-    boxMat.metallic = 0.02;
+    const boxMat = getSharedDecMat(scene, 'planter_box_wood', () => {
+      const m = new PBRMaterial('shared_planter_box_mat', scene);
+      m.albedoColor = Color3.FromHexString('#b88e5e');
+      m.roughness = 0.6;
+      m.metallic = 0.02;
+      return m;
+    });
 
-    const kickMat = new PBRMaterial(`${name}_kick_mat`, scene);
-    kickMat.albedoColor = Color3.FromHexString('#2e2924');
-    kickMat.roughness = 0.8;
-    kickMat.metallic = 0.05;
+    const kickMat = getSharedDecMat(scene, 'planter_box_kick', () => {
+      const m = new PBRMaterial('shared_planter_kick_mat', scene);
+      m.albedoColor = Color3.FromHexString('#2e2924');
+      m.roughness = 0.8;
+      m.metallic = 0.05;
+      return m;
+    });
 
-    const soilMat = new PBRMaterial(`${name}_soil_mat`, scene);
-    soilMat.albedoColor = Color3.FromHexString('#3b2f26');
-    soilMat.roughness = 0.95;
-    soilMat.metallic = 0;
+    const soilMat = getSharedDecMat(scene, 'plant_pot_soil', () => {
+      const m = new PBRMaterial('shared_plant_soil_mat', scene);
+      m.albedoColor = Color3.FromHexString('#3b2f26');
+      m.roughness = 0.95;
+      m.metallic = 0;
+      return m;
+    });
 
-    const foliageDark = new PBRMaterial(`${name}_foliage_dark_mat`, scene);
-    foliageDark.albedoColor = Color3.FromHexString('#315235');
-    foliageDark.roughness = 0.78;
-    foliageDark.metallic = 0;
+    const foliageDark = getSharedDecMat(scene, 'planter_box_foliage_dark', () => {
+      const m = new PBRMaterial('shared_planter_foliage_dark_mat', scene);
+      m.albedoColor = Color3.FromHexString('#315235');
+      m.roughness = 0.78;
+      m.metallic = 0;
+      return m;
+    });
 
-    const foliageLight = new PBRMaterial(`${name}_foliage_light_mat`, scene);
-    foliageLight.albedoColor = Color3.FromHexString('#487049');
-    foliageLight.roughness = 0.75;
-    foliageLight.metallic = 0;
+    const foliageLight = getSharedDecMat(scene, 'planter_box_foliage_light', () => {
+      const m = new PBRMaterial('shared_planter_foliage_light_mat', scene);
+      m.albedoColor = Color3.FromHexString('#487049');
+      m.roughness = 0.75;
+      m.metallic = 0;
+      return m;
+    });
 
     const kick = MeshBuilder.CreateBox(`${name}_kick`, { width: 1.44, height: 0.05, depth: 0.49 }, scene);
     kick.position.y = 0.025;
@@ -480,76 +580,92 @@ function buildProceduralDecorationMeshes(
       { x: 0.28, z: 0.04, d: 0.4, sy: 1.05, light: true },
       { x: 0.5, z: -0.02, d: 0.34, sy: 0.9, light: false },
     ];
+    const darkShrubs: Mesh[] = [];
+    const lightShrubs: Mesh[] = [];
     shrubSpecs.forEach((s, idx) => {
       const shrub = MeshBuilder.CreateSphere(`${name}_shrub_${idx}`, { diameter: s.d, segments: 10 }, scene);
       shrub.position = new Vector3(s.x, 0.42 + (s.d * s.sy) * 0.38, s.z);
       shrub.scaling = new Vector3(1, s.sy, 0.95);
-      shrub.material = s.light ? foliageLight : foliageDark;
-      shrub.parent = root;
+      if (s.light) lightShrubs.push(shrub);
+      else darkShrubs.push(shrub);
     });
+    mergeDecorationParts(darkShrubs, `${name}_shrubs_dark`, foliageDark, root);
+    mergeDecorationParts(lightShrubs, `${name}_shrubs_light`, foliageLight, root);
     return;
   }
 
   if (kind === 'sculpture_pedestal') {
-    const plinthMat = new PBRMaterial(`${name}_plinth_mat`, scene);
-    plinthMat.albedoColor = Color3.FromHexString('#f3f2ee');
-    plinthMat.roughness = 0.65;
-    plinthMat.metallic = 0.02;
+    const plinthMat = getSharedDecMat(scene, 'sculpture_pedestal_plinth', () => {
+      const m = new PBRMaterial('shared_sculpture_pedestal_plinth_mat', scene);
+      m.albedoColor = Color3.FromHexString('#f3f2ee');
+      m.roughness = 0.65;
+      m.metallic = 0.02;
+      return m;
+    });
 
-    const kickMat = new PBRMaterial(`${name}_kick_mat`, scene);
-    kickMat.albedoColor = Color3.FromHexString('#27272a');
-    kickMat.roughness = 0.8;
-    kickMat.metallic = 0.05;
+    const kickMat = getSharedDecMat(scene, 'sculpture_pedestal_kick', () => {
+      const m = new PBRMaterial('shared_sculpture_pedestal_kick_mat', scene);
+      m.albedoColor = Color3.FromHexString('#27272a');
+      m.roughness = 0.8;
+      m.metallic = 0.05;
+      return m;
+    });
 
-    const bronzeMat = new PBRMaterial(`${name}_bronze_mat`, scene);
-    bronzeMat.albedoColor = Color3.FromHexString('#9b7a4c');
-    bronzeMat.roughness = 0.28;
-    bronzeMat.metallic = 0.86;
+    const bronzeMat = getSharedDecMat(scene, 'sculpture_pedestal_bronze', () => {
+      const m = new PBRMaterial('shared_sculpture_pedestal_bronze_mat', scene);
+      m.albedoColor = Color3.FromHexString('#9b7a4c');
+      m.roughness = 0.28;
+      m.metallic = 0.86;
+      return m;
+    });
 
     const kick = MeshBuilder.CreateBox(`${name}_kick`, { width: 0.61, height: 0.04, depth: 0.61 }, scene);
     kick.position.y = 0.02;
-    kick.material = kickMat;
-    kick.parent = root;
-
-    const plinth = MeshBuilder.CreateBox(`${name}_plinth`, { width: 0.65, height: 1.0, depth: 0.65 }, scene);
-    plinth.position.y = 0.54;
-    plinth.material = plinthMat;
-    plinth.parent = root;
 
     const basePlate = MeshBuilder.CreateBox(`${name}_sculp_base`, { width: 0.36, height: 0.04, depth: 0.36 }, scene);
     basePlate.position.y = 1.06;
-    basePlate.material = kickMat;
-    basePlate.parent = root;
+    mergeDecorationParts([kick, basePlate], `${name}_kick`, kickMat, root);
+
+    const plinth = MeshBuilder.CreateBox(`${name}_plinth`, { width: 0.65, height: 1.0, depth: 0.65 }, scene);
+    plinth.position.y = 0.54;
+
+    const orb = MeshBuilder.CreateSphere(`${name}_sculp_orb`, { diameter: 0.18, segments: 16 }, scene);
+    orb.position = new Vector3(0.04, 1.32, -0.02);
+    mergeDecorationParts([plinth, orb], `${name}_plinth`, plinthMat, root);
 
     const torus = MeshBuilder.CreateTorus(`${name}_sculp_ring`, { diameter: 0.42, thickness: 0.075, tessellation: 28 }, scene);
     torus.position = new Vector3(0, 1.32, 0);
     torus.rotation = new Vector3(Math.PI / 2.4, 0.35, 0.2);
     torus.material = bronzeMat;
     torus.parent = root;
-
-    const orb = MeshBuilder.CreateSphere(`${name}_sculp_orb`, { diameter: 0.18, segments: 16 }, scene);
-    orb.position = new Vector3(0.04, 1.32, -0.02);
-    orb.material = plinthMat;
-    orb.parent = root;
     return;
   }
 
   if (kind === 'floor_lamp') {
-    const baseMat = new PBRMaterial(`${name}_base_mat`, scene);
-    baseMat.albedoColor = Color3.FromHexString('#d6d3cd');
-    baseMat.roughness = 0.35;
-    baseMat.metallic = 0.04;
+    const baseMat = getSharedDecMat(scene, 'floor_lamp_base', () => {
+      const m = new PBRMaterial('shared_floor_lamp_base_mat', scene);
+      m.albedoColor = Color3.FromHexString('#d6d3cd');
+      m.roughness = 0.35;
+      m.metallic = 0.04;
+      return m;
+    });
 
-    const stemMat = new PBRMaterial(`${name}_stem_mat`, scene);
-    stemMat.albedoColor = Color3.FromHexString('#27272a');
-    stemMat.roughness = 0.3;
-    stemMat.metallic = 0.85;
+    const stemMat = getSharedDecMat(scene, 'floor_lamp_stem', () => {
+      const m = new PBRMaterial('shared_floor_lamp_stem_mat', scene);
+      m.albedoColor = Color3.FromHexString('#27272a');
+      m.roughness = 0.3;
+      m.metallic = 0.85;
+      return m;
+    });
 
-    const shadeMat = new PBRMaterial(`${name}_shade_mat`, scene);
-    shadeMat.albedoColor = Color3.FromHexString('#f5efe6');
-    shadeMat.emissiveColor = Color3.FromHexString('#ffe4bd').scale(0.45);
-    shadeMat.roughness = 0.8;
-    shadeMat.metallic = 0;
+    const shadeMat = getSharedDecMat(scene, 'floor_lamp_shade', () => {
+      const m = new PBRMaterial('shared_floor_lamp_shade_mat', scene);
+      m.albedoColor = Color3.FromHexString('#f5efe6');
+      m.emissiveColor = Color3.FromHexString('#ffe4bd').scale(0.45);
+      m.roughness = 0.8;
+      m.metallic = 0;
+      return m;
+    });
 
     const base = MeshBuilder.CreateCylinder(`${name}_base`, { diameter: 0.38, height: 0.05, tessellation: 24 }, scene);
     base.position.y = 0.025;
@@ -569,15 +685,21 @@ function buildProceduralDecorationMeshes(
   }
 
   // Default: museum_bench
-  const leatherMat = new PBRMaterial(`${name}_leather_mat`, scene);
-  leatherMat.albedoColor = Color3.FromHexString('#27272a');
-  leatherMat.roughness = 0.65;
-  leatherMat.metallic = 0.02;
+  const leatherMat = getSharedDecMat(scene, 'museum_bench_leather', () => {
+    const m = new PBRMaterial('shared_museum_bench_leather_mat', scene);
+    m.albedoColor = Color3.FromHexString('#27272a');
+    m.roughness = 0.65;
+    m.metallic = 0.02;
+    return m;
+  });
 
-  const chromeMat = new PBRMaterial(`${name}_chrome_mat`, scene);
-  chromeMat.albedoColor = Color3.FromHexString('#d4d4d8');
-  chromeMat.roughness = 0.2;
-  chromeMat.metallic = 0.9;
+  const chromeMat = getSharedDecMat(scene, 'museum_bench_chrome', () => {
+    const m = new PBRMaterial('shared_museum_bench_chrome_mat', scene);
+    m.albedoColor = Color3.FromHexString('#d4d4d8');
+    m.roughness = 0.2;
+    m.metallic = 0.9;
+    return m;
+  });
 
   const seat = MeshBuilder.CreateBox(`${name}_seat`, { width: 1.8, height: 0.24, depth: 0.75 }, scene);
   seat.position.y = 0.34;
@@ -590,13 +712,14 @@ function buildProceduralDecorationMeshes(
     [-0.76, 0.27],
     [0.76, 0.27],
   ];
+  const legParts: Mesh[] = [];
   for (let i = 0; i < legOffsets.length; i++) {
     const [lx, lz] = legOffsets[i];
     const leg = MeshBuilder.CreateCylinder(`${name}_leg_${i}`, { diameter: 0.04, height: 0.22 }, scene);
     leg.position = new Vector3(lx, 0.11, lz);
-    leg.material = chromeMat;
-    leg.parent = root;
+    legParts.push(leg);
   }
+  mergeDecorationParts(legParts, `${name}_legs`, chromeMat, root);
 }
 
 export interface RenderDecorationOptions {

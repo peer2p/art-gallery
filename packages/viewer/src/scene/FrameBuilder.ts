@@ -173,15 +173,32 @@ function sampleOrnateReliefHeight(u: number, v: number): number {
   return 0.45;
 }
 
+interface OrnateReliefTextures {
+  normalTexture: DynamicTexture;
+  aoTexture: DynamicTexture;
+}
+
+const ornateReliefCache = new WeakMap<Scene, OrnateReliefTextures>();
+const frameMaterialCache = new WeakMap<Scene, Map<string, PBRMaterial>>();
+
+function getSceneMaterialCache(scene: Scene): Map<string, PBRMaterial> {
+  let cache = frameMaterialCache.get(scene);
+  if (!cache) {
+    cache = new Map();
+    frameMaterialCache.set(scene, cache);
+  }
+  return cache;
+}
+
 /**
- * Generates paired tangent-space normal map and cavity ambient occlusion (antique patina)
- * DynamicTextures for ornate frames. Returns null in headless Node/NullEngine environments.
+ * Generates (or retrieves from the per-scene cache) paired tangent-space normal map and
+ * cavity ambient occlusion (antique patina) DynamicTextures for ornate frames.
+ * Returns null in headless Node/NullEngine environments.
  */
-function createOrnateReliefTextures(
-  name: string,
-  scene: Scene,
-): { normalTexture: DynamicTexture; aoTexture: DynamicTexture } | null {
+function getOrCreateOrnateReliefTextures(scene: Scene): OrnateReliefTextures | null {
   if (typeof document === 'undefined') return null;
+  const cached = ornateReliefCache.get(scene);
+  if (cached) return cached;
 
   const size = 512;
   const heights = new Float32Array(size * size);
@@ -195,11 +212,11 @@ function createOrnateReliefTextures(
     }
   }
 
-  const normalTexture = new DynamicTexture(`${name}_ornate_normal`, { width: size, height: size }, scene, true);
+  const normalTexture = new DynamicTexture('shared_ornate_normal', { width: size, height: size }, scene, true);
   const nCtx = normalTexture.getContext();
   const nImg = nCtx.getImageData(0, 0, size, size);
 
-  const aoTexture = new DynamicTexture(`${name}_ornate_ao`, { width: size, height: size }, scene, true);
+  const aoTexture = new DynamicTexture('shared_ornate_ao', { width: size, height: size }, scene, true);
   const aoCtx = aoTexture.getContext();
   const aoImg = aoCtx.getImageData(0, 0, size, size);
 
@@ -251,7 +268,9 @@ function createOrnateReliefTextures(
   aoTexture.wrapU = Texture.WRAP_ADDRESSMODE;
   aoTexture.wrapV = Texture.CLAMP_ADDRESSMODE;
 
-  return { normalTexture, aoTexture };
+  const result = { normalTexture, aoTexture };
+  ornateReliefCache.set(scene, result);
+  return result;
 }
 
 /**
@@ -376,26 +395,32 @@ export function buildProceduralFrame(
   const innerHalfH = innerH / 2 + pad;
   const zBase = 0.003;
 
-  const frameMat = createPbrMaterial(`${name}_mat`, frame.materialConfig, scene, apiBase, false);
+  const matCache = getSceneMaterialCache(scene);
+  const frameMatKey = `frame:${frame.profileShape}:${apiBase}:${JSON.stringify(frame.materialConfig)}`;
+  let frameMat = matCache.get(frameMatKey);
+  if (!frameMat) {
+    frameMat = createPbrMaterial(`${name}_mat`, frame.materialConfig, scene, apiBase, false);
 
-  if (frame.profileShape === 'ornate') {
-    const hasCustomBump = Boolean(
-      frame.materialConfig.bumpTextureAssetId ?? frame.materialConfig.normalTextureAssetId,
-    );
-    const hasCustomAo = Boolean(frame.materialConfig.ambientTextureAssetId);
-    if (!hasCustomBump || !hasCustomAo) {
-      const relief = createOrnateReliefTextures(name, scene);
-      if (relief) {
-        if (!hasCustomBump) {
-          relief.normalTexture.level = frame.materialConfig.bumpLevel ?? 1.45;
-          frameMat.bumpTexture = relief.normalTexture;
-        }
-        if (!hasCustomAo) {
-          frameMat.ambientTexture = relief.aoTexture;
-          frameMat.ambientTextureStrength = 0.88;
+    if (frame.profileShape === 'ornate') {
+      const hasCustomBump = Boolean(
+        frame.materialConfig.bumpTextureAssetId ?? frame.materialConfig.normalTextureAssetId,
+      );
+      const hasCustomAo = Boolean(frame.materialConfig.ambientTextureAssetId);
+      if (!hasCustomBump || !hasCustomAo) {
+        const relief = getOrCreateOrnateReliefTextures(scene);
+        if (relief) {
+          if (!hasCustomBump) {
+            relief.normalTexture.level = frame.materialConfig.bumpLevel ?? 1.45;
+            frameMat.bumpTexture = relief.normalTexture;
+          }
+          if (!hasCustomAo) {
+            frameMat.ambientTexture = relief.aoTexture;
+            frameMat.ambientTextureStrength = 0.88;
+          }
         }
       }
     }
+    matCache.set(frameMatKey, frameMat);
   }
 
   const profile = getFrameProfilePoints(frame.profileShape);
@@ -409,6 +434,8 @@ export function buildProceduralFrame(
     { suffix: 'left', halfLen: innerHalfH, perpHalf: innerHalfW, alongX: 0, alongY: 1, outX: -1, outY: 0 },
   ];
 
+  // Merge all 4 mitered bars into 1 single mesh to reduce draw calls by 4x per framed artwork
+  const barMeshes: Mesh[] = [];
   for (const bar of bars) {
     const barMesh = buildMiteredBarMesh(
       `${name}_${bar.suffix}`,
@@ -421,15 +448,30 @@ export function buildProceduralFrame(
       scene,
     );
     barMesh.material = frameMat;
-    barMesh.parent = root;
+    barMeshes.push(barMesh);
+  }
+  const mergedBars = Mesh.MergeMeshes(barMeshes, true, true, undefined, false, false);
+  if (mergedBars) {
+    mergedBars.name = `${name}_bars`;
+    mergedBars.material = frameMat;
+    mergedBars.parent = root;
+  } else {
+    for (const barMesh of barMeshes) {
+      barMesh.parent = root;
+    }
   }
 
   // Solid dark recess backing behind intentional padding so the gallery wall never peeks through the gap
   if (pad > 0.0005) {
-    const recessMat = new PBRMaterial(`${name}_recess_mat`, scene);
-    recessMat.albedoColor = Color3.FromHexString('#141416');
-    recessMat.roughness = 0.92;
-    recessMat.metallic = 0;
+    const recessKey = 'frame_recess_mat';
+    let recessMat = matCache.get(recessKey);
+    if (!recessMat) {
+      recessMat = new PBRMaterial(recessKey, scene);
+      recessMat.albedoColor = Color3.FromHexString('#141416');
+      recessMat.roughness = 0.92;
+      recessMat.metallic = 0;
+      matCache.set(recessKey, recessMat);
+    }
 
     const recess = MeshBuilder.CreateBox(
       `${name}_shadow_backing`,
@@ -443,10 +485,15 @@ export function buildProceduralFrame(
 
   // Optional passepartout / matboard
   if (matW > 0.001) {
-    const matboardMat = new PBRMaterial(`${name}_matboard_mat`, scene);
-    matboardMat.albedoColor = Color3.FromHexString(frame.matboardColor);
-    matboardMat.roughness = 0.92;
-    matboardMat.metallic = 0;
+    const matboardKey = `frame_matboard:${frame.matboardColor.toLowerCase()}`;
+    let matboardMat = matCache.get(matboardKey);
+    if (!matboardMat) {
+      matboardMat = new PBRMaterial(`matboard_${frame.matboardColor}`, scene);
+      matboardMat.albedoColor = Color3.FromHexString(frame.matboardColor);
+      matboardMat.roughness = 0.92;
+      matboardMat.metallic = 0;
+      matCache.set(matboardKey, matboardMat);
+    }
 
     const backing = MeshBuilder.CreateBox(
       `${name}_matboard`,
@@ -460,11 +507,16 @@ export function buildProceduralFrame(
 
   // Optional subtle museum glass reflection
   if (frame.hasGlass) {
-    const glassMat = new PBRMaterial(`${name}_glass_mat`, scene);
-    glassMat.albedoColor = new Color3(0.95, 0.98, 1);
-    glassMat.alpha = 0.08;
-    glassMat.roughness = 0.05;
-    glassMat.metallic = 0.1;
+    const glassKey = 'frame_glass_mat';
+    let glassMat = matCache.get(glassKey);
+    if (!glassMat) {
+      glassMat = new PBRMaterial(glassKey, scene);
+      glassMat.albedoColor = new Color3(0.95, 0.98, 1);
+      glassMat.alpha = 0.08;
+      glassMat.roughness = 0.05;
+      glassMat.metallic = 0.1;
+      matCache.set(glassKey, glassMat);
+    }
 
     const glass: Mesh = MeshBuilder.CreatePlane(
       `${name}_glass`,

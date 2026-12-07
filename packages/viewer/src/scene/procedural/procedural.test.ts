@@ -1,4 +1,4 @@
-import { NullEngine, PBRMaterial, Scene, Texture, UniversalCamera, Vector3, VertexBuffer } from '@babylonjs/core';
+import { NullEngine, PBRMaterial, RenderTargetTexture, Scene, Texture, UniversalCamera, Vector3, VertexBuffer } from '@babylonjs/core';
 import { GALLERY_ARCHITECTURAL_PRESETS, proceduralGalleryConfigSchema } from '@art-gallery/shared';
 import { describe, expect, it } from 'vitest';
 import { buildArchitecture } from './ArchitectureBuilder.js';
@@ -203,6 +203,13 @@ describe('@art-gallery/viewer procedural gallery V2', () => {
     // Outer perimeter walls must not blanket-shadow the floor, while skylight beams cast shadows
     expect(built.shadowCasters.some((m) => m.name.startsWith('beam_z_'))).toBe(true);
     expect(built.shadowCasters.some((m) => m.name === 'wall_room_0_west')).toBe(false);
+
+    // Shadow map is baked once for static gallery performance and supports explicit refresh
+    const shadowMap = rig.shadowGenerator?.getShadowMap();
+    if (shadowMap) {
+      expect(shadowMap.refreshRate).toBe(RenderTargetTexture.REFRESHRATE_RENDER_ONCE);
+    }
+    expect(() => rig.refreshShadows()).not.toThrow();
 
     // Optional ceilingStructureMaterial & ceilingAccentMaterial + recessed_plinth skirting
     const customScene = new Scene(engine);

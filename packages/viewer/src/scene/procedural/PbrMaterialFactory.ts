@@ -1,5 +1,7 @@
 import { Color3, DynamicTexture, PBRMaterial, Scene, Texture } from '@babylonjs/core';
 import type { FloorPreset, MaterialConfig, WallPreset } from '@art-gallery/shared';
+import { isMobileOrIosBrowser } from '../ArtworkStreamManager.js';
+import { computeSurfaceAnisotropy } from '../renderQuality.js';
 
 /**
  * Converts a color temperature in Kelvin (2400K - 7000K) to a normalized Babylon Color3.
@@ -27,11 +29,12 @@ export function kelvinToColor3(kelvin: number): Color3 {
   );
 }
 
-function applyTextureTransform(tex: Texture, config: MaterialConfig): void {
+function applyTextureTransform(tex: Texture, config: MaterialConfig, scene: Scene): void {
   // DynamicTexture defaults to CLAMP_ADDRESSMODE; force WRAP so tiled floor/wall presets repeat cleanly
   tex.wrapU = Texture.WRAP_ADDRESSMODE;
   tex.wrapV = Texture.WRAP_ADDRESSMODE;
-  tex.anisotropicFilteringLevel = 8;
+  const maxAniso = scene.getEngine().getCaps().maxAnisotropy ?? 8;
+  tex.anisotropicFilteringLevel = computeSurfaceAnisotropy(maxAniso || 8, isMobileOrIosBrowser());
   tex.uScale = config.uScale ?? config.uvScale ?? 1;
   tex.vScale = config.vScale ?? config.uvScale ?? 1;
   tex.uOffset = config.uOffset ?? 0;
@@ -419,12 +422,12 @@ export function createPbrMaterial(
 
   if (config.albedoTextureAssetId) {
     const tex = new Texture(`${apiBase}/api/assets/${config.albedoTextureAssetId}/file`, scene);
-    applyTextureTransform(tex, config);
+    applyTextureTransform(tex, config, scene);
     mat.albedoTexture = tex;
   } else if (isFloor && config.floorPreset && config.floorPreset !== 'custom') {
     const procTex = createProceduralFloorTexture(`${name}_proc`, config.floorPreset, config.albedoColor, scene);
     if (procTex) {
-      applyTextureTransform(procTex, config);
+      applyTextureTransform(procTex, config, scene);
       mat.albedoTexture = procTex;
       // Preserve procedural texture colors without double-tinting
       mat.albedoColor = Color3.White();
@@ -432,7 +435,7 @@ export function createPbrMaterial(
   } else if (!isFloor && config.wallPreset && config.wallPreset !== 'custom') {
     const procTex = createProceduralWallTexture(`${name}_wall_proc`, config.wallPreset, config.albedoColor, scene);
     if (procTex) {
-      applyTextureTransform(procTex, config);
+      applyTextureTransform(procTex, config, scene);
       mat.albedoTexture = procTex;
       mat.albedoColor = Color3.White();
     }
@@ -441,40 +444,46 @@ export function createPbrMaterial(
   const bumpAssetId = config.bumpTextureAssetId ?? config.normalTextureAssetId;
   if (bumpAssetId) {
     const bump = new Texture(`${apiBase}/api/assets/${bumpAssetId}/file`, scene);
-    applyTextureTransform(bump, config);
+    applyTextureTransform(bump, config, scene);
     bump.level = config.bumpLevel ?? 1;
     mat.bumpTexture = bump;
   }
 
   if (config.roughnessTextureAssetId) {
     const roughTex = new Texture(`${apiBase}/api/assets/${config.roughnessTextureAssetId}/file`, scene);
-    applyTextureTransform(roughTex, config);
+    applyTextureTransform(roughTex, config, scene);
     mat.metallicTexture = roughTex;
     mat.useRoughnessFromMetallicTextureGreen = true;
   }
 
   if (config.ambientTextureAssetId) {
     const aoTex = new Texture(`${apiBase}/api/assets/${config.ambientTextureAssetId}/file`, scene);
-    applyTextureTransform(aoTex, config);
+    applyTextureTransform(aoTex, config, scene);
     mat.ambientTexture = aoTex;
   }
 
   if (config.emissiveTextureAssetId) {
     const emTex = new Texture(`${apiBase}/api/assets/${config.emissiveTextureAssetId}/file`, scene);
-    applyTextureTransform(emTex, config);
+    applyTextureTransform(emTex, config, scene);
     mat.emissiveTexture = emTex;
   }
 
+  const isMobile = isMobileOrIosBrowser();
   if ((config.clearCoatIntensity ?? 0) > 0) {
-    mat.clearCoat.isEnabled = true;
-    mat.clearCoat.intensity = config.clearCoatIntensity ?? 0;
-    mat.clearCoat.roughness = config.clearCoatRoughness ?? 0.15;
-    if (typeof config.clearCoatIndexOfRefraction === 'number') {
-      mat.clearCoat.indexOfRefraction = config.clearCoatIndexOfRefraction;
-    }
-    if (config.clearCoatTintColor) {
-      mat.clearCoat.isTintEnabled = true;
-      mat.clearCoat.tintColor = Color3.FromHexString(config.clearCoatTintColor);
+    if (isFloor && isMobile) {
+      // Avoid double-specular clearCoat fragment shader cost across 40%+ of mobile screen pixels
+      mat.roughness = Math.max(0.18, config.roughness * 0.85);
+    } else {
+      mat.clearCoat.isEnabled = true;
+      mat.clearCoat.intensity = config.clearCoatIntensity ?? 0;
+      mat.clearCoat.roughness = config.clearCoatRoughness ?? 0.15;
+      if (typeof config.clearCoatIndexOfRefraction === 'number') {
+        mat.clearCoat.indexOfRefraction = config.clearCoatIndexOfRefraction;
+      }
+      if (config.clearCoatTintColor) {
+        mat.clearCoat.isTintEnabled = true;
+        mat.clearCoat.tintColor = Color3.FromHexString(config.clearCoatTintColor);
+      }
     }
   }
 

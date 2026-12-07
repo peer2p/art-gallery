@@ -1,6 +1,7 @@
 import {
   Mesh,
   MeshBuilder,
+  PBRMaterial,
   Quaternion,
   Scene,
   TransformNode,
@@ -11,7 +12,10 @@ import {
 import earcut from 'earcut';
 import type { ArtworkTitleTextAlign, ArtworkTitleTextConfig, MaterialConfig } from '@art-gallery/shared';
 import type { DecorationSpec } from '../types.js';
+import { isMobileOrIosBrowser } from './ArtworkStreamManager.js';
 import { createPbrMaterial } from './procedural/PbrMaterialFactory.js';
+
+const titleTextMaterialCache = new WeakMap<Scene, Map<string, PBRMaterial>>();
 import droidSansBoldFont from '../assets/fonts/Droid_Sans_Bold.json';
 import droidSansRegularFont from '../assets/fonts/Droid_Sans_Regular.json';
 import kenneyFutureFont from '../assets/fonts/Kenney_Future_Regular.json';
@@ -221,7 +225,8 @@ export function buildArtworkTitleTextMesh(
 
   const size = Math.max(0.01, Math.min(1, options.config.sizeCm / 100));
   const depth = Math.max(0.001, Math.min(0.2, options.config.depthCm / 100));
-  const resolution = Math.max(1, Math.min(32, Math.round(options.config.resolution)));
+  const rawResolution = Math.max(1, Math.min(32, Math.round(options.config.resolution)));
+  const resolution = isMobileOrIosBrowser() ? Math.min(rawResolution, 4) : rawResolution;
   const fontData = resolveTextMeshFontData(options.config.font);
 
   const mesh = buildSingleLineMesh(`${name}_mesh`, text, fontData, size, depth, resolution, scene);
@@ -230,16 +235,26 @@ export function buildArtworkTitleTextMesh(
   const bb = mesh.getBoundingInfo().boundingBox;
   const textWidth = Math.max(0, bb.maximum.x - bb.minimum.x);
 
-  const mat = createPbrMaterial(
-    `${name}_mat`,
-    {
-      albedoColor: options.config.color || '#222226',
-      roughness: 0.42,
-      metallic: 0.08,
-      uvScale: 1,
-    },
-    scene,
-  );
+  const colorKey = (options.config.color || '#222226').toLowerCase();
+  let matCache = titleTextMaterialCache.get(scene);
+  if (!matCache) {
+    matCache = new Map();
+    titleTextMaterialCache.set(scene, matCache);
+  }
+  let mat = matCache.get(colorKey);
+  if (!mat) {
+    mat = createPbrMaterial(
+      `artwork_title_text_mat_${colorKey}`,
+      {
+        albedoColor: colorKey,
+        roughness: 0.42,
+        metallic: 0.08,
+        uvScale: 1,
+      },
+      scene,
+    );
+    matCache.set(colorKey, mat);
+  }
   mesh.material = mat;
   mesh.parent = holder;
 

@@ -320,6 +320,11 @@ export class GalleryEngine {
     );
     applyEngineRenderQuality(this.engine);
     this.scene = new Scene(this.engine);
+    // GalleryEngine runs its own throttled hover picking and manages canvas cursor state directly;
+    // disable Babylon's redundant per-move picking pass and internal cursor resets (which would
+    // otherwise overwrite our cursor between throttled hover picks).
+    this.scene.skipPointerMovePicking = true;
+    this.scene.doNotHandleCursors = true;
     this.streamingEnabled = isMobileOrIosBrowser();
     this.artworkStreamManager = new ArtworkStreamManager(this.scene);
     this.scene.clearColor = new Color4(0.96, 0.95, 0.93, 1);
@@ -403,11 +408,38 @@ export class GalleryEngine {
 
   public setEditMode(enabled: boolean): void {
     this.editMode = enabled;
-    if (!enabled) {
+    if (enabled) {
+      this.setDynamicNodesFrozen(false);
+    } else {
       this.disposeGuideGrid();
       this.disposeArtworkPreview();
       this.disposeDecorationPreview();
       this.setSelectedDecorationPlacement(null);
+      this.setDynamicNodesFrozen(true);
+      this.lightingRig?.refreshShadows();
+    }
+  }
+
+  private freezeNodeMeshes(node: TransformNode, frozen: boolean): void {
+    if (frozen) {
+      node.computeWorldMatrix(true);
+    }
+    for (const mesh of node.getChildMeshes()) {
+      if (frozen) {
+        mesh.computeWorldMatrix(true);
+        mesh.freezeWorldMatrix();
+      } else {
+        mesh.unfreezeWorldMatrix();
+      }
+    }
+  }
+
+  private setDynamicNodesFrozen(frozen: boolean): void {
+    for (const node of this.placementNodes.values()) {
+      this.freezeNodeMeshes(node, frozen);
+    }
+    for (const node of this.decorationNodes.values()) {
+      this.freezeNodeMeshes(node, frozen);
     }
   }
 
@@ -597,6 +629,7 @@ export class GalleryEngine {
           }
           this.callbacks.onMoveDecorationPlacement?.(selPlacement, nextPos);
           this.callbacks.onTransformDecorationPlacement?.(selPlacement, { position: nextPos });
+          this.lightingRig?.refreshShadows();
         });
       }
       this.positionGizmo.attachedNode = node;
@@ -622,6 +655,7 @@ export class GalleryEngine {
           selNode.rotation.set(nextRot.x, nextRot.y, nextRot.z);
           selPlacement.rotation = nextRot;
           this.callbacks.onTransformDecorationPlacement?.(selPlacement, { rotation: nextRot });
+          this.lightingRig?.refreshShadows();
         };
         this.rotationGizmo.onDragStartObservable.add(onDragStart);
         this.rotationGizmo.onDragEndObservable.add(handleRotDragEnd);
@@ -648,6 +682,7 @@ export class GalleryEngine {
           const nextScaleOverride = Number(Math.max(0.05, Math.min(50, computed)).toFixed(4));
           selPlacement.scaleOverride = nextScaleOverride;
           this.callbacks.onTransformDecorationPlacement?.(selPlacement, { scaleOverride: nextScaleOverride });
+          this.lightingRig?.refreshShadows();
         });
       }
       this.scaleGizmo.attachedNode = node;
@@ -744,6 +779,10 @@ export class GalleryEngine {
       const built = buildArchitecture(plan, roomConfig, this.scene, this.apiBase);
       this.floorMeshes = built.floorMeshes;
       this.wallMeshes = built.wallMeshes;
+      for (const mesh of built.allMeshes) {
+        mesh.computeWorldMatrix(true);
+        mesh.freezeWorldMatrix();
+      }
       this.lightingRig = buildLightingRig(plan, roomConfig, built.shadowCasters, this.camera, this.scene);
       defaultSpawn = plan.spawnPosition;
       defaultRotY = plan.spawnRotationY;
@@ -779,6 +818,7 @@ export class GalleryEngine {
           if (dec.type !== 'decal') {
             for (const m of node.getChildMeshes()) this.lightingRig?.addShadowCaster(m);
           }
+          this.freezeNodeMeshes(node, !this.editMode);
           this.decorationNodes.set(`auto_${dec.id}_${i}`, node);
         }
       }
@@ -799,21 +839,22 @@ export class GalleryEngine {
     this.isBulkLoading = true;
     try {
       await Promise.all(payload.placements.map((placement) => this.addOrUpdatePlacement(placement)));
+
+      this.decorationPlacements = [...(payload.decorationPlacements ?? [])];
+      // Render solid decorations first so surface-projected decorations (text_mesh, decal, video)
+      // can project onto existing furniture/decorations (e.g., reception desks) on load.
+      const solidDecorations = this.decorationPlacements.filter(
+        (dp) => dp.decoration.type === 'gltf' || dp.decoration.type === 'procedural',
+      );
+      const projectedDecorations = this.decorationPlacements.filter(
+        (dp) => dp.decoration.type !== 'gltf' && dp.decoration.type !== 'procedural',
+      );
+      await Promise.all(solidDecorations.map((dp) => this.addOrUpdateDecorationPlacement(dp)));
+      await Promise.all(projectedDecorations.map((dp) => this.addOrUpdateDecorationPlacement(dp)));
     } finally {
       this.isBulkLoading = false;
     }
-
-    this.decorationPlacements = [...(payload.decorationPlacements ?? [])];
-    // Render solid decorations first so surface-projected decorations (text_mesh, decal, video)
-    // can project onto existing furniture/decorations (e.g., reception desks) on load.
-    const solidDecorations = this.decorationPlacements.filter(
-      (dp) => dp.decoration.type === 'gltf' || dp.decoration.type === 'procedural',
-    );
-    const projectedDecorations = this.decorationPlacements.filter(
-      (dp) => dp.decoration.type !== 'gltf' && dp.decoration.type !== 'procedural',
-    );
-    await Promise.all(solidDecorations.map((dp) => this.addOrUpdateDecorationPlacement(dp)));
-    await Promise.all(projectedDecorations.map((dp) => this.addOrUpdateDecorationPlacement(dp)));
+    this.lightingRig?.refreshShadows();
 
     const rawWalkSpeed = exhibition.sceneConfig.walkSpeed;
     const walkSpeedMps =
@@ -996,11 +1037,15 @@ export class GalleryEngine {
         fullRotation: placement.rotation ?? null,
       },
     );
-    if (placement.decoration.type !== 'decal' && placement.decoration.type !== 'video') {
+    if (placement.decoration.type !== 'decal' && placement.decoration.type !== 'video' && placement.decoration.type !== 'text_mesh') {
       for (const m of node.getChildMeshes()) this.lightingRig?.addShadowCaster(m);
     }
     this.syncHotspotHighlight(node, placement.hotspotOverride ?? placement.decoration.hotspotConfig ?? null);
+    this.freezeNodeMeshes(node, !this.editMode);
     this.decorationNodes.set(placement.id, node);
+    if (!this.isBulkLoading) {
+      this.lightingRig?.refreshShadows();
+    }
     if (this.selectedDecorationPlacementId === placement.id) {
       this.setSelectedDecorationPlacement(placement.id);
     }
@@ -1013,6 +1058,7 @@ export class GalleryEngine {
     if (this.selectedDecorationPlacementId === placementId) {
       this.setSelectedDecorationPlacement(null);
     }
+    this.lightingRig?.refreshShadows();
   }
 
   public async addOrUpdatePlacement(placement: ResolvedPlacement): Promise<void> {
@@ -1039,10 +1085,20 @@ export class GalleryEngine {
         : undefined,
     });
     for (const childMesh of node.getChildMeshes()) {
+      const isShadowHelper =
+        childMesh.name.includes('_glass') ||
+        childMesh.name.startsWith('sold_dot_') ||
+        childMesh.name.startsWith('artwork_shadow_') ||
+        childMesh.name.startsWith('artwork_title_text_');
+      if (isShadowHelper) continue;
       childMesh.receiveShadows = true;
       this.lightingRig?.addShadowCaster(childMesh);
     }
+    this.freezeNodeMeshes(node, !this.editMode);
     this.placementNodes.set(placement.id, node);
+    if (!this.isBulkLoading) {
+      this.lightingRig?.refreshShadows();
+    }
     if (this.streamingEnabled && !this.isBulkLoading) {
       this.artworkStreamManager.setTourOrder(this.getSortedTourPlacements().map((p) => p.id));
       this.artworkStreamManager.update(snapshotBabylonCamera(this.camera), true);
@@ -1054,6 +1110,7 @@ export class GalleryEngine {
     this.placementNodes.get(placementId)?.dispose();
     this.placementNodes.delete(placementId);
     this.placements = this.placements.filter((p) => p.id !== placementId);
+    this.lightingRig?.refreshShadows();
   }
 
   public getSortedTourPlacements(): ResolvedPlacement[] {
@@ -1614,6 +1671,7 @@ export class GalleryEngine {
     let lastTouchX = 0;
     let lastTouchY = 0;
     let touchDidDrag = false;
+    let lastHoverPickAt = 0;
 
     const findPlacementId = (mesh: AbstractMesh | null): string | undefined => {
       let current: { metadata?: unknown; parent?: unknown } | null = mesh;
@@ -1696,6 +1754,11 @@ export class GalleryEngine {
       }
 
       if (isPointerDown) return;
+      const now = performance.now();
+      const minHoverIntervalMs = this.editMode ? 33 : 65;
+      if (now - lastHoverPickAt < minHoverIntervalMs) return;
+      lastHoverPickAt = now;
+
       const hoverPick = pickAtClient(evt.clientX, evt.clientY);
       const pickedMesh = hoverPick?.pickedMesh ?? null;
 
