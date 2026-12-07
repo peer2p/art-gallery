@@ -1045,6 +1045,9 @@ export class ArtGalleryElement extends HTMLElement {
           aspect,
           titleOverlay: includeTitle ? this.payload?.exhibition.title : undefined,
           subtitleOverlay: includeTitle ? this.payload?.exhibition.subtitle || undefined : undefined,
+          subscribeAfterRender: this.engine
+            ? (onFrame) => this.engine!.onAfterRender(onFrame)
+            : undefined,
         });
         this.clipRecorder.start();
         if (withTour) {

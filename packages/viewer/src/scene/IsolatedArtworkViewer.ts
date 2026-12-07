@@ -21,7 +21,17 @@ export class IsolatedArtworkViewer {
   private readonly onResize = () => applyEngineRenderQuality(this.engine);
 
   constructor(canvas: HTMLCanvasElement, placement: ResolvedPlacement) {
-    this.engine = new Engine(canvas, true, { preserveDrawingBuffer: true }, true);
+    this.engine = new Engine(
+      canvas,
+      true,
+      {
+        preserveDrawingBuffer: false,
+        alpha: false,
+        desynchronized: false,
+        powerPreference: 'high-performance',
+      },
+      true,
+    );
     applyEngineRenderQuality(this.engine);
     this.scene = new Scene(this.engine);
     this.scene.clearColor = new Color4(0.95, 0.94, 0.92, 1);

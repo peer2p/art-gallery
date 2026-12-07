@@ -18,6 +18,7 @@ import type { ArtworkTitleTextConfig } from '@art-gallery/shared';
 import type { ResolvedPlacement } from '../types.js';
 import { buildProceduralFrame } from './FrameBuilder.js';
 import { buildProceduralPedestal } from './PedestalBuilder.js';
+import { computeArtworkAnisotropy } from './renderQuality.js';
 import { buildArtworkTitleTextMesh } from './TextMeshBuilder.js';
 
 function createDemoArtTexture(
@@ -58,6 +59,14 @@ function createDemoArtTexture(
   return tex;
 }
 
+export interface StreamablePaintingHandle {
+  placementId: string;
+  mesh: Mesh;
+  material: PBRMaterial;
+  highResUrl: string;
+  thumbnailUrl: string | null;
+}
+
 export interface RenderPlacementOptions {
   /** Renders a soft ambient-occlusion contact shadow on the wall behind paintings. Default: true */
   renderWallShadow?: boolean;
@@ -65,6 +74,10 @@ export interface RenderPlacementOptions {
   apiBase?: string;
   /** Optional exhibition-level 3D wall/pedestal/floor title text configuration. */
   artworkTitleText?: ArtworkTitleTextConfig | null;
+  /** When true, defers full-resolution painting texture loading to ArtworkStreamManager. */
+  deferTextureLoad?: boolean;
+  /** Invoked when a streamable painting surface is created. */
+  onStreamablePainting?: (handle: StreamablePaintingHandle) => void;
 }
 
 interface RoundedPoint2D {
@@ -289,18 +302,19 @@ function createWallContactShadow(
   mat.metallic = 0;
 
   if (typeof document !== 'undefined' || typeof OffscreenCanvas !== 'undefined') {
-    const texSize = 512;
-    const tex = new DynamicTexture(`${name}_tex`, { width: texSize, height: texSize }, scene, true);
+    // 128x128 without mipmaps = 64 KB VRAM per painting (21x smaller than 512x512 + mipmaps)
+    // while preserving the exact per-artwork aspect ratio so the shadow always extends outside the frame.
+    const texSize = 128;
+    const tex = new DynamicTexture(`${name}_tex`, { width: texSize, height: texSize }, scene, false);
     tex.hasAlpha = true;
     const ctx = tex.getContext();
     if (ctx) {
       ctx.clearRect(0, 0, texSize, texSize);
-      // Map the exact outer artwork perimeter into texture space so the blur always extends outside the frame/canvas
-      const padX = Math.max(12, Math.round((spread / shadowW) * texSize));
-      const padY = Math.max(12, Math.round((spread / shadowH) * texSize));
+      const padX = Math.max(4, Math.round((spread / shadowW) * texSize));
+      const padY = Math.max(4, Math.round((spread / shadowH) * texSize));
       const rectW = texSize - padX * 2;
       const rectH = texSize - padY * 2;
-      const blurPx = Math.max(8, Math.round(Math.min(padX, padY) * 0.65));
+      const blurPx = Math.max(3, Math.round(Math.min(padX, padY) * 0.65));
       const ambientAlpha = Math.min(0.46, 0.28 + outerDepth * 3.2);
       const contactAlpha = Math.min(0.55, 0.34 + outerDepth * 3.5);
 
@@ -308,8 +322,8 @@ function createWallContactShadow(
       ctx.save();
       ctx.shadowColor = `rgba(0, 0, 0, ${ambientAlpha.toFixed(2)})`;
       ctx.shadowBlur = blurPx;
-      ctx.shadowOffsetX = Math.max(2, Math.round(blurPx * 0.18));
-      ctx.shadowOffsetY = Math.max(4, Math.round(blurPx * 0.35));
+      ctx.shadowOffsetX = Math.max(1, Math.round(blurPx * 0.18));
+      ctx.shadowOffsetY = Math.max(1, Math.round(blurPx * 0.35));
       ctx.fillStyle = `rgba(0, 0, 0, ${(ambientAlpha * 0.85).toFixed(2)})`;
       ctx.fillRect(padX, padY, rectW, rectH);
       ctx.restore();
@@ -317,9 +331,9 @@ function createWallContactShadow(
       // Pass 2: Tight ambient-occlusion crease right along the canvas/frame edge
       ctx.save();
       ctx.shadowColor = `rgba(0, 0, 0, ${contactAlpha.toFixed(2)})`;
-      ctx.shadowBlur = Math.max(4, Math.round(blurPx * 0.32));
+      ctx.shadowBlur = Math.max(2, Math.round(blurPx * 0.32));
       ctx.shadowOffsetX = 1;
-      ctx.shadowOffsetY = 2;
+      ctx.shadowOffsetY = 1;
       ctx.fillStyle = `rgba(0, 0, 0, ${(contactAlpha * 0.9).toFixed(2)})`;
       ctx.fillRect(padX, padY, rectW, rectH);
       ctx.restore();
@@ -438,7 +452,27 @@ export async function renderPlacementInScene(
       artMat.emissiveIntensity = 0.85;
       artMat.roughness = 0.28;
     } else if (artwork.primaryAssetUrl && artwork.kind === 'painting') {
-      artMat.albedoTexture = new Texture(artwork.primaryAssetUrl, scene);
+      if (options.deferTextureLoad) {
+        artMat.albedoColor = Color3.FromHexString(artwork.canvasColor || '#e8e4dc');
+        options.onStreamablePainting?.({
+          placementId: placement.id,
+          mesh: canvasFront,
+          material: artMat,
+          highResUrl: artwork.primaryAssetUrl,
+          thumbnailUrl: artwork.thumbnailUrl ?? null,
+        });
+      } else {
+        const tex = new Texture(
+          artwork.primaryAssetUrl,
+          scene,
+          false,
+          true,
+          Texture.TRILINEAR_SAMPLINGMODE,
+        );
+        const maxAniso = scene.getEngine().getCaps().maxAnisotropy ?? 4;
+        tex.anisotropicFilteringLevel = computeArtworkAnisotropy(maxAniso);
+        artMat.albedoTexture = tex;
+      }
     } else {
       artMat.albedoTexture = createDemoArtTexture(
         `demo_tex_${artwork.id}`,

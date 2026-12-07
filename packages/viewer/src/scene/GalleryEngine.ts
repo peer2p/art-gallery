@@ -31,6 +31,11 @@ import type {
 import type { DecorationSpec, ExhibitionPayload, ResolvedDecorationPlacement, ResolvedPlacement } from '../types.js';
 import { renderPlacementInScene } from './ArtworkRenderer.js';
 import {
+  ArtworkStreamManager,
+  isMobileOrIosBrowser,
+  snapshotBabylonCamera,
+} from './ArtworkStreamManager.js';
+import {
   computeDistributedDecorationPositions,
   renderDecorationInScene,
 } from './DecorationRenderer.js';
@@ -233,6 +238,9 @@ export class GalleryEngine {
   private selectionRingMesh: Mesh | null = null;
   private readonly tourController: CameraTourController;
   private readonly introController = new CameraIntroController();
+  private readonly streamingEnabled: boolean;
+  private readonly artworkStreamManager: ArtworkStreamManager;
+  private isBulkLoading = false;
   private pendingIntroStart: { x: number; y: number; z: number } | null = null;
   private disposed = false;
   private guidedTourConfig: GuidedTourConfig = { speed: 1.2, dwellSeconds: 5 };
@@ -271,9 +279,24 @@ export class GalleryEngine {
         this.callbacks.onGuidedTourStateChange?.(state, index);
       },
     });
-    this.engine = new Engine(canvas, true, { preserveDrawingBuffer: true, stencil: true }, true);
+    // Disable preserveDrawingBuffer & alpha so Windows 11 / Chromium ANGLE (D3D11)
+    // uses the tear-free DXGI Flip-Model / DirectComposition swapchain instead of per-frame copies.
+    this.engine = new Engine(
+      canvas,
+      true,
+      {
+        preserveDrawingBuffer: false,
+        alpha: false,
+        desynchronized: false,
+        powerPreference: 'high-performance',
+        stencil: true,
+      },
+      true,
+    );
     applyEngineRenderQuality(this.engine);
     this.scene = new Scene(this.engine);
+    this.streamingEnabled = isMobileOrIosBrowser();
+    this.artworkStreamManager = new ArtworkStreamManager(this.scene);
     this.scene.clearColor = new Color4(0.96, 0.95, 0.93, 1);
     this.scene.collisionsEnabled = true;
     this.scene.gravity = new Vector3(0, -0.15, 0);
@@ -306,6 +329,10 @@ export class GalleryEngine {
     this.canvas.focus();
 
     this.scene.onBeforeRenderObservable.add(() => {
+      if (this.streamingEnabled && !this.isBulkLoading && this.artworkStreamManager.shouldUpdateNow()) {
+        this.artworkStreamManager.update(snapshotBabylonCamera(this.camera));
+      }
+
       if (this.introController.isActive()) {
         this.camera.applyGravity = false;
         this.camera.cameraDirection.setAll(0);
@@ -740,7 +767,12 @@ export class GalleryEngine {
     this.camera.position = new Vector3(spawn.x, spawn.y, spawn.z);
     this.camera.rotation = new Vector3(0, rotY, 0);
 
-    await Promise.all(payload.placements.map((placement) => this.addOrUpdatePlacement(placement)));
+    this.isBulkLoading = true;
+    try {
+      await Promise.all(payload.placements.map((placement) => this.addOrUpdatePlacement(placement)));
+    } finally {
+      this.isBulkLoading = false;
+    }
 
     this.decorationPlacements = [...(payload.decorationPlacements ?? [])];
     // Render solid decorations first so surface-projected decorations (text_mesh, decal, video)
@@ -783,6 +815,10 @@ export class GalleryEngine {
         : 0.6;
     this.guidedTourConfig = { speed: tourSpeed, dwellSeconds, turnSpeedDegPerSec, turnArcMeters };
     this.rebuildTourViewpoints();
+    if (this.streamingEnabled) {
+      this.artworkStreamManager.setTourOrder(this.getSortedTourPlacements().map((p) => p.id));
+      this.artworkStreamManager.update(snapshotBabylonCamera(this.camera), true);
+    }
 
     if (this.guideGridOptions.enabled) {
       this.rebuildGuideGrid();
@@ -951,6 +987,7 @@ export class GalleryEngine {
   }
 
   public async addOrUpdatePlacement(placement: ResolvedPlacement): Promise<void> {
+    this.artworkStreamManager.unregister(placement.id);
     this.placementNodes.get(placement.id)?.dispose();
     const existingIdx = this.placements.findIndex((p) => p.id === placement.id);
     if (existingIdx >= 0) {
@@ -961,15 +998,30 @@ export class GalleryEngine {
     const node = await renderPlacementInScene(placement, this.scene, () => {}, {
       apiBase: this.apiBase,
       artworkTitleText: this.artworkTitleText,
+      deferTextureLoad: this.streamingEnabled,
+      onStreamablePainting: this.streamingEnabled
+        ? (handle) => {
+            this.artworkStreamManager.register({
+              ...handle,
+              position: placement.position,
+              placeholderColor: Color3.FromHexString(placement.artwork.canvasColor || '#e8e4dc'),
+            });
+          }
+        : undefined,
     });
     for (const childMesh of node.getChildMeshes()) {
       childMesh.receiveShadows = true;
       this.lightingRig?.addShadowCaster(childMesh);
     }
     this.placementNodes.set(placement.id, node);
+    if (this.streamingEnabled && !this.isBulkLoading) {
+      this.artworkStreamManager.setTourOrder(this.getSortedTourPlacements().map((p) => p.id));
+      this.artworkStreamManager.update(snapshotBabylonCamera(this.camera), true);
+    }
   }
 
   public removePlacement(placementId: string): void {
+    this.artworkStreamManager.unregister(placementId);
     this.placementNodes.get(placementId)?.dispose();
     this.placementNodes.delete(placementId);
     this.placements = this.placements.filter((p) => p.id !== placementId);
@@ -986,6 +1038,9 @@ export class GalleryEngine {
 
   public focusPlacement(placementId: string): void {
     this.introController.cancel();
+    if (this.streamingEnabled) {
+      this.artworkStreamManager.prioritizePlacement(placementId);
+    }
     const sorted = this.getSortedTourPlacements();
     const idx = sorted.findIndex((p) => p.id === placementId);
     const placement = idx >= 0 ? sorted[idx] : this.placements.find((p) => p.id === placementId);
@@ -1096,6 +1151,7 @@ export class GalleryEngine {
   }
 
   private clearSceneContent(): void {
+    this.artworkStreamManager.clear();
     this.tourController.stopAll();
     this.camera.applyGravity = true;
     this.disposeGuideGrid();
@@ -1837,6 +1893,15 @@ export class GalleryEngine {
     return this.scene;
   }
 
+  public onAfterRender(callback: () => void): () => void {
+    const observer = this.scene.onAfterRenderObservable.add(callback);
+    return () => {
+      if (observer) {
+        this.scene.onAfterRenderObservable.remove(observer);
+      }
+    };
+  }
+
   public getLiveCameraPose(): { x: number; y: number; z: number; ry: number } {
     return {
       x: this.camera.position.x,
@@ -1848,6 +1913,7 @@ export class GalleryEngine {
 
   public dispose(): void {
     this.disposed = true;
+    this.artworkStreamManager.dispose();
     this.introController.cancel();
     this.tourController.stopAll();
     this.disposeGuideGrid();

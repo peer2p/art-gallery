@@ -1,9 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   applyEngineRenderQuality,
+  computeArtworkAnisotropy,
   computeHardwareScalingLevel,
   configurePipelineAntialiasing,
   DEFAULT_PIPELINE_MSAA_SAMPLES,
+  MAX_ARTWORK_ANISOTROPY_DESKTOP,
+  MAX_ARTWORK_ANISOTROPY_MOBILE,
   MAX_DEVICE_PIXEL_RATIO,
 } from './renderQuality.js';
 
@@ -46,5 +49,14 @@ describe('renderQuality', () => {
     configurePipelineAntialiasing(pipeline, 1);
     expect(pipeline.samples).toBe(1);
     expect(pipeline.fxaaEnabled).toBe(true);
+  });
+
+  it('computes anisotropic filtering levels for desktop and mobile GPUs', () => {
+    expect(computeArtworkAnisotropy(16, false)).toBe(MAX_ARTWORK_ANISOTROPY_DESKTOP);
+    expect(computeArtworkAnisotropy(32, false)).toBe(MAX_ARTWORK_ANISOTROPY_DESKTOP);
+    expect(computeArtworkAnisotropy(2, false)).toBe(2);
+    expect(computeArtworkAnisotropy(16, true)).toBe(MAX_ARTWORK_ANISOTROPY_MOBILE);
+    expect(computeArtworkAnisotropy(0, false)).toBe(1);
+    expect(computeArtworkAnisotropy(Number.NaN, false)).toBe(1);
   });
 });

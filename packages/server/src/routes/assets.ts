@@ -250,43 +250,97 @@ export function registerAssetRoutes(
     }
   });
 
-  app.get<{ Params: { id: string } }>('/api/assets/:id/file', async (request, reply) => {
-    const [asset] = await db.select().from(assets).where(eq(assets.id, request.params.id)).limit(1);
-    if (!asset) {
-      return reply.status(404).send({ error: 'Asset not found' });
-    }
-
-    const data = await storage.get(asset.storageKey);
-    if (!data) {
-      return reply.status(404).send({ error: 'Asset file missing in storage' });
-    }
-
-    const totalLength = data.byteLength;
-    const rangeHeader = request.headers.range;
-    if (typeof rangeHeader === 'string' && totalLength > 0) {
-      const range = parseSingleByteRange(rangeHeader, totalLength);
-      if (!range) {
-        return reply
-          .status(416)
-          .header('Content-Range', `bytes */${totalLength}`)
-          .send();
+  app.get<{ Params: { id: string }; Querystring: { w?: string } }>(
+    '/api/assets/:id/file',
+    async (request, reply) => {
+      const [asset] = await db.select().from(assets).where(eq(assets.id, request.params.id)).limit(1);
+      if (!asset) {
+        return reply.status(404).send({ error: 'Asset not found' });
       }
-      const chunk = data.subarray(range.start, range.end + 1);
+
+      // Optional on-demand resized WebP delivery for mobile/LOD 3D textures (?w=512 or ?w=1024)
+      const rawWidth = request.query?.w ? Number(request.query.w) : Number.NaN;
+      const requestedMaxDim =
+        Number.isFinite(rawWidth) && rawWidth > 0 && rawWidth <= 1024
+          ? rawWidth <= 512
+            ? 512
+            : 1024
+          : null;
+
+      if (requestedMaxDim && asset.kind === 'image' && asset.mimeType !== 'image/svg+xml') {
+        if (requestedMaxDim === 1024 && asset.variants?.web) {
+          const cachedWeb = await storage.get(asset.variants.web);
+          if (cachedWeb) {
+            return reply
+              .header('Content-Type', 'image/webp')
+              .header('Content-Length', String(cachedWeb.byteLength))
+              .header('Cache-Control', 'public, max-age=31536000, immutable')
+              .send(cachedWeb);
+          }
+        }
+
+        const original = await storage.get(asset.storageKey);
+        if (!original) {
+          return reply.status(404).send({ error: 'Asset file missing in storage' });
+        }
+
+        try {
+          const resized = await createImageThumbnail(
+            original,
+            asset.originalFilename,
+            asset.mimeType,
+            requestedMaxDim,
+            86,
+          );
+          if (requestedMaxDim === 1024) {
+            const storedWeb = await storage.put(resized.storageFilename, resized.buffer);
+            await db
+              .update(assets)
+              .set({ variants: { ...asset.variants, web: storedWeb.storageKey } })
+              .where(eq(assets.id, asset.id));
+          }
+          return reply
+            .header('Content-Type', resized.mimeType)
+            .header('Content-Length', String(resized.buffer.byteLength))
+            .header('Cache-Control', 'public, max-age=31536000, immutable')
+            .send(resized.buffer);
+        } catch {
+          // Fall through to original asset if resizing fails
+        }
+      }
+
+      const data = await storage.get(asset.storageKey);
+      if (!data) {
+        return reply.status(404).send({ error: 'Asset file missing in storage' });
+      }
+
+      const totalLength = data.byteLength;
+      const rangeHeader = request.headers.range;
+      if (typeof rangeHeader === 'string' && totalLength > 0) {
+        const range = parseSingleByteRange(rangeHeader, totalLength);
+        if (!range) {
+          return reply
+            .status(416)
+            .header('Content-Range', `bytes */${totalLength}`)
+            .send();
+        }
+        const chunk = data.subarray(range.start, range.end + 1);
+        return reply
+          .status(206)
+          .header('Content-Type', asset.mimeType)
+          .header('Accept-Ranges', 'bytes')
+          .header('Content-Range', `bytes ${range.start}-${range.end}/${totalLength}`)
+          .header('Content-Length', String(chunk.byteLength))
+          .header('Cache-Control', 'public, max-age=31536000, immutable')
+          .send(chunk);
+      }
+
       return reply
-        .status(206)
         .header('Content-Type', asset.mimeType)
         .header('Accept-Ranges', 'bytes')
-        .header('Content-Range', `bytes ${range.start}-${range.end}/${totalLength}`)
-        .header('Content-Length', String(chunk.byteLength))
+        .header('Content-Length', String(totalLength))
         .header('Cache-Control', 'public, max-age=31536000, immutable')
-        .send(chunk);
-    }
-
-    return reply
-      .header('Content-Type', asset.mimeType)
-      .header('Accept-Ranges', 'bytes')
-      .header('Content-Length', String(totalLength))
-      .header('Cache-Control', 'public, max-age=31536000, immutable')
-      .send(data);
-  });
+        .send(data);
+    },
+  );
 }

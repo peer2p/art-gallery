@@ -2,6 +2,18 @@ import type { AbstractEngine, DefaultRenderingPipeline } from '@babylonjs/core';
 
 export const MAX_DEVICE_PIXEL_RATIO = 2;
 export const DEFAULT_PIPELINE_MSAA_SAMPLES = 4;
+export const MAX_ARTWORK_ANISOTROPY_DESKTOP = 4;
+export const MAX_ARTWORK_ANISOTROPY_MOBILE = 2;
+
+/**
+ * Computes the anisotropic filtering level for artwork textures so detailed paintings
+ * remain sharp and free of Moiré shimmering at oblique viewing angles.
+ */
+export function computeArtworkAnisotropy(maxSupportedAnisotropy: number, isMobile = false): number {
+  const safeMax = Number.isFinite(maxSupportedAnisotropy) ? Math.floor(maxSupportedAnisotropy) : 1;
+  const cap = isMobile ? MAX_ARTWORK_ANISOTROPY_MOBILE : MAX_ARTWORK_ANISOTROPY_DESKTOP;
+  return Math.min(cap, Math.max(1, safeMax));
+}
 
 /**
  * Computes the Babylon.js hardware scaling level for a given devicePixelRatio,

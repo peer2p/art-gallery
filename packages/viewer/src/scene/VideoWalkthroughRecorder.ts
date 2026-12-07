@@ -63,6 +63,12 @@ export interface VideoWalkthroughRecorderOptions {
   titleOverlay?: string;
   subtitleOverlay?: string;
   fps?: number;
+  /**
+   * Optional hook invoked synchronously right after each WebGL frame renders
+   * (e.g. Babylon `scene.onAfterRenderObservable`). Enables recording with
+   * `preserveDrawingBuffer: false` for tear-free DXGI Flip-Model presentation.
+   */
+  subscribeAfterRender?: (onFrame: () => void) => () => void;
 }
 
 export interface RecordedClipResult {
@@ -79,6 +85,7 @@ export class VideoWalkthroughRecorder {
   private recorder: MediaRecorder | null = null;
   private chunks: Blob[] = [];
   private rafId: number | null = null;
+  private unsubscribeAfterRender: (() => void) | null = null;
   private active = false;
   private selectedFormat = selectSupportedVideoMimeType();
 
@@ -132,10 +139,18 @@ export class VideoWalkthroughRecorder {
           }
         }
       }
-      this.rafId = requestAnimationFrame(drawFrame);
     };
 
-    drawFrame();
+    if (this.options.subscribeAfterRender) {
+      this.unsubscribeAfterRender = this.options.subscribeAfterRender(drawFrame);
+    } else {
+      const tick = () => {
+        if (!this.active) return;
+        drawFrame();
+        this.rafId = requestAnimationFrame(tick);
+      };
+      tick();
+    }
 
     const stream = this.compositeCanvas.captureStream(this.fps);
     this.recorder = new MediaRecorder(stream, {
@@ -151,6 +166,10 @@ export class VideoWalkthroughRecorder {
   public stop(): Promise<RecordedClipResult> {
     return new Promise((resolve) => {
       this.active = false;
+      if (this.unsubscribeAfterRender) {
+        this.unsubscribeAfterRender();
+        this.unsubscribeAfterRender = null;
+      }
       if (this.rafId !== null) {
         cancelAnimationFrame(this.rafId);
         this.rafId = null;
