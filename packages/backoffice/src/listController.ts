@@ -92,3 +92,21 @@ export class ListController<T extends ApiEntity = ApiEntity> {
     return this.selectedItem;
   }
 }
+
+function escapeCellHtml(input: string): string {
+  return String(input ?? '')
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
+}
+
+/**
+ * Renders a primary identifying table cell value in bold with a 200px ellipsis
+ * and a native tooltip showing the full text on hover.
+ */
+export function renderPrimaryCell(value: string): string {
+  const escaped = escapeCellHtml(value);
+  return `<span class="bo-cell-primary" title="${escaped}">${escaped}</span>`;
+}

@@ -1,5 +1,6 @@
 import { renderIcon, renderPropertyIcon, type TranslationKey, type Translator } from '@art-gallery/shared';
 import { api, type ApiEntity, type ImageUploadOptions, type UploadedAssetResponse } from './api.js';
+import { renderArtworkThumbBadge } from './artworkForm.js';
 import {
   bindImageOptimizationControls,
   classifyArtworkFile,
@@ -11,6 +12,7 @@ import {
 } from './artworkSizing.js';
 import { stripFileExtension, toArtworkSlug } from './filenameUtils.js';
 import { attachLightDismissFallback } from './helpDialog.js';
+import { renderPrimaryCell } from './listController.js';
 
 export type BatchItemStatus = 'pending' | 'uploading' | 'done' | 'error';
 
@@ -142,7 +144,7 @@ export function resolveBatchItemDimensions(
   fallbackImageDims?: ImageDimensions | null,
 ): { widthCm: number; heightCm: number } {
   const widthCm = Number.isFinite(defaultWidthCm) && defaultWidthCm > 0 ? defaultWidthCm : 100;
-  if (item.kind === 'sculpture') {
+  if (item.kind !== 'painting') {
     return { widthCm, heightCm: DEFAULT_SCULPTURE_HEIGHT_CM };
   }
   const dims = item.naturalDimensions ?? fallbackImageDims ?? null;
@@ -410,11 +412,10 @@ export function openBatchImportDialog(options: BatchImportDialogOptions): HTMLDi
         const typeLabel = t(`artworkKind.${item.kind}`);
         const sizeLabel = formatBytes(item.file.size);
         const thumbHtml =
-          item.kind === 'sculpture'
-            ? `<span class="bo-thumb-3d">${escapeHtml(t('backoffice.artworks.preview3dBadge'))}</span>`
-            : item.thumbUrl
-              ? `<img class="bo-thumb" src="${escapeHtml(item.thumbUrl)}" alt="${escapeHtml(item.title)}" />`
-              : '';
+          renderArtworkThumbBadge(item.kind, t) ??
+          (item.thumbUrl
+            ? `<img class="bo-thumb" src="${escapeHtml(item.thumbUrl)}" alt="${escapeHtml(item.title)}" />`
+            : '');
         const statusClass = `bo-batch-status bo-batch-status--${item.status}`;
         const statusTitle = item.errorMessage ? ` title="${escapeHtml(item.errorMessage)}"` : '';
         return `
@@ -423,7 +424,7 @@ export function openBatchImportDialog(options: BatchImportDialogOptions): HTMLDi
               <div class="bo-batch-file-cell">
                 ${thumbHtml}
                 <div>
-                  <strong>${escapeHtml(item.title)}</strong>
+                  ${renderPrimaryCell(item.title)}
                   <div class="bo-muted bo-batch-file-meta">${escapeHtml(item.file.name)}${sizeLabel ? ` · ${escapeHtml(sizeLabel)}` : ''}</div>
                 </div>
               </div>
@@ -599,7 +600,7 @@ export function openBatchImportDialog(options: BatchImportDialogOptions): HTMLDi
       renderQueue();
 
       try {
-        const assetKind = item.kind === 'sculpture' ? 'model_gltf' : 'image';
+        const assetKind = item.kind === 'sculpture' ? 'model_gltf' : item.kind === 'video' ? 'video' : 'image';
         const uploaded = await uploadAssetFn(
           item.file,
           assetKind,

@@ -8,6 +8,7 @@ import {
   type Translator,
 } from '@art-gallery/shared';
 import { api } from './api.js';
+import { renderPrimaryCell } from './listController.js';
 import { bindHelpTriggers, renderHelpButton } from './helpDialog.js';
 import { bindHtmlEditors, insertHtmlEditorText, renderHtmlEditorField } from './htmlEditor.js';
 import { showToast } from './toast.js';
@@ -328,7 +329,7 @@ export async function mountEmailTemplatesPanel(
                         <tr>
                           <td>${escapeHtml(new Date(log.createdAt).toLocaleString())}</td>
                           <td>${escapeHtml(log.recipientEmail)}</td>
-                          <td>${escapeHtml(log.subject)}</td>
+                          <td>${renderPrimaryCell(log.subject)}</td>
                           <td>
                             <span class="bo-badge bo-badge--${log.status}">${escapeHtml(log.status)}</span>
                             ${log.errorMessage ? `<div class="bo-muted">${escapeHtml(log.errorMessage)}</div>` : ''}

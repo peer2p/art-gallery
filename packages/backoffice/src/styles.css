@@ -805,6 +805,16 @@ hr {
   display: block;
 }
 
+.bo-cell-primary {
+  display: inline-block;
+  max-width: 200px;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+
 .bo-filename-ellipsis {
   display: inline-block;
   max-width: 70px;
@@ -828,14 +838,36 @@ hr {
   height: 72px;
 }
 
-.bo-thumb-3d {
-  display: inline-block;
-  font-size: 11px;
-  font-weight: 700;
-  padding: 4px 8px;
+.bo-thumb-3d,
+.bo-thumb-video {
+  width: 48px;
+  height: 48px;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 4px;
+  box-sizing: border-box;
   border-radius: 6px;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  text-align: center;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.bo-thumb-3d {
   background: #e0e7ff;
   color: #3730a3;
+  border: 1px solid #c7d2fe;
+}
+
+.bo-thumb-video {
+  background: #fef3c7;
+  color: #92400e;
+  border: 1px solid #fde68a;
 }
 
 .bo-pill {
@@ -890,9 +922,28 @@ hr {
 }
 
 .bo-preview-placeholder {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   color: #71717a;
   font-size: 13px;
   font-weight: 600;
+}
+
+.bo-preview-placeholder--3d,
+.bo-preview-placeholder--video {
+  padding: 8px 14px;
+  border-radius: 8px;
+}
+
+.bo-preview-placeholder--3d {
+  background: #e0e7ff;
+  color: #3730a3;
+}
+
+.bo-preview-placeholder--video {
+  background: #fef3c7;
+  color: #92400e;
 }
 
 .bo-preview-meta {

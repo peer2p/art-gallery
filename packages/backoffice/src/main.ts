@@ -41,10 +41,14 @@ import { openPdfExportDialog } from './pdfExportDialog.js';
 import { openQrCodeDialog } from './qrDialog.js';
 import { bindDecorationFormControls } from './decorationForm.js';
 import { PlacementEditor3D, sortArtistsByName } from './editor3d.js';
-import { ListController } from './listController.js';
+import { ListController, renderPrimaryCell } from './listController.js';
 import { getArtistPortalUrl, getGalleryUrl } from './urls.js';
 import { stripFileExtension } from './filenameUtils.js';
-import { bindArtworkFormControls } from './artworkForm.js';
+import {
+  bindArtworkFormControls,
+  renderArtworkPreviewPlaceholder,
+  renderArtworkThumbBadge,
+} from './artworkForm.js';
 import {
   extractExhibitionSubtitleFromFormData,
   renderExhibitionSubtitleField,
@@ -105,6 +109,7 @@ interface ColumnDef {
   key: string;
   labelKey: TranslationKey;
   sortable?: boolean;
+  primary?: boolean;
   filter?: ColumnFilterDef;
   render?: (row: ApiEntity) => string;
 }
@@ -692,7 +697,7 @@ async function mountSection(main: HTMLElement, route: BackofficeRoute, token: nu
         });
       }
 
-      if (section === 'artworks' && selected && selected.kind !== 'sculpture' && typeof selected.primaryAssetUrl === 'string' && selected.primaryAssetUrl) {
+      if (section === 'artworks' && selected && selected.kind === 'painting' && typeof selected.primaryAssetUrl === 'string' && selected.primaryAssetUrl) {
         const previewMedia = main.querySelector<HTMLElement>('[data-preview-media-static]');
         const editorHost = main.querySelector<HTMLElement>('[data-image-editor-host]');
         const toggleBtn = main.querySelector<HTMLButtonElement>('[data-toggle-image-editor]');
@@ -973,7 +978,7 @@ function getColumnsForSection(section: SectionId): ColumnDef[] {
   switch (section) {
     case 'galleries':
       return [
-        { key: 'name', labelKey: 'columns.name', sortable: true, filter: { kind: 'text' } },
+        { key: 'name', labelKey: 'columns.name', sortable: true, primary: true, filter: { kind: 'text' } },
         { key: 'slug', labelKey: 'columns.slug', sortable: true, filter: { kind: 'text' } },
         {
           key: 'modelType',
@@ -991,7 +996,7 @@ function getColumnsForSection(section: SectionId): ColumnDef[] {
       ];
     case 'frames':
       return [
-        { key: 'name', labelKey: 'columns.name', sortable: true, filter: { kind: 'text' } },
+        { key: 'name', labelKey: 'columns.name', sortable: true, primary: true, filter: { kind: 'text' } },
         {
           key: 'profileShape',
           labelKey: 'columns.profileShape',
@@ -1021,7 +1026,7 @@ function getColumnsForSection(section: SectionId): ColumnDef[] {
       ];
     case 'pedestals':
       return [
-        { key: 'name', labelKey: 'columns.name', sortable: true, filter: { kind: 'text' } },
+        { key: 'name', labelKey: 'columns.name', sortable: true, primary: true, filter: { kind: 'text' } },
         {
           key: 'shape',
           labelKey: 'columns.shape',
@@ -1048,7 +1053,7 @@ function getColumnsForSection(section: SectionId): ColumnDef[] {
       ];
     case 'decorations':
       return [
-        { key: 'name', labelKey: 'columns.name', sortable: true, filter: { kind: 'text' } },
+        { key: 'name', labelKey: 'columns.name', sortable: true, primary: true, filter: { kind: 'text' } },
         {
           key: 'type',
           labelKey: 'columns.type',
@@ -1092,8 +1097,9 @@ function getColumnsForSection(section: SectionId): ColumnDef[] {
           key: 'name',
           labelKey: 'columns.name',
           sortable: true,
+          primary: true,
           filter: { kind: 'text' },
-          render: (row) => escapeHtml(getTextureDisplayName(row)),
+          render: (row) => renderPrimaryCell(getTextureDisplayName(row)),
         },
         {
           key: 'originalFilename',
@@ -1126,7 +1132,7 @@ function getColumnsForSection(section: SectionId): ColumnDef[] {
               : `<span class="bo-muted">${escapeHtml(t('common.none'))}</span>`;
           },
         },
-        { key: 'title', labelKey: 'columns.title', sortable: true },
+        { key: 'title', labelKey: 'columns.title', sortable: true, primary: true },
         { key: 'ownerName', labelKey: 'backoffice.gallerists.ownerName', sortable: false },
         {
           key: 'isActive',
@@ -1148,7 +1154,7 @@ function getColumnsForSection(section: SectionId): ColumnDef[] {
               : `<span class="bo-muted">${escapeHtml(t('common.none'))}</span>`;
           },
         },
-        { key: 'name', labelKey: 'columns.name', sortable: true, filter: { kind: 'text' } },
+        { key: 'name', labelKey: 'columns.name', sortable: true, primary: true, filter: { kind: 'text' } },
         { key: 'slug', labelKey: 'columns.slug', sortable: true, filter: { kind: 'text' } },
         { key: 'location', labelKey: 'columns.location', sortable: true, filter: { kind: 'text' } },
       ];
@@ -1160,8 +1166,9 @@ function getColumnsForSection(section: SectionId): ColumnDef[] {
           sortable: false,
           render: (row) => {
             const url = typeof row.primaryAssetUrl === 'string' ? row.primaryAssetUrl : '';
-            if (row.kind === 'sculpture') {
-              return `<span class="bo-thumb-3d">${escapeHtml(t('backoffice.artworks.preview3dBadge'))}</span>`;
+            const badge = renderArtworkThumbBadge(row.kind, t);
+            if (badge) {
+              return badge;
             }
             return url
               ? `<img class="bo-thumb" src="${escapeHtml(url)}" alt="${escapeHtml(String(row.title ?? ''))}" loading="lazy" />`
@@ -1169,7 +1176,7 @@ function getColumnsForSection(section: SectionId): ColumnDef[] {
           },
         },
         { key: 'workNumber', labelKey: 'columns.workNumber', sortable: true, filter: { kind: 'text' } },
-        { key: 'title', labelKey: 'columns.title', sortable: true, filter: { kind: 'text' } },
+        { key: 'title', labelKey: 'columns.title', sortable: true, primary: true, filter: { kind: 'text' } },
         { key: 'year', labelKey: 'columns.year', sortable: true, filter: { kind: 'text' } },
         {
           key: 'placed',
@@ -1193,6 +1200,7 @@ function getColumnsForSection(section: SectionId): ColumnDef[] {
             options: [
               { value: 'painting', labelKey: 'artworkKind.painting' },
               { value: 'sculpture', labelKey: 'artworkKind.sculpture' },
+              { value: 'video', labelKey: 'artworkKind.video' },
             ],
           },
           render: (row) => escapeHtml(t(`artworkKind.${String(row.kind)}` as TranslationKey)),
@@ -1219,7 +1227,7 @@ function getColumnsForSection(section: SectionId): ColumnDef[] {
       ];
     case 'exhibitions':
       return [
-        { key: 'title', labelKey: 'columns.title', sortable: true, filter: { kind: 'text' } },
+        { key: 'title', labelKey: 'columns.title', sortable: true, primary: true, filter: { kind: 'text' } },
         {
           key: 'slug',
           labelKey: 'columns.slug',
@@ -1245,7 +1253,7 @@ function getColumnsForSection(section: SectionId): ColumnDef[] {
       ];
     case 'inquiries':
       return [
-        { key: 'visitorName', labelKey: 'columns.visitorName', sortable: true, filter: { kind: 'text' } },
+        { key: 'visitorName', labelKey: 'columns.visitorName', sortable: true, primary: true, filter: { kind: 'text' } },
         { key: 'visitorEmail', labelKey: 'columns.visitorEmail', sortable: true, filter: { kind: 'text' } },
         {
           key: 'type',
@@ -1284,7 +1292,7 @@ function getColumnsForSection(section: SectionId): ColumnDef[] {
       ];
     case 'subscribers':
       return [
-        { key: 'email', labelKey: 'columns.email', sortable: true, filter: { kind: 'text' } },
+        { key: 'email', labelKey: 'columns.email', sortable: true, primary: true, filter: { kind: 'text' } },
         { key: 'name', labelKey: 'columns.name', sortable: true, filter: { kind: 'text' } },
         {
           key: 'status',
@@ -1323,8 +1331,9 @@ function renderArtworkPreviewCard(
         }).format(priceCents / 100)
       : t('viewer.priceOnRequest');
 
-  const canEditImage = artwork.kind !== 'sculpture' && Boolean(assetUrl);
+  const canEditImage = artwork.kind === 'painting' && Boolean(assetUrl);
   const canEditSculpture = artwork.kind === 'sculpture';
+  const previewPlaceholder = renderArtworkPreviewPlaceholder(artwork.kind, t);
 
   return `
     <aside class="bo-card bo-preview-card">
@@ -1340,8 +1349,8 @@ function renderArtworkPreviewCard(
       </div>
       <div class="bo-preview-media" data-preview-media-static>
         ${
-          artwork.kind === 'sculpture'
-            ? `<div class="bo-preview-placeholder">${escapeHtml(t('backoffice.artworks.preview3dBadge'))}</div>`
+          previewPlaceholder
+            ? previewPlaceholder
             : assetUrl
               ? `<img src="${escapeHtml(assetUrl)}" alt="${escapeHtml(String(artwork.title ?? ''))}" />`
               : `<div class="bo-preview-placeholder">${escapeHtml(t('backoffice.artworks.previewNoImage'))}</div>`
@@ -2415,7 +2424,7 @@ function renderMasterForm(
       'mediumPreset.mixedMedia',
     ];
     const currentArtworkImageUrl =
-      selected && selected.kind !== 'sculpture' && typeof selected.primaryAssetUrl === 'string'
+      selected && selected.kind === 'painting' && typeof selected.primaryAssetUrl === 'string'
         ? selected.primaryAssetUrl
         : null;
     return `
@@ -3092,7 +3101,11 @@ function renderPaginatedTable(
                     (row) => `
               <tr class="bo-row-selectable" data-row-id="${row.id}" data-selected="${controller.selectedId === row.id}">
                 ${columns
-                  .map((col) => `<td>${col.render ? col.render(row) : escapeHtml(String(row[col.key] ?? t('common.none')))}</td>`)
+                  .map((col) => {
+                    if (col.render) return `<td>${col.render(row)}</td>`;
+                    const text = String(row[col.key] ?? t('common.none'));
+                    return `<td>${col.primary ? renderPrimaryCell(text) : escapeHtml(text)}</td>`;
+                  })
                   .join('')}
                 ${
                   showActionsCol
@@ -3431,7 +3444,7 @@ function bindMasterFormEvents(
     const selectedArtwork = controller.selectedItem;
     const initialImageUrl =
       selectedArtwork &&
-      selectedArtwork.kind !== 'sculpture' &&
+      selectedArtwork.kind === 'painting' &&
       typeof selectedArtwork.primaryAssetUrl === 'string'
         ? selectedArtwork.primaryAssetUrl
         : null;

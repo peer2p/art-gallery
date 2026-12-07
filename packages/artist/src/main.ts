@@ -756,10 +756,10 @@ async function renderPortalShell(root: HTMLElement): Promise<void> {
       'mediumPreset.mixedMedia',
     ];
     const currentImageUrl =
-      editingArtwork && editingArtwork.kind !== 'sculpture' ? editingArtwork.imageUrl : null;
+      editingArtwork && editingArtwork.kind === 'painting' ? editingArtwork.imageUrl : null;
 
     const previewCardHtml =
-      editingArtwork && editingArtwork.kind !== 'sculpture' && editingArtwork.imageUrl
+      editingArtwork && editingArtwork.kind === 'painting' && editingArtwork.imageUrl
         ? `
         <div class="bo-card bo-preview-card">
           <div class="bo-form-header ap-row">
@@ -988,7 +988,7 @@ async function renderPortalShell(root: HTMLElement): Promise<void> {
     });
 
     // Bind Backoffice Artwork Image Editor (crop, contrast, saturation) when editing a 2D painting
-    if (editingArtwork && editingArtwork.kind !== 'sculpture' && editingArtwork.imageUrl) {
+    if (editingArtwork && editingArtwork.kind === 'painting' && editingArtwork.imageUrl) {
       const currentArt = editingArtwork;
       const previewMedia = main.querySelector<HTMLElement>('[data-preview-media-static]');
       const editorHost = main.querySelector<HTMLElement>('[data-image-editor-host]');

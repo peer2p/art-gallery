@@ -491,6 +491,9 @@ export interface TranslationDictionary {
   'backoffice.artworks.description': string;
   'backoffice.artworks.previewTitle': string;
   'backoffice.artworks.preview3dBadge': string;
+  'backoffice.artworks.preview3dShort': string;
+  'backoffice.artworks.previewVideoBadge': string;
+  'backoffice.artworks.previewVideoShort': string;
   'backoffice.artworks.previewNoImage': string;
   'backoffice.artworks.likes': string;
   'backoffice.artworks.keepAspectRatio': string;

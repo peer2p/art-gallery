@@ -1,6 +1,51 @@
+import { renderIcon, type Translator } from '@art-gallery/shared';
+
 export type ArtworkKindSelection = '' | 'painting' | 'sculpture' | 'video';
 
 const VALID_KINDS = new Set<string>(['painting', 'sculpture', 'video']);
+
+function escapeHtml(input: string): string {
+  return input
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
+}
+
+/**
+ * Renders the square 48x48 table/queue preview badge for non-image artwork kinds
+ * (3D sculptures and videos) with their corresponding Lucide icons.
+ * Returns `null` for paintings or unknown kinds.
+ */
+export function renderArtworkThumbBadge(kind: unknown, t: Translator): string | null {
+  if (kind === 'sculpture') {
+    const fullLabel = escapeHtml(t('backoffice.artworks.preview3dBadge'));
+    const shortLabel = escapeHtml(t('backoffice.artworks.preview3dShort'));
+    return `<span class="bo-thumb-3d" title="${fullLabel}" aria-label="${fullLabel}">${renderIcon('box', { size: 18 })}<span>${shortLabel}</span></span>`;
+  }
+  if (kind === 'video') {
+    const fullLabel = escapeHtml(t('backoffice.artworks.previewVideoBadge'));
+    const shortLabel = escapeHtml(t('backoffice.artworks.previewVideoShort'));
+    return `<span class="bo-thumb-video" title="${fullLabel}" aria-label="${fullLabel}">${renderIcon('video', { size: 18 })}<span>${shortLabel}</span></span>`;
+  }
+  return null;
+}
+
+/**
+ * Renders the detail preview card placeholder for non-image artwork kinds
+ * (3D sculptures and videos) with their corresponding Lucide icons.
+ * Returns `null` for paintings or unknown kinds.
+ */
+export function renderArtworkPreviewPlaceholder(kind: unknown, t: Translator): string | null {
+  if (kind === 'sculpture') {
+    return `<div class="bo-preview-placeholder bo-preview-placeholder--3d">${renderIcon('box', { size: 18 })}<span>${escapeHtml(t('backoffice.artworks.preview3dBadge'))}</span></div>`;
+  }
+  if (kind === 'video') {
+    return `<div class="bo-preview-placeholder bo-preview-placeholder--video">${renderIcon('video', { size: 18 })}<span>${escapeHtml(t('backoffice.artworks.previewVideoBadge'))}</span></div>`;
+  }
+  return null;
+}
 
 /**
  * Resolves whether a section/field tagged with `data-artwork-for` should be visible

@@ -7,6 +7,7 @@ import {
   type Translator,
 } from '@art-gallery/shared';
 import { api, type ApiEntity } from './api.js';
+import { renderPrimaryCell } from './listController.js';
 import { bindHelpTriggers, renderHelpButton } from './helpDialog.js';
 import type { SectionId } from './router.js';
 
@@ -112,7 +113,7 @@ export async function mountDashboardPanel(
                           .map(
                             (a) => `
                               <tr>
-                                <td><strong>${escapeHtml(a.title)}</strong>${a.artistName ? `<br /><small class="bo-muted">${escapeHtml(a.artistName)}</small>` : ''}</td>
+                                <td>${renderPrimaryCell(a.title)}${a.artistName ? `<br /><small class="bo-muted">${escapeHtml(a.artistName)}</small>` : ''}</td>
                                 <td>${a.inspects}</td>
                                 <td>${a.likes}</td>
                                 <td>${a.inquiries}</td>
@@ -145,7 +146,7 @@ export async function mountDashboardPanel(
                           .map(
                             (e) => `
                               <tr>
-                                <td><strong>${escapeHtml(e.title)}</strong></td>
+                                <td>${renderPrimaryCell(e.title)}</td>
                                 <td>${e.views}</td>
                                 <td>${e.uniqueVisitors}</td>
                                 <td>${e.inquiries}</td>

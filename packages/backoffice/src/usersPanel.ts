@@ -7,6 +7,7 @@ import {
   type UserRole,
 } from '@art-gallery/shared';
 import { api, type ApiEntity } from './api.js';
+import { renderPrimaryCell } from './listController.js';
 import { bindHelpTriggers, renderHelpButton } from './helpDialog.js';
 import { enhanceFormAccessibility } from './formUx.js';
 import { showToast } from './toast.js';
@@ -179,7 +180,7 @@ export async function mountUsersPanel(
                         .map(
                           (u) => `
                         <tr>
-                          <td>${escapeHtml(u.name || '—')}</td>
+                          <td>${renderPrimaryCell(u.name || '—')}</td>
                           <td>${escapeHtml(u.email)}</td>
                           <td><span class="bo-badge">${escapeHtml(t(`userRole.${u.role}`))}</span></td>
                           <td><span class="bo-badge bo-badge--${u.status}">${escapeHtml(t(`userStatus.${u.status}`))}</span></td>

@@ -9,9 +9,12 @@ import {
 } from './artworkSizing.js';
 
 describe('artworkSizing', () => {
-  it('classifies 3D files as sculptures and image files as paintings', () => {
+  it('classifies 3D files as sculptures, video files as videos, and image files as paintings', () => {
     expect(classifyArtworkFile({ name: 'bronze-bust.glb', type: 'model/gltf-binary' })).toBe('sculpture');
     expect(classifyArtworkFile({ name: 'statue.GLTF', type: '' })).toBe('sculpture');
+    expect(classifyArtworkFile({ name: 'installation.mp4', type: 'video/mp4' })).toBe('video');
+    expect(classifyArtworkFile({ name: 'loop.WEBM', type: '' })).toBe('video');
+    expect(classifyArtworkFile({ name: 'clip.mov', type: 'video/quicktime' })).toBe('video');
     expect(classifyArtworkFile({ name: 'sunset.jpg', type: 'image/jpeg' })).toBe('painting');
     expect(classifyArtworkFile({ name: 'portrait.webp', type: 'image/webp' })).toBe('painting');
   });
@@ -52,6 +55,7 @@ describe('artworkSizing', () => {
       <select name="kind">
         <option value="painting" selected>Painting</option>
         <option value="sculpture">Sculpture</option>
+        <option value="video">Video</option>
       </select>
       <input name="widthCm" type="number" value="100" />
       <input name="heightCm" type="number" value="80" />
@@ -94,6 +98,12 @@ describe('artworkSizing', () => {
     Object.defineProperty(fileInput, 'files', { value: [glbFile], configurable: true });
     fileInput.dispatchEvent(new Event('change'));
     expect(kindSelect.value).toBe('sculpture');
+
+    // Dropping an MP4 file switches kind to video and keeps it on video
+    const mp4File = new File(['mp4'], 'reel.mp4', { type: 'video/mp4' });
+    Object.defineProperty(fileInput, 'files', { value: [mp4File], configurable: true });
+    fileInput.dispatchEvent(new Event('change'));
+    expect(kindSelect.value).toBe('video');
   });
 
   it('disables max resolution and quality controls when original format is chosen', () => {

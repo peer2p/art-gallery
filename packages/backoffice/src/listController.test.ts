@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ApiEntity, ListQueryOptions, PaginatedList } from './api.js';
-import { ListController } from './listController.js';
+import { ListController, renderPrimaryCell } from './listController.js';
 
 function createMockFetcher(allRows: ApiEntity[]) {
   return vi.fn(async (opts: ListQueryOptions): Promise<PaginatedList<ApiEntity>> => {
@@ -104,6 +104,13 @@ describe('@art-gallery/backoffice ListController', () => {
     await ctrl.clearFilters();
     expect(ctrl.filters).toEqual({});
     expect(ctrl.total).toBe(3);
+  });
+
+  it('renders bold 200px-ellipsis primary cells with escaped HTML and tooltip', () => {
+    const html = renderPrimaryCell('A "Very Long" <Artwork> Title & More');
+    expect(html).toContain('class="bo-cell-primary"');
+    expect(html).toContain('title="A &quot;Very Long&quot; &lt;Artwork&gt; Title &amp; More"');
+    expect(html).toContain('>A &quot;Very Long&quot; &lt;Artwork&gt; Title &amp; More</span>');
   });
 
   it('retains the edited item across reloads even when it is not on the first page', async () => {

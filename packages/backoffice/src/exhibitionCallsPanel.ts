@@ -1,6 +1,7 @@
 import { renderAlert, type Translator } from '@art-gallery/shared';
 import { api } from './api.js';
 import { enhanceFormAccessibility } from './formUx.js';
+import { renderPrimaryCell } from './listController.js';
 import { showToast } from './toast.js';
 
 function escapeHtml(input: string): string {
@@ -89,7 +90,7 @@ export async function mountExhibitionCallsPanel(
                         (call) => `
                       <tr>
                         <td>
-                          <strong>${escapeHtml(call.artistName)}</strong>
+                          ${renderPrimaryCell(call.artistName)}
                           ${call.message ? `<div class="bo-muted">${escapeHtml(call.message)}</div>` : ''}
                         </td>
                         <td>${call.deadlineAt ? escapeHtml(call.deadlineAt.slice(0, 10)) : '—'}</td>

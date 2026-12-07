@@ -1,4 +1,4 @@
-export type DetectedArtworkKind = 'painting' | 'sculpture';
+export type DetectedArtworkKind = 'painting' | 'sculpture' | 'video';
 
 export interface ImageDimensions {
   width: number;
@@ -12,13 +12,17 @@ export interface ImageOptimizationFormValues {
 }
 
 /**
- * Classifies an uploaded artwork file as a 3D sculpture (`.glb`/`.gltf`) or a 2D painting.
+ * Classifies an uploaded artwork file as a 3D sculpture (`.glb`/`.gltf`),
+ * a video (`.mp4`/`.webm`), or a 2D painting.
  */
 export function classifyArtworkFile(file: { name: string; type?: string }): DetectedArtworkKind {
   const lower = file.name.toLowerCase();
   const mime = (file.type ?? '').toLowerCase();
   if (lower.endsWith('.glb') || lower.endsWith('.gltf') || mime.includes('gltf')) {
     return 'sculpture';
+  }
+  if (lower.endsWith('.mp4') || lower.endsWith('.webm') || mime.startsWith('video/')) {
+    return 'video';
   }
   return 'painting';
 }
@@ -27,7 +31,7 @@ export function classifyArtworkFile(file: { name: string; type?: string }): Dete
  * Checks whether a file is a raster/vector image that can have natural pixel dimensions.
  */
 export function isArtworkImageFile(file: { name: string; type?: string }): boolean {
-  if (classifyArtworkFile(file) === 'sculpture') return false;
+  if (classifyArtworkFile(file) !== 'painting') return false;
   const mime = (file.type ?? '').toLowerCase();
   if (mime.startsWith('image/')) return true;
   return /\.(png|jpe?g|webp|gif|svg|avif|bmp|tiff?)$/i.test(file.name);
@@ -189,11 +193,15 @@ export function bindArtworkAspectRatio(
     if (!file) return;
 
     const detectedKind = classifyArtworkFile(file);
-    if (kindSelect) {
-      kindSelect.value = detectedKind;
+    if (kindSelect && kindSelect.value !== detectedKind) {
+      const hasOption = Array.from(kindSelect.options).some((opt) => opt.value === detectedKind);
+      if (hasOption) {
+        kindSelect.value = detectedKind;
+        kindSelect.dispatchEvent(new Event('change', { bubbles: true }));
+      }
     }
 
-    if (detectedKind === 'sculpture') {
+    if (detectedKind !== 'painting') {
       activeDims = null;
       return;
     }

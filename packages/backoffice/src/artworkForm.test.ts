@@ -1,10 +1,15 @@
 // @vitest-environment jsdom
+import { createTranslator } from '@art-gallery/shared';
 import { describe, expect, it } from 'vitest';
 import {
   bindArtworkFormControls,
   isArtworkSectionVisible,
+  renderArtworkPreviewPlaceholder,
+  renderArtworkThumbBadge,
   syncArtworkFormVisibility,
 } from './artworkForm.js';
+
+const t = createTranslator('en');
 
 function createArtworkForm(initialKind: '' | 'painting' | 'sculpture'): HTMLFormElement {
   const form = document.createElement('form');
@@ -78,5 +83,29 @@ describe('artworkForm', () => {
     expect(form.querySelector<HTMLInputElement>('input[name="cornerRadiusMm"]')?.disabled).toBe(true);
     expect(form.querySelector<HTMLSelectElement>('select[name="defaultPedestalId"]')?.disabled).toBe(false);
     expect(form.querySelector<HTMLInputElement>('input[name="assetFile"]')?.getAttribute('accept')).toBe('.glb,.gltf');
+  });
+
+  it('renders icon-equipped square preview badges and placeholders for sculptures and videos only', () => {
+    const sculptureBadge = renderArtworkThumbBadge('sculpture', t);
+    const videoBadge = renderArtworkThumbBadge('video', t);
+    expect(sculptureBadge).toContain('bo-thumb-3d');
+    expect(sculptureBadge).toContain('<svg');
+    expect(sculptureBadge).toContain('title="3D Model (.glb)"');
+    expect(sculptureBadge).toContain('>3D<');
+    expect(videoBadge).toContain('bo-thumb-video');
+    expect(videoBadge).toContain('<svg');
+    expect(videoBadge).toContain('title="Video (.mp4 / .webm)"');
+    expect(videoBadge).toContain('>Video<');
+    expect(renderArtworkThumbBadge('painting', t)).toBeNull();
+
+    const sculpturePlaceholder = renderArtworkPreviewPlaceholder('sculpture', t);
+    const videoPlaceholder = renderArtworkPreviewPlaceholder('video', t);
+    expect(sculpturePlaceholder).toContain('bo-preview-placeholder--3d');
+    expect(sculpturePlaceholder).toContain('<svg');
+    expect(sculpturePlaceholder).toContain('3D Model (.glb)');
+    expect(videoPlaceholder).toContain('bo-preview-placeholder--video');
+    expect(videoPlaceholder).toContain('<svg');
+    expect(videoPlaceholder).toContain('Video (.mp4 / .webm)');
+    expect(renderArtworkPreviewPlaceholder('painting', t)).toBeNull();
   });
 });

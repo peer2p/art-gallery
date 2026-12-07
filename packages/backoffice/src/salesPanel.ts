@@ -13,6 +13,7 @@ import {
 import { api, type ApiEntity } from './api.js';
 import { bindHelpTriggers, renderHelpButton } from './helpDialog.js';
 import { enhanceFormAccessibility } from './formUx.js';
+import { renderPrimaryCell } from './listController.js';
 import { showToast } from './toast.js';
 
 export interface SalePrefill {
@@ -310,7 +311,7 @@ export async function mountSalesPanel(
                             <tr>
                               <td><code>${escapeHtml(s.saleNumber)}</code></td>
                               <td>${escapeHtml(String(s.soldAt).slice(0, 10))}</td>
-                              <td>${escapeHtml(s.artworkTitle)}</td>
+                              <td>${renderPrimaryCell(s.artworkTitle)}</td>
                               <td>${escapeHtml(s.artistName)}</td>
                               <td>${escapeHtml(t(`saleChannel.${s.channel}` as TranslationKey))}</td>
                               <td>${escapeHtml(formatCents(s.grossAmountCents, s.currency, locale))}</td>
