@@ -15,6 +15,12 @@ import {
 import type { ProceduralGalleryConfig } from '@art-gallery/shared';
 import type { FloorPlan, RoomRect, WallSegment } from './FloorPlanGenerator.js';
 import { createPbrMaterial, kelvinToColor3 } from './PbrMaterialFactory.js';
+import {
+  buildPerforatedWall,
+  buildRecessedWindows,
+  getUnobstructedWallSpans,
+  planWallWindows,
+} from './WindowBuilder.js';
 
 export interface BuiltArchitecture {
   floorMeshes: AbstractMesh[];
@@ -234,6 +240,9 @@ export function buildArchitecture(
   }
 
   // 2. Architectural Walls, Accent Edges, Upper Clerestory Cove, Skirting & Portal Trim
+  const windowStyle = config.windowStyle ?? 'none';
+  const windowPlans = planWallWindows(plan.rooms, plan.walls, windowStyle, skirtingH, upperCoveH);
+
   const portalFrameStyle = config.portalFrameStyle ?? 'frameless';
   const partitionEdgeParts: Mesh[] = [];
   const upperCoveParts: Mesh[] = [];
@@ -252,28 +261,43 @@ export function buildArchitecture(
 
   for (const seg of plan.walls) {
     const useAccent = accentWallMat !== null && (seg.side === 'east' || (seg.side === 'north' && seg.roomId !== 'room_0'));
+    const activeWallMat = useAccent ? accentWallMat : wallMat;
     const isRecessedPlinth = skirtingStyle === 'recessed_plinth' && skirtingH > 0.005 && seg.hasSkirting;
+    const wallBottomY = isRecessedPlinth ? skirtingH : 0;
     const wallH = isRecessedPlinth ? Math.max(0.5, seg.height - skirtingH) : seg.height;
     const wallY = isRecessedPlinth ? skirtingH + wallH / 2 : seg.centerY;
+    const winPlan = windowPlans.get(seg.id);
 
-    const wall = MeshBuilder.CreateBox(
-      seg.id,
-      { width: seg.length, height: wallH, depth: seg.thickness },
-      scene,
-    );
-    wall.position = new Vector3(seg.centerX, wallY, seg.centerZ);
-    wall.rotation.y = seg.rotationY;
-    wall.material = useAccent ? accentWallMat : wallMat;
-    wall.checkCollisions = true;
-    wall.receiveShadows = true;
-    if (seg.isDisplayWall) {
-      wallMeshes.push(wall);
+    if (winPlan) {
+      buildPerforatedWall(
+        winPlan,
+        wallBottomY,
+        wallBottomY + wallH,
+        activeWallMat,
+        scene,
+        wallMeshes,
+        allMeshes,
+      );
+    } else {
+      const wall = MeshBuilder.CreateBox(
+        seg.id,
+        { width: seg.length, height: wallH, depth: seg.thickness },
+        scene,
+      );
+      wall.position = new Vector3(seg.centerX, wallY, seg.centerZ);
+      wall.rotation.y = seg.rotationY;
+      wall.material = activeWallMat;
+      wall.checkCollisions = true;
+      wall.receiveShadows = true;
+      if (seg.isDisplayWall) {
+        wallMeshes.push(wall);
+      }
+      // Only interior partition walls cast shadows; outer perimeter walls must not blanket-shadow the floor
+      if (seg.side === 'partition') {
+        shadowCasters.push(wall);
+      }
+      allMeshes.push(wall);
     }
-    // Only interior partition walls cast shadows; outer perimeter walls must not blanket-shadow the floor
-    if (seg.side === 'partition') {
-      shadowCasters.push(wall);
-    }
-    allMeshes.push(wall);
 
     // Optional accent-colored end-caps on freestanding partition walls
     if (seg.side === 'partition' && partitionEdgeMat) {
@@ -297,14 +321,27 @@ export function buildArchitecture(
 
     // Optional upper white clerestory band above colored walls
     if (upperCoveH > 0.05 && seg.hasSkirting && seg.side !== 'partition' && seg.height > upperCoveH + 1.2) {
-      const band = MeshBuilder.CreateBox(
-        `upper_cove_${seg.id}`,
-        { width: seg.length + 0.006, height: upperCoveH, depth: seg.thickness + 0.012 },
-        scene,
-      );
-      band.position = new Vector3(seg.centerX, seg.height - upperCoveH / 2, seg.centerZ);
-      band.rotation.y = seg.rotationY;
-      upperCoveParts.push(band);
+      const coveSpans = winPlan
+        ? getUnobstructedWallSpans(seg.length, winPlan.openings, seg.height - upperCoveH, seg.height)
+        : ([[-seg.length / 2, seg.length / 2]] as [number, number][]);
+      const tangentX = Math.cos(seg.rotationY);
+      const tangentZ = -Math.sin(seg.rotationY);
+      coveSpans.forEach(([x0, x1], sIdx) => {
+        const spanLen = x1 - x0;
+        const spanCx = (x0 + x1) / 2;
+        const band = MeshBuilder.CreateBox(
+          `upper_cove_${seg.id}_${sIdx}`,
+          { width: spanLen + 0.006, height: upperCoveH, depth: seg.thickness + 0.012 },
+          scene,
+        );
+        band.position = new Vector3(
+          seg.centerX + tangentX * spanCx,
+          seg.height - upperCoveH / 2,
+          seg.centerZ + tangentZ * spanCx,
+        );
+        band.rotation.y = seg.rotationY;
+        upperCoveParts.push(band);
+      });
     }
 
     // Skirting / Shadow-gap / Vent-grille / Inward-recessed floating plinth baseboard
@@ -314,29 +351,47 @@ export function buildArchitecture(
         skirtingStyle === 'recessed_plinth'
           ? Math.max(0.08, seg.thickness - 0.1)
           : seg.thickness + (skirtingStyle === 'shadow_gap' ? 0.008 : 0.025);
-      const skirtWidth =
-        skirtingStyle === 'recessed_plinth' ? Math.max(0.1, seg.length - 0.04) : seg.length + 0.01;
-      const skirt = MeshBuilder.CreateBox(
-        `skirting_${seg.id}`,
-        { width: skirtWidth, height: effectiveH, depth: skirtDepth },
-        scene,
-      );
-      skirt.position = new Vector3(seg.centerX, effectiveH / 2, seg.centerZ);
-      skirt.rotation.y = seg.rotationY;
-      skirtingParts.push(skirt);
+      const skirtSpans = winPlan
+        ? getUnobstructedWallSpans(seg.length, winPlan.openings, 0, effectiveH)
+        : ([[-seg.length / 2, seg.length / 2]] as [number, number][]);
+      const tangentX = Math.cos(seg.rotationY);
+      const tangentZ = -Math.sin(seg.rotationY);
 
-      if (skirtingStyle === 'vent_grille' && effectiveH >= 0.08 && louverMat) {
-        for (const frac of [0.32, 0.68]) {
-          const slat = MeshBuilder.CreateBox(
-            `skirting_vent_${seg.id}_${frac}`,
-            { width: seg.length + 0.014, height: 0.014, depth: skirtDepth + 0.008 },
-            scene,
-          );
-          slat.position = new Vector3(seg.centerX, effectiveH * frac, seg.centerZ);
-          slat.rotation.y = seg.rotationY;
-          skirtingVentParts.push(slat);
+      skirtSpans.forEach(([x0, x1], sIdx) => {
+        const spanLen = x1 - x0;
+        const spanCx = (x0 + x1) / 2;
+        const skirtWidth =
+          skirtingStyle === 'recessed_plinth' ? Math.max(0.1, spanLen - 0.04) : spanLen + 0.01;
+        const skirt = MeshBuilder.CreateBox(
+          `skirting_${seg.id}_${sIdx}`,
+          { width: skirtWidth, height: effectiveH, depth: skirtDepth },
+          scene,
+        );
+        skirt.position = new Vector3(
+          seg.centerX + tangentX * spanCx,
+          effectiveH / 2,
+          seg.centerZ + tangentZ * spanCx,
+        );
+        skirt.rotation.y = seg.rotationY;
+        skirtingParts.push(skirt);
+
+        if (skirtingStyle === 'vent_grille' && effectiveH >= 0.08 && louverMat) {
+          for (const frac of [0.32, 0.68]) {
+            const slat = MeshBuilder.CreateBox(
+              `skirting_vent_${seg.id}_${sIdx}_${frac}`,
+              { width: spanLen + 0.014, height: 0.014, depth: skirtDepth + 0.008 },
+              scene,
+            );
+            slat.position = new Vector3(
+              seg.centerX + tangentX * spanCx,
+              effectiveH * frac,
+              seg.centerZ + tangentZ * spanCx,
+            );
+            slat.rotation.y = seg.rotationY;
+            skirtingVentParts.push(slat);
+          }
         }
-      }
+      });
     }
 
     // Optional natural oak portal wood trim framing doorway openings
@@ -406,10 +461,19 @@ export function buildArchitecture(
     buildInteriorColumns(plan.rooms, columnStyle, wallMat, scene, shadowCasters, allMeshes);
   }
 
-  // 4. Architectural Daylight Windows
-  const windowStyle = config.windowStyle ?? 'none';
-  if (windowStyle !== 'none') {
-    buildArchitecturalWindows(plan.rooms, plan.walls, windowStyle, skyMat, scene, allMeshes);
+  // 4. Recessed Architectural Daylight Windows
+  if (windowPlans.size > 0) {
+    buildRecessedWindows(windowPlans, {
+      wallMat,
+      accentWallMat,
+      skyMat,
+      skirtingH,
+      upperCoveH,
+      scene,
+      wallMeshes,
+      shadowCasters,
+      allMeshes,
+    });
   }
 
   // 5. Ceiling Track Spotlight Rails & Instanced Fixtures
@@ -1320,334 +1384,6 @@ function buildInteriorColumns(
         cap.isPickable = false;
         allMeshes.push(cap);
       }
-    }
-  }
-}
-
-function buildArchitecturalWindows(
-  rooms: RoomRect[],
-  walls: WallSegment[],
-  windowStyle:
-    | 'industrial_end_window'
-    | 'corner_slit'
-    | 'low_ribbon'
-    | 'panoramic_landscape'
-    | 'arched_salon'
-    | 'skyline_terrace',
-  skyMat: PBRMaterial,
-  scene: Scene,
-  allMeshes: AbstractMesh[],
-): void {
-  const frameMat = new PBRMaterial('pbr_window_frame', scene);
-  frameMat.albedoColor = Color3.FromHexString('#1f2024');
-  frameMat.roughness = 0.35;
-  frameMat.metallic = 0.6;
-
-  // Pick one solid non-portal display wall per hall for architectural daylight windows
-  const usedRooms = new Set<string>();
-  for (const wall of walls) {
-    if (!wall.isDisplayWall || wall.side === 'partition' || usedRooms.has(wall.roomId)) continue;
-    if (wall.id.includes('_left') || wall.id.includes('_right') || wall.id.includes('_lintel')) continue;
-    const room = rooms.find((r) => r.id === wall.roomId && r.kind === 'hall');
-    if (!room || wall.length < 4) continue;
-    usedRooms.add(wall.roomId);
-
-    const insetX = wall.centerX + wall.normalX * (wall.thickness / 2 + 0.025);
-    const insetZ = wall.centerZ + wall.normalZ * (wall.thickness / 2 + 0.025);
-    const tangentX = Math.cos(wall.rotationY);
-    const tangentZ = -Math.sin(wall.rotationY);
-
-    if (windowStyle === 'industrial_end_window') {
-      const winW = Math.min(3.6, wall.length * 0.45);
-      const winH = Math.min(2.6, wall.height * 0.62);
-      const winY = 0.85 + winH / 2;
-
-      const glass = MeshBuilder.CreateBox(
-        `window_ind_${wall.id}`,
-        { width: winW, height: winH, depth: 0.03 },
-        scene,
-      );
-      glass.position = new Vector3(insetX, winY, insetZ);
-      glass.rotation.y = wall.rotationY;
-      glass.material = skyMat;
-      glass.isPickable = false;
-      allMeshes.push(glass);
-
-      // Black industrial mullions
-      for (const frac of [-0.5, -0.16, 0.16, 0.5]) {
-        const mullion = MeshBuilder.CreateBox(
-          `window_mullion_v_${wall.id}_${frac}`,
-          { width: 0.05, height: winH + 0.06, depth: 0.06 },
-          scene,
-        );
-        mullion.position = new Vector3(insetX + tangentX * frac * winW, winY, insetZ + tangentZ * frac * winW);
-        mullion.rotation.y = wall.rotationY;
-        mullion.material = frameMat;
-        mullion.isPickable = false;
-        allMeshes.push(mullion);
-      }
-      for (const frac of [-0.5, 0, 0.5]) {
-        const trans = MeshBuilder.CreateBox(
-          `window_mullion_h_${wall.id}_${frac}`,
-          { width: winW + 0.06, height: 0.05, depth: 0.06 },
-          scene,
-        );
-        trans.position = new Vector3(insetX, winY + frac * winH, insetZ);
-        trans.rotation.y = wall.rotationY;
-        trans.material = frameMat;
-        trans.isPickable = false;
-        allMeshes.push(trans);
-      }
-    } else if (windowStyle === 'corner_slit') {
-      const slitW = 0.65;
-      const slitH = wall.height - 0.1;
-      const offsetAlong = wall.length / 2 - slitW / 2 - 0.25;
-      const sx = insetX + tangentX * offsetAlong;
-      const sz = insetZ + tangentZ * offsetAlong;
-
-      const glass = MeshBuilder.CreateBox(
-        `window_slit_${wall.id}`,
-        { width: slitW, height: slitH, depth: 0.03 },
-        scene,
-      );
-      glass.position = new Vector3(sx, slitH / 2, sz);
-      glass.rotation.y = wall.rotationY;
-      glass.material = skyMat;
-      glass.isPickable = false;
-      allMeshes.push(glass);
-
-      const barCount = Math.max(4, Math.floor(slitH / 0.85));
-      for (let b = 0; b <= barCount; b++) {
-        const bar = MeshBuilder.CreateBox(
-          `window_slit_bar_${wall.id}_${b}`,
-          { width: slitW + 0.04, height: 0.04, depth: 0.06 },
-          scene,
-        );
-        bar.position = new Vector3(sx, (b / barCount) * slitH, sz);
-        bar.rotation.y = wall.rotationY;
-        bar.material = frameMat;
-        bar.isPickable = false;
-        allMeshes.push(bar);
-      }
-    } else if (windowStyle === 'low_ribbon') {
-      const ribW = Math.min(wall.length * 0.72, 6.4);
-      const ribH = 0.62;
-      const ribY = 0.42;
-
-      const glass = MeshBuilder.CreateBox(
-        `window_ribbon_${wall.id}`,
-        { width: ribW, height: ribH, depth: 0.03 },
-        scene,
-      );
-      glass.position = new Vector3(insetX, ribY, insetZ);
-      glass.rotation.y = wall.rotationY;
-      glass.material = skyMat;
-      glass.isPickable = false;
-      allMeshes.push(glass);
-
-      for (const yOff of [-ribH / 2, ribH / 2]) {
-        const rail = MeshBuilder.CreateBox(
-          `window_ribbon_rail_${wall.id}_${yOff}`,
-          { width: ribW + 0.06, height: 0.05, depth: 0.06 },
-          scene,
-        );
-        rail.position = new Vector3(insetX, ribY + yOff, insetZ);
-        rail.rotation.y = wall.rotationY;
-        rail.material = frameMat;
-        rail.isPickable = false;
-        allMeshes.push(rail);
-      }
-    } else if (windowStyle === 'panoramic_landscape') {
-      const winW = Math.min(5.6, wall.length * 0.42);
-      const winH = Math.min(2.0, wall.height * 0.45);
-      const winY = 1.05 + winH / 2;
-
-      const foliageMat = new PBRMaterial(`pbr_panoramic_foliage_${wall.id}`, scene);
-      foliageMat.albedoColor = Color3.FromHexString('#5c7c48');
-      foliageMat.emissiveColor = Color3.FromHexString('#3b5a2b').scale(0.55);
-      foliageMat.roughness = 0.85;
-      foliageMat.metallic = 0;
-
-      // Procedural sunlit garden/forest backdrop texture when Canvas 2D is available
-      try {
-        const tex = new DynamicTexture(`panoramic_tex_${wall.id}`, { width: 512, height: 256 }, scene, false);
-        const ctx = tex.getContext();
-        if (ctx) {
-          const grad = ctx.createLinearGradient(0, 0, 0, 256);
-          grad.addColorStop(0, '#c8dfba');
-          grad.addColorStop(0.35, '#6d9452');
-          grad.addColorStop(1, '#2f4b23');
-          ctx.fillStyle = grad;
-          ctx.fillRect(0, 0, 512, 256);
-          for (let i = 0; i < 140; i++) {
-            const x = ((i * 73) % 512);
-            const y = 30 + ((i * 47) % 210);
-            const r = 14 + (i % 24);
-            ctx.fillStyle = i % 3 === 0 ? 'rgba(130, 175, 92, 0.45)' : i % 3 === 1 ? 'rgba(62, 102, 44, 0.5)' : 'rgba(42, 74, 30, 0.55)';
-            ctx.beginPath();
-            ctx.arc(x, y, r, 0, Math.PI * 2);
-            ctx.fill();
-          }
-          tex.update();
-          foliageMat.albedoTexture = tex;
-          foliageMat.emissiveTexture = tex;
-        }
-      } catch {
-        // Fallback to solid foliage color in headless/NullEngine environments
-      }
-
-      const backdrop = MeshBuilder.CreateBox(
-        `window_panoramic_${wall.id}`,
-        { width: winW, height: winH, depth: 0.03 },
-        scene,
-      );
-      backdrop.position = new Vector3(insetX, winY, insetZ);
-      backdrop.rotation.y = wall.rotationY;
-      backdrop.material = foliageMat;
-      backdrop.isPickable = false;
-      allMeshes.push(backdrop);
-
-      // Subtle dark perimeter frame & sill
-      const sill = MeshBuilder.CreateBox(
-        `window_panoramic_sill_${wall.id}`,
-        { width: winW + 0.08, height: 0.06, depth: 0.1 },
-        scene,
-      );
-      sill.position = new Vector3(insetX, winY - winH / 2 - 0.02, insetZ);
-      sill.rotation.y = wall.rotationY;
-      sill.material = frameMat;
-      sill.isPickable = false;
-      allMeshes.push(sill);
-
-      const header = MeshBuilder.CreateBox(
-        `window_panoramic_head_${wall.id}`,
-        { width: winW + 0.08, height: 0.05, depth: 0.08 },
-        scene,
-      );
-      header.position = new Vector3(insetX, winY + winH / 2 + 0.02, insetZ);
-      header.rotation.y = wall.rotationY;
-      header.material = frameMat;
-      header.isPickable = false;
-      allMeshes.push(header);
-
-      for (const sideSign of [-1, 1]) {
-        const jamb = MeshBuilder.CreateBox(
-          `window_panoramic_jamb_${wall.id}_${sideSign}`,
-          { width: 0.05, height: winH + 0.08, depth: 0.08 },
-          scene,
-        );
-        jamb.position = new Vector3(
-          insetX + tangentX * sideSign * (winW / 2 + 0.02),
-          winY,
-          insetZ + tangentZ * sideSign * (winW / 2 + 0.02),
-        );
-        jamb.rotation.y = wall.rotationY;
-        jamb.material = frameMat;
-        jamb.isPickable = false;
-        allMeshes.push(jamb);
-      }
-    } else if (windowStyle === 'arched_salon') {
-      const winW = Math.min(1.45, wall.length * 0.22);
-      const rectH = Math.min(2.2, wall.height * 0.44);
-      const baseBottomY = 0.85;
-      const offsets = wall.length >= 7 ? [-winW * 1.15, winW * 1.15] : [0];
-
-      offsets.forEach((off, idx) => {
-        const wx = insetX + tangentX * off;
-        const wz = insetZ + tangentZ * off;
-
-        const pane = MeshBuilder.CreateBox(
-          `window_arched_pane_${wall.id}_${idx}`,
-          { width: winW, height: rectH, depth: 0.03 },
-          scene,
-        );
-        pane.position = new Vector3(wx, baseBottomY + rectH / 2, wz);
-        pane.rotation.y = wall.rotationY;
-        pane.material = skyMat;
-        pane.isPickable = false;
-        allMeshes.push(pane);
-
-        const arch = MeshBuilder.CreateDisc(
-          `window_arched_top_${wall.id}_${idx}`,
-          { radius: winW / 2, arc: 0.5, tessellation: 20 },
-          scene,
-        );
-        arch.position = new Vector3(wx, baseBottomY + rectH, wz);
-        arch.rotation.y = wall.rotationY;
-        arch.material = skyMat;
-        arch.isPickable = false;
-        allMeshes.push(arch);
-
-        // Center vertical mullion
-        const mullion = MeshBuilder.CreateBox(
-          `window_arched_mullion_${wall.id}_${idx}`,
-          { width: 0.05, height: rectH + winW / 2, depth: 0.05 },
-          scene,
-        );
-        mullion.position = new Vector3(wx, baseBottomY + (rectH + winW / 2) / 2, wz);
-        mullion.rotation.y = wall.rotationY;
-        mullion.material = frameMat;
-        mullion.isPickable = false;
-        allMeshes.push(mullion);
-      });
-    } else if (windowStyle === 'skyline_terrace') {
-      const winW = Math.min(wall.length * 0.88, 12.0);
-      const winH = Math.min(wall.height * 0.62, 3.0);
-      const winY = 0.95 + winH / 2;
-
-      const skylineMat = new PBRMaterial(`pbr_skyline_${wall.id}`, scene);
-      skylineMat.albedoColor = Color3.FromHexString('#94b0c9');
-      skylineMat.emissiveColor = Color3.FromHexString('#d9b89c').scale(0.65);
-      skylineMat.roughness = 0.6;
-      skylineMat.metallic = 0;
-
-      try {
-        const tex = new DynamicTexture(`skyline_tex_${wall.id}`, { width: 512, height: 256 }, scene, false);
-        const ctx = tex.getContext();
-        if (ctx) {
-          const grad = ctx.createLinearGradient(0, 0, 0, 256);
-          grad.addColorStop(0, '#7297bd');
-          grad.addColorStop(0.55, '#c9d7e3');
-          grad.addColorStop(0.8, '#f0cda8');
-          grad.addColorStop(1, '#586473');
-          ctx.fillStyle = grad;
-          ctx.fillRect(0, 0, 512, 256);
-          // Distant city horizon silhouette
-          ctx.fillStyle = '#3b434f';
-          for (let x = 0; x < 512; x += 22) {
-            const bh = 22 + ((x * 37) % 48);
-            ctx.fillRect(x, 224 - bh, 18, bh + 32);
-          }
-          tex.update();
-          skylineMat.albedoTexture = tex;
-          skylineMat.emissiveTexture = tex;
-        }
-      } catch {
-        // Fallback to solid horizon color in NullEngine
-      }
-
-      const view = MeshBuilder.CreateBox(
-        `window_skyline_${wall.id}`,
-        { width: winW, height: winH, depth: 0.03 },
-        scene,
-      );
-      view.position = new Vector3(insetX, winY, insetZ);
-      view.rotation.y = wall.rotationY;
-      view.material = skylineMat;
-      view.isPickable = false;
-      allMeshes.push(view);
-
-      // Terrace handrail bar across bottom
-      const rail = MeshBuilder.CreateBox(
-        `window_skyline_rail_${wall.id}`,
-        { width: winW, height: 0.05, depth: 0.08 },
-        scene,
-      );
-      rail.position = new Vector3(insetX, 1.05, insetZ);
-      rail.rotation.y = wall.rotationY;
-      rail.material = frameMat;
-      rail.isPickable = false;
-      allMeshes.push(rail);
     }
   }
 }

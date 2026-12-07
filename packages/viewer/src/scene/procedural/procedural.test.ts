@@ -5,6 +5,7 @@ import { buildArchitecture } from './ArchitectureBuilder.js';
 import { generateFloorPlan } from './FloorPlanGenerator.js';
 import { buildLightingRig } from './LightingRig.js';
 import { createPbrMaterial, kelvinToColor3 } from './PbrMaterialFactory.js';
+import { getUnobstructedWallSpans, planWallWindows } from './WindowBuilder.js';
 
 describe('@art-gallery/viewer procedural gallery V2', () => {
   function assertClosedLoopNoDeadEnds(
@@ -359,5 +360,140 @@ describe('@art-gallery/viewer procedural gallery V2', () => {
 
     scene.dispose();
     engine.dispose();
+  });
+
+  it('punches real recessed wall cutouts with sills, layered frames, reflective glazing, and front-facing backdrops for all 6 window styles', () => {
+    const engine = new NullEngine();
+    const styles = [
+      'industrial_end_window',
+      'corner_slit',
+      'low_ribbon',
+      'panoramic_landscape',
+      'arched_salon',
+      'skyline_terrace',
+    ] as const;
+
+    for (const windowStyle of styles) {
+      const scene = new Scene(engine);
+      const config = proceduralGalleryConfigSchema.parse({
+        layoutType: 'single_hall',
+        widthMeters: 12,
+        depthMeters: 16,
+        heightMeters: 4.8,
+        wallThicknessMeters: 0.4,
+        skirtingHeightCm: 12,
+        skirtingStyle: 'flush',
+        windowStyle,
+      });
+
+      const plan = generateFloorPlan(config);
+      const windowPlans = planWallWindows(plan.rooms, plan.walls, windowStyle, 0.12, 0);
+      expect(windowPlans.size).toBe(1);
+      const [winWallId, winPlan] = Array.from(windowPlans.entries())[0];
+      const built = buildArchitecture(plan, config, scene);
+
+      // Every mesh must use PBRMaterial
+      for (const mesh of built.allMeshes) {
+        if (mesh.material) {
+          expect(mesh.material).toBeInstanceOf(PBRMaterial);
+        }
+      }
+
+      if (windowStyle === 'arched_salon') {
+        // Arched salon uses a single earcut-extruded wall mesh with arched hole(s)
+        const archedWall = built.allMeshes.find((m) => m.name === winWallId);
+        expect(archedWall).toBeDefined();
+        expect(archedWall!.checkCollisions).toBe(true);
+        const verts = archedWall!.getVerticesData(VertexBuffer.PositionKind)!;
+        // Extruded wall with arched hole(s) has far more vertices than a 24-vertex box
+        expect(verts.length / 3).toBeGreaterThan(80);
+
+        // Arched glass disc & arched sky backdrop disc must exist and face INTO the room (along wall normal)
+        const archGlass = built.allMeshes.find((m) => m.name.startsWith(`window_arched_glass_arch_${winWallId}`));
+        const archBackdrop = built.allMeshes.find((m) => m.name.startsWith(`window_arched_backdrop_arch_${winWallId}`));
+        expect(archGlass).toBeDefined();
+        expect(archBackdrop).toBeDefined();
+
+        // Verify front-facing orientation: CreateDisc local -Z rotated by (rotationY + PI) aligns with wall normal
+        const expectedRotY = winPlan.wall.rotationY + Math.PI;
+        expect(archGlass!.rotation.y).toBeCloseTo(expectedRotY, 4);
+        expect(archBackdrop!.rotation.y).toBeCloseTo(expectedRotY, 4);
+      } else {
+        // Rectangular window styles decompose the wall into separate pier/apron/lintel meshes
+        expect(built.allMeshes.some((m) => m.name === winWallId)).toBe(false);
+        const subWalls = built.allMeshes.filter((m) => m.name.startsWith(`${winWallId}_`));
+        expect(subWalls.some((m) => m.name.startsWith(`${winWallId}_pier_`))).toBe(true);
+
+        // Verify every pier/apron/lintel shares continuous parent-wall UVs on its interior (+Z) face
+        const wall = winPlan.wall;
+        const tangentX = Math.cos(wall.rotationY);
+        const tangentZ = -Math.sin(wall.rotationY);
+        for (const sub of subWalls) {
+          const pos = sub.getVerticesData(VertexBuffer.PositionKind)!;
+          const norm = sub.getVerticesData(VertexBuffer.NormalKind)!;
+          const uvs = sub.getVerticesData(VertexBuffer.UVKind)!;
+          const subLocalX = (sub.position.x - wall.centerX) * tangentX + (sub.position.z - wall.centerZ) * tangentZ;
+          for (let i = 0, j = 0; i < pos.length; i += 3, j += 2) {
+            if (norm[i + 2] > 0.5) {
+              const expectedU = (subLocalX + pos[i] + wall.length / 2) / wall.length;
+              const expectedV = (wall.height - (sub.position.y + pos[i + 1])) / wall.height;
+              expect(uvs[j]).toBeCloseTo(expectedU, 4);
+              expect(uvs[j + 1]).toBeCloseTo(expectedV, 4);
+            }
+          }
+        }
+      }
+
+      // Frame, sill, reflective glass (with collision), and recessed backdrop must all exist
+      const frame = built.allMeshes.find((m) => m.name.includes('_frame_') && m.name.startsWith('window_'));
+      const sill = built.allMeshes.find((m) => m.name.includes('_sill_') && m.name.startsWith('window_'));
+      const glass = built.allMeshes.find((m) => m.name.includes('_glass') && m.name.startsWith('window_') && m.checkCollisions);
+      const backdrop = built.allMeshes.find((m) => m.name.includes('_backdrop') && m.name.startsWith('window_'));
+
+      expect(frame).toBeDefined();
+      expect(sill).toBeDefined();
+      expect(glass).toBeDefined();
+      expect(backdrop).toBeDefined();
+
+      // Verify glass & backdrop are recessed INSIDE the wall thickness (behind interior wall face)
+      const wall = winPlan.wall;
+      const toLocalZ = (pos: Vector3) =>
+        (pos.x - wall.centerX) * wall.normalX + (pos.z - wall.centerZ) * wall.normalZ;
+      const halfT = wall.thickness / 2;
+      const glassLocalZ = toLocalZ(glass!.position);
+      const backdropLocalZ = toLocalZ(backdrop!.position);
+      expect(glassLocalZ).toBeLessThan(halfT - 0.05);
+      expect(backdropLocalZ).toBeLessThan(glassLocalZ);
+      expect(backdropLocalZ).toBeGreaterThan(-halfT);
+
+      // Skyline terrace must also include its anchored handrail assembly
+      if (windowStyle === 'skyline_terrace') {
+        expect(built.allMeshes.some((m) => m.name.startsWith(`window_skyline_rail_${winWallId}`))).toBe(true);
+      }
+
+      scene.dispose();
+    }
+
+    engine.dispose();
+  });
+
+  it('splits skirting cleanly around floor-reaching window openings while preserving skirting below raised windows', () => {
+    const floorReaching = getUnobstructedWallSpans(
+      10,
+      [{ centerX: 4.0, width: 0.68, bottomY: 0.02, topY: 4.5, arched: false }],
+      0,
+      0.12,
+    );
+    expect(floorReaching).toHaveLength(2);
+    expect(floorReaching[0][1]).toBeCloseTo(3.66, 2);
+    expect(floorReaching[1][0]).toBeCloseTo(4.34, 2);
+
+    const raisedWindow = getUnobstructedWallSpans(
+      10,
+      [{ centerX: 0, width: 3.6, bottomY: 0.85, topY: 3.2, arched: false }],
+      0,
+      0.12,
+    );
+    expect(raisedWindow).toEqual([[-5, 5]]);
   });
 });
