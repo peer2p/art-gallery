@@ -75,4 +75,44 @@ describe('formUx', () => {
     const fd = new FormData(form);
     expect(fd.get('corridorWidthMeters')).toBe('3.6');
   });
+
+  it('opens collapsed ancestor <details> when a nested form control is invalid', () => {
+    const form = document.createElement('form');
+    form.innerHTML = `
+      <details id="outer">
+        <summary>Advanced</summary>
+        <details id="inner">
+          <summary>Nested</summary>
+          <input name="contrast" type="number" min="0.5" max="2" step="any" value="5" />
+        </details>
+      </details>
+    `;
+
+    enhanceFormAccessibility(form);
+
+    const outer = form.querySelector<HTMLDetailsElement>('#outer')!;
+    const inner = form.querySelector<HTMLDetailsElement>('#inner')!;
+    expect(outer.open).toBe(false);
+    expect(inner.open).toBe(false);
+
+    expect(form.checkValidity()).toBe(false);
+    expect(outer.open).toBe(true);
+    expect(inner.open).toBe(true);
+  });
+
+  it('allows default gallery lighting decimals and angles with step="any"', () => {
+    const form = document.createElement('form');
+    form.innerHTML = `
+      <details>
+        <summary>Advanced lighting</summary>
+        <input name="skylightSunAzimuthDeg" type="number" min="0" max="360" step="any" value="34" />
+        <input name="contrast" type="number" min="0.5" max="2" step="any" value="1.08" />
+        <input name="exposure" type="number" min="0.4" max="2" step="any" value="1.0" />
+        <input name="shadowDarkness" type="number" min="0" max="0.95" step="any" value="0.35" />
+      </details>
+    `;
+
+    enhanceFormAccessibility(form);
+    expect(form.checkValidity()).toBe(true);
+  });
 });

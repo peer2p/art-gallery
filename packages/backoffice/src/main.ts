@@ -1765,7 +1765,7 @@ function renderMasterForm(
                 <option value="recessed_plinth" ${skirtingStyle === 'recessed_plinth' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.skirtingStyleRecessedPlinth'))}</option>
               </select>
             </div>
-            <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.skirtingHeightCm'))}</label><input name="skirtingHeightCm" type="number" min="0" max="25" value="${String(proc.skirtingHeightCm ?? 10)}" /></div>
+            <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.skirtingHeightCm'))}</label><input name="skirtingHeightCm" type="number" min="0" max="25" step="any" value="${String(proc.skirtingHeightCm ?? 10)}" /></div>
             <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.skirtingColor'))}</label>${renderColorInput('skirtingColor', String(proc.skirtingColor ?? '#3f3f46'), '#3f3f46')}</div>
             <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.upperCoveHeightMeters'))}</label><input name="upperCoveHeightMeters" type="number" min="0" max="3" step="any" value="${String(proc.upperCoveHeightMeters ?? 0)}" /></div>
           </div>
@@ -1817,7 +1817,7 @@ function renderMasterForm(
                 <option value="dramatic_spot" ${proc.lightingPreset === 'dramatic_spot' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.lightingDramatic'))}</option>
               </select>
             </div>
-            <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.spotColorTempKelvin'))}</label><input name="spotColorTempKelvin" type="number" min="2400" max="7000" step="100" value="${String(proc.spotColorTempKelvin ?? 3600)}" /></div>
+            <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.spotColorTempKelvin'))}</label><input name="spotColorTempKelvin" type="number" min="2400" max="7000" step="any" value="${String(proc.spotColorTempKelvin ?? 3600)}" /></div>
           </div>
           <div class="bo-row bo-row--3">
             <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.spotIntensity'))}</label><input name="spotIntensity" type="number" min="0" max="4" step="any" value="${String(proc.spotIntensity ?? 1.3)}" /></div>
@@ -1833,8 +1833,8 @@ function renderMasterForm(
             <div class="bo-details-body">
               <div class="bo-row bo-row--3">
                 <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.environmentIntensity'))}</label><input name="environmentIntensity" type="number" min="0.1" max="2" step="any" value="${String(proc.environmentIntensity ?? 0.85)}" /></div>
-                <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.skylightSunElevationDeg'))}</label><input name="skylightSunElevationDeg" type="number" min="15" max="85" step="1" value="${String(proc.skylightSunElevationDeg ?? 58)}" /></div>
-                <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.skylightSunAzimuthDeg'))}</label><input name="skylightSunAzimuthDeg" type="number" min="0" max="360" step="5" value="${String(proc.skylightSunAzimuthDeg ?? 34)}" /></div>
+                <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.skylightSunElevationDeg'))}</label><input name="skylightSunElevationDeg" type="number" min="15" max="85" step="any" value="${String(proc.skylightSunElevationDeg ?? 58)}" /></div>
+                <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.skylightSunAzimuthDeg'))}</label><input name="skylightSunAzimuthDeg" type="number" min="0" max="360" step="any" value="${String(proc.skylightSunAzimuthDeg ?? 34)}" /></div>
               </div>
               <div class="bo-checkbox-row">
                 <label><input name="shadowsEnabled" type="checkbox" ${proc.shadowsEnabled !== false ? 'checked' : ''} /> ${escapeHtml(t('backoffice.galleries.shadowsEnabled'))}</label>
@@ -1850,10 +1850,10 @@ function renderMasterForm(
                     <option value="ultra" ${shadowQuality === 'ultra' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.shadowQualityUltra'))}</option>
                   </select>
                 </div>
-                <div class="bo-field" data-depends-on="shadowsEnabled"><label>${escapeHtml(t('backoffice.galleries.shadowDarkness'))}</label><input name="shadowDarkness" type="number" min="0" max="0.95" step="0.05" value="${String(proc.shadowDarkness ?? 0.35)}" /></div>
-                <div class="bo-field" data-depends-on="ssaoEnabled"><label>${escapeHtml(t('backoffice.galleries.ssaoStrength'))}</label><input name="ssaoStrength" type="number" min="0.2" max="2.5" step="0.1" value="${String(proc.ssaoStrength ?? 1.0)}" /></div>
-                <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.exposure'))}</label><input name="exposure" type="number" min="0.4" max="2" step="0.05" value="${String(proc.exposure ?? 1.0)}" /></div>
-                <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.contrast'))}</label><input name="contrast" type="number" min="0.5" max="2" step="0.05" value="${String(proc.contrast ?? 1.08)}" /></div>
+                <div class="bo-field" data-depends-on="shadowsEnabled"><label>${escapeHtml(t('backoffice.galleries.shadowDarkness'))}</label><input name="shadowDarkness" type="number" min="0" max="0.95" step="any" value="${String(proc.shadowDarkness ?? 0.35)}" /></div>
+                <div class="bo-field" data-depends-on="ssaoEnabled"><label>${escapeHtml(t('backoffice.galleries.ssaoStrength'))}</label><input name="ssaoStrength" type="number" min="0.2" max="2.5" step="any" value="${String(proc.ssaoStrength ?? 1.0)}" /></div>
+                <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.exposure'))}</label><input name="exposure" type="number" min="0.4" max="2" step="any" value="${String(proc.exposure ?? 1.0)}" /></div>
+                <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.contrast'))}</label><input name="contrast" type="number" min="0.5" max="2" step="any" value="${String(proc.contrast ?? 1.08)}" /></div>
               </div>
             </div>
           </details>

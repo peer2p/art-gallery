@@ -32,6 +32,43 @@ export function enhanceFormAccessibility(root: ParentNode): void {
       label.append(' ', mark);
     }
   });
+
+  bindDetailsValidationReveal(root);
+}
+
+/**
+ * Ensures that if HTML constraint validation fails on a control inside a
+ * collapsed `<details>` element, all ancestor `<details>` sections are opened
+ * so the browser can focus the invalid control and show its validation message.
+ */
+export function bindDetailsValidationReveal(root: ParentNode): void {
+  const forms: HTMLFormElement[] = [];
+  if (root instanceof HTMLFormElement) {
+    forms.push(root);
+  }
+  root.querySelectorAll<HTMLFormElement>('form').forEach((form) => {
+    forms.push(form);
+  });
+
+  for (const form of forms) {
+    if (form.dataset.boDetailsValidationBound === 'true') continue;
+    form.dataset.boDetailsValidationBound = 'true';
+    form.addEventListener(
+      'invalid',
+      (event) => {
+        const target = event.target;
+        if (!(target instanceof Element)) return;
+        let current: Element | null = target.parentElement;
+        while (current) {
+          if (current instanceof HTMLDetailsElement && !current.open) {
+            current.open = true;
+          }
+          current = current.parentElement;
+        }
+      },
+      true,
+    );
+  }
 }
 
 /**
