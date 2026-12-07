@@ -1,4 +1,13 @@
-import { delegate, type Instance as TippyInstance, type Props as TippyProps } from 'tippy.js';
+import { delegate, hideAll, type Instance as TippyInstance, type Props as TippyProps } from 'tippy.js';
+
+export const DEFAULT_TOOLTIP_TOUCH_MODE: ['hold', number] = ['hold', 450];
+
+/**
+ * Immediately hides all currently visible Tippy.js tooltips (e.g. when hiding the viewer HUD).
+ */
+export function hideAllTooltips(): void {
+  hideAll({ duration: 0 });
+}
 
 interface TippyElement extends HTMLElement {
   _tippy?: TippyInstance;
@@ -81,6 +90,7 @@ export function initGlobalTooltips(
 
   container.addEventListener('mouseover', handleBeforeInteract, true);
   container.addEventListener('focusin', handleBeforeInteract, true);
+  container.addEventListener('touchstart', handleBeforeInteract, { capture: true, passive: true });
 
   const instance = delegate(container, {
     target: '[data-tippy-content]',
@@ -88,6 +98,8 @@ export function initGlobalTooltips(
     delay: [120, 40],
     duration: [140, 100],
     arrow: true,
+    touch: DEFAULT_TOOLTIP_TOUCH_MODE,
+    hideOnClick: true,
     appendTo: (reference) => reference.closest('dialog[open]') ?? document.body,
     ...options,
   });
@@ -95,6 +107,7 @@ export function initGlobalTooltips(
   return () => {
     container.removeEventListener('mouseover', handleBeforeInteract, true);
     container.removeEventListener('focusin', handleBeforeInteract, true);
+    container.removeEventListener('touchstart', handleBeforeInteract, true);
     instance.destroy();
   };
 }

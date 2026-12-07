@@ -122,6 +122,113 @@ art-gallery {
   pointer-events: none;
 }
 
+.ag-stage--hud-hidden .ag-hud {
+  opacity: 0;
+  transform: translateY(-8px);
+  pointer-events: none;
+}
+
+.ag-stage--hud-hidden .ag-toolbar {
+  opacity: 0;
+  transform: translate(-50%, 10px);
+  pointer-events: none;
+}
+
+.ag-hud-restore {
+  position: absolute;
+  right: max(12px, env(safe-area-inset-right));
+  bottom: max(12px, env(safe-area-inset-bottom));
+  z-index: 12;
+  opacity: 0;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--ag-surface) 78%, transparent);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.16);
+  transition: opacity 0.25s ease;
+}
+
+.ag-stage--hud-hidden .ag-hud-restore {
+  opacity: 0.78;
+  pointer-events: auto;
+}
+
+.ag-stage--hud-hidden .ag-hud-restore:hover,
+.ag-stage--hud-hidden .ag-hud-restore:focus-visible {
+  opacity: 1;
+}
+
+/* Compact HUD & single-row slim toolbar for smartphones (portrait & landscape) */
+@media (max-width: 720px), (max-height: 520px) {
+  .ag-hud {
+    top: max(8px, env(safe-area-inset-top));
+    left: max(8px, env(safe-area-inset-left));
+    max-width: min(260px, calc(100vw - 24px - env(safe-area-inset-left) - env(safe-area-inset-right)));
+    padding: 4px 10px 4px 6px;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.1);
+  }
+
+  .ag-hud-top {
+    gap: 6px;
+  }
+
+  .ag-hud h1 {
+    font-size: 13px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .ag-hud p {
+    display: none;
+  }
+
+  .ag-hud .ag-btn--icon {
+    min-width: 28px;
+    min-height: 28px;
+    padding: 4px;
+  }
+
+  .ag-toolbar {
+    bottom: max(8px, env(safe-area-inset-bottom));
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    gap: 4px;
+    padding: 4px 6px;
+    width: max-content;
+    max-width: calc(100vw - 16px - env(safe-area-inset-left) - env(safe-area-inset-right));
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.14);
+  }
+
+  .ag-toolbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .ag-toolbar .ag-btn--icon {
+    min-width: 32px;
+    min-height: 32px;
+    padding: 5px 6px;
+    flex-shrink: 0;
+  }
+
+  .ag-toolbar .ag-toolbar-divider {
+    height: 18px;
+    margin: 0 1px;
+  }
+
+  .ag-toolbar .ag-audio-control {
+    padding: 3px;
+    flex-shrink: 0;
+  }
+
+  .ag-toolbar .ag-audio-slider {
+    display: none;
+  }
+}
+
 .ag-curtain {
   position: absolute;
   inset: 0;
@@ -333,8 +440,10 @@ art-gallery {
 .ag-dialog {
   width: calc(100vw - 32px);
   height: calc(100vh - 32px);
+  height: calc(100dvh - 32px);
   max-width: calc(100vw - 32px);
   max-height: calc(100vh - 32px);
+  max-height: calc(100dvh - 32px);
   margin: auto;
   padding: 0;
   border: 1px solid color-mix(in srgb, var(--ag-text) 12%, transparent);
@@ -355,18 +464,13 @@ art-gallery {
   grid-template-columns: 1.45fr 1fr;
   width: 100%;
   height: 100%;
-}
-
-@media (max-width: 780px) {
-  .ag-modal-grid {
-    grid-template-columns: 1fr;
-    overflow-y: auto;
-  }
+  min-height: 0;
 }
 
 .ag-modal-stage {
   position: relative;
-  min-height: 360px;
+  min-height: 0;
+  min-width: 0;
   background: #f2f0ec;
 }
 
@@ -389,7 +493,65 @@ art-gallery {
 
 .ag-modal-body {
   padding: 22px 24px;
+  min-height: 0;
+  min-width: 0;
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Portrait smartphones & narrow viewports: split vertically with fixed compact 3D stage and scrollable details */
+@media (max-width: 780px) {
+  .ag-dialog {
+    width: calc(100vw - 16px);
+    max-width: calc(100vw - 16px);
+    height: calc(100dvh - 16px);
+    max-height: calc(100dvh - 16px);
+  }
+
+  .ag-modal-grid {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .ag-modal-stage {
+    flex: 0 0 36%;
+    min-height: 170px;
+    max-height: 250px;
+    width: 100%;
+  }
+
+  .ag-modal-body {
+    flex: 1 1 auto;
+    padding: 16px;
+  }
+}
+
+/* Landscape smartphones (short height): side-by-side 2-column layout so both 3D view and details fit cleanly */
+@media (max-height: 520px) and (min-width: 500px) {
+  .ag-dialog {
+    width: calc(100vw - 16px);
+    max-width: calc(100vw - 16px);
+    height: calc(100dvh - 16px);
+    max-height: calc(100dvh - 16px);
+  }
+
+  .ag-modal-grid {
+    display: grid;
+    grid-template-columns: 1fr 1.25fr;
+    overflow: hidden;
+  }
+
+  .ag-modal-stage {
+    flex: none;
+    min-height: 0;
+    max-height: none;
+    height: 100%;
+  }
+
+  .ag-modal-body {
+    padding: 14px 16px;
+  }
 }
 
 .ag-modal-header {

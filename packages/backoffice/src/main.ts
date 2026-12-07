@@ -2615,6 +2615,7 @@ function renderMasterForm(
       ? scene.guidedTourTurnArcMeters
       : 0.6;
   const autostartTour = scene.autostartTour === true;
+  const invertTouchControls = scene.invertTouchControls === true;
   const tourOrderModes: readonly TourOrderMode[] = [
     'room_clockwise',
     'room_counterclockwise',
@@ -2792,6 +2793,10 @@ function renderMasterForm(
             <label>
               <input name="autostartTour" type="checkbox" ${autostartTour ? 'checked' : ''} />
               ${escapeHtml(t('backoffice.exhibitions.autostartTour'))}
+            </label>
+            <label>
+              <input name="invertTouchControls" type="checkbox" ${invertTouchControls ? 'checked' : ''} />
+              ${escapeHtml(t('backoffice.exhibitions.invertTouchControls'))}
             </label>
           </div>
         </div>
@@ -4008,6 +4013,7 @@ async function buildFormPayload(
       ambientAudioAssetId: ambientAudioPlaylist[0]?.assetId ?? null,
       guidedTourEnabled: guidedTourSpeed > 0,
       autostartTour: fd.get('autostartTour') === 'on',
+      invertTouchControls: fd.get('invertTouchControls') === 'on',
       walkSpeed,
       guidedTourSpeed,
       guidedTourDwellSeconds,

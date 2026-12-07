@@ -75,6 +75,8 @@ export interface TranslationDictionary {
   'viewer.audioUnmute': string;
   'viewer.fullscreenEnter': string;
   'viewer.fullscreenExit': string;
+  'viewer.hideUi': string;
+  'viewer.showUi': string;
   'viewer.backToStart': string;
   'viewer.aboutExhibition': string;
   'viewer.helpControls': string;
@@ -579,6 +581,7 @@ export interface TranslationDictionary {
   'backoffice.exhibitions.guidedTourTurnSpeed': string;
   'backoffice.exhibitions.guidedTourTurnArc': string;
   'backoffice.exhibitions.autostartTour': string;
+  'backoffice.exhibitions.invertTouchControls': string;
   'backoffice.exhibitions.tourOrderMode': string;
   'backoffice.exhibitions.tourOrderMode.room_clockwise': string;
   'backoffice.exhibitions.tourOrderMode.room_counterclockwise': string;

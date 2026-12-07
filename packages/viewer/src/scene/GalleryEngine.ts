@@ -136,6 +136,30 @@ export interface SurfacePickResult {
   wallHeightMeters?: number;
 }
 
+export const TOUCH_LOOK_SENSITIVITY_RAD_PER_PX = 0.0042;
+export const MAX_CAMERA_PITCH_RAD = Math.PI * 0.42;
+
+/**
+ * Applies a 1-finger touch drag delta (in CSS pixels) to camera pitch (`x`) and yaw (`y`).
+ * By default (`invert = false`), swiping turns the camera in the swipe direction (swipe up -> look up,
+ * swipe right -> look right). When `invert = true`, swiping drags the scene instead.
+ */
+export function applyTouchLookDelta(
+  current: { x: number; y: number },
+  deltaX: number,
+  deltaY: number,
+  invert = false,
+  sensitivity = TOUCH_LOOK_SENSITIVITY_RAD_PER_PX,
+): { x: number; y: number } {
+  const sign = invert ? -1 : 1;
+  const nextX = Math.max(
+    -MAX_CAMERA_PITCH_RAD,
+    Math.min(MAX_CAMERA_PITCH_RAD, current.x + sign * deltaY * sensitivity),
+  );
+  const nextY = current.y + sign * deltaX * sensitivity;
+  return { x: nextX, y: nextY };
+}
+
 export interface GalleryEngineCallbacks {
   onSelectPlacement?: (placement: ResolvedPlacement) => void;
   onRemovePlacement?: (placement: ResolvedPlacement) => void;
@@ -245,6 +269,7 @@ export class GalleryEngine {
   private disposed = false;
   private guidedTourConfig: GuidedTourConfig = { speed: 1.2, dwellSeconds: 5 };
   private tourOrderMode: TourOrderMode = 'room_clockwise';
+  private invertTouchControls = false;
   private spawnPosition: { x: number; y: number; z: number } = { x: 0, y: 1.65, z: 0 };
   private spawnRotationY = 0;
   private readonly onManualKeyDown = (event: KeyboardEvent) => {
@@ -310,6 +335,9 @@ export class GalleryEngine {
       // Right mouse button rotates camera; left mouse button is reserved for interaction
       mouseInput.buttons = [2];
     }
+    // Replace Babylon's default FreeCameraTouchInput with our custom 1-finger touch-look drag
+    // in setupPointerInteractions so touch drag rotates smoothly while tap-to-walk & tap-to-select still work.
+    this.camera.inputs.removeByType('FreeCameraTouchInput');
     this.camera.attachControl(this.canvas, false);
     this.camera.speed = 0.13;
     this.camera.angularSensibility = 3500;
@@ -761,6 +789,7 @@ export class GalleryEngine {
     this.spawnPosition = { x: spawn.x, y: spawn.y, z: spawn.z };
     this.spawnRotationY = rotY;
     this.tourOrderMode = exhibition.sceneConfig.tourOrderMode ?? 'room_clockwise';
+    this.invertTouchControls = exhibition.sceneConfig.invertTouchControls === true;
     this.artworkTitleText = exhibition.sceneConfig.artworkTitleText ?? null;
     this.introController.cancel();
     this.pendingIntroStart = null;
@@ -1581,6 +1610,10 @@ export class GalleryEngine {
     let downX = 0;
     let downY = 0;
     let isPointerDown = false;
+    let activeTouchId: number | null = null;
+    let lastTouchX = 0;
+    let lastTouchY = 0;
+    let touchDidDrag = false;
 
     const findPlacementId = (mesh: AbstractMesh | null): string | undefined => {
       let current: { metadata?: unknown; parent?: unknown } | null = mesh;
@@ -1627,9 +1660,41 @@ export class GalleryEngine {
       isPointerDown = true;
       downX = evt.clientX;
       downY = evt.clientY;
+      if (evt.pointerType === 'touch' && activeTouchId === null) {
+        activeTouchId = evt.pointerId;
+        lastTouchX = evt.clientX;
+        lastTouchY = evt.clientY;
+        touchDidDrag = false;
+      }
     };
 
     const onPointerMove = (evt: PointerEvent) => {
+      if (evt.pointerType === 'touch' && activeTouchId === evt.pointerId) {
+        const deltaX = evt.clientX - lastTouchX;
+        const deltaY = evt.clientY - lastTouchY;
+        lastTouchX = evt.clientX;
+        lastTouchY = evt.clientY;
+
+        if (!touchDidDrag && Math.hypot(evt.clientX - downX, evt.clientY - downY) > 6) {
+          touchDidDrag = true;
+          if (this.tourController.isAnimating() || this.introController.isActive()) {
+            this.interruptAutomatedCamera();
+          }
+        }
+
+        if (touchDidDrag) {
+          const nextRot = applyTouchLookDelta(
+            { x: this.camera.rotation.x, y: this.camera.rotation.y },
+            deltaX,
+            deltaY,
+            this.invertTouchControls,
+          );
+          this.camera.rotation.x = nextRot.x;
+          this.camera.rotation.y = nextRot.y;
+        }
+        return;
+      }
+
       if (isPointerDown) return;
       const hoverPick = pickAtClient(evt.clientX, evt.clientY);
       const pickedMesh = hoverPick?.pickedMesh ?? null;
@@ -1744,14 +1809,28 @@ export class GalleryEngine {
       this.decorationPreviewNode?.setEnabled(false);
     };
 
-    const onPointerUp = () => {
+    const onPointerUp = (evt: PointerEvent) => {
       isPointerDown = false;
+      if (evt.pointerType === 'touch' && activeTouchId === evt.pointerId) {
+        activeTouchId = null;
+      }
+    };
+
+    const onPointerCancel = (evt: PointerEvent) => {
+      isPointerDown = false;
+      if (activeTouchId === evt.pointerId) {
+        activeTouchId = null;
+      }
     };
 
     // Handle left-click / tap on the native 'click' event so opening <dialog closedby="any">
     // via showModal() cannot be immediately light-dismissed by the same click's trailing event.
     const onClick = (evt: MouseEvent) => {
       if (evt.button !== 0 || this.isDraggingGizmo) return;
+      if (touchDidDrag) {
+        touchDidDrag = false;
+        return;
+      }
 
       const dx = evt.clientX - downX;
       const dy = evt.clientY - downY;
@@ -1877,6 +1956,7 @@ export class GalleryEngine {
     this.canvas.addEventListener('pointerdown', onPointerDown);
     this.canvas.addEventListener('pointermove', onPointerMove);
     this.canvas.addEventListener('pointerup', onPointerUp);
+    this.canvas.addEventListener('pointercancel', onPointerCancel);
     this.canvas.addEventListener('pointerleave', onPointerLeave);
     this.canvas.addEventListener('click', onClick);
 
@@ -1884,6 +1964,7 @@ export class GalleryEngine {
       this.canvas.removeEventListener('pointerdown', onPointerDown);
       this.canvas.removeEventListener('pointermove', onPointerMove);
       this.canvas.removeEventListener('pointerup', onPointerUp);
+      this.canvas.removeEventListener('pointercancel', onPointerCancel);
       this.canvas.removeEventListener('pointerleave', onPointerLeave);
       this.canvas.removeEventListener('click', onClick);
     };

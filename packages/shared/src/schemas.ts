@@ -587,6 +587,8 @@ export const exhibitionSceneConfigSchema = z.object({
   ambientAudioVolume: z.number().min(0).max(1).default(0.35),
   /** Manual visitor walking speed (WASD) in meters per second */
   walkSpeed: z.number().min(0.3).max(5).optional(),
+  /** Invert 1-finger touch camera look axes on mobile devices (default: false) */
+  invertTouchControls: z.boolean().optional(),
   guidedTourEnabled: z.boolean().default(true),
   /** Automatically start the guided tour immediately upon entering the exhibition */
   autostartTour: z.boolean().default(false),

@@ -1,6 +1,7 @@
 import {
   createTranslator,
   detectBrowserLocale,
+  hideAllTooltips,
   renderIcon,
   resolveLocale,
   setTooltip,
@@ -339,7 +340,9 @@ export class ArtGalleryElement extends HTMLElement {
               ? `<button type="button" class="ag-btn ag-btn--secondary ag-btn--icon" data-fullscreen-toggle aria-pressed="false" aria-label="${t('viewer.fullscreenEnter')}" title="${t('viewer.fullscreenEnter')}">${renderIcon('maximize', { size: 16 })}</button>`
               : ''
           }
+          <button type="button" class="ag-btn ag-btn--secondary ag-btn--icon" data-hud-hide aria-label="${t('viewer.hideUi')}" title="${t('viewer.hideUi')}">${renderIcon('eye-off', { size: 16 })}</button>
         </div>
+        <button type="button" class="ag-btn ag-btn--secondary ag-btn--icon ag-hud-restore" data-hud-restore aria-label="${t('viewer.showUi')}" title="${t('viewer.showUi')}">${renderIcon('eye', { size: 16 })}</button>
         <div class="ag-curtain" role="status" aria-live="polite" data-curtain>
           <div class="ag-curtain-content">
             <h2 class="ag-curtain-title">${safeTitle}</h2>
@@ -635,6 +638,18 @@ export class ArtGalleryElement extends HTMLElement {
 
     this.querySelector('[data-help-controls]')?.addEventListener('click', () => {
       this.panels?.openHelp();
+    });
+
+    const stageEl = this.querySelector<HTMLElement>('.ag-stage');
+    this.querySelector<HTMLButtonElement>('[data-hud-hide]')?.addEventListener('click', (e) => {
+      (e.currentTarget as HTMLElement | null)?.blur?.();
+      hideAllTooltips();
+      stageEl?.classList.add('ag-stage--hud-hidden');
+    });
+    this.querySelector<HTMLButtonElement>('[data-hud-restore]')?.addEventListener('click', (e) => {
+      (e.currentTarget as HTMLElement | null)?.blur?.();
+      hideAllTooltips();
+      stageEl?.classList.remove('ag-stage--hud-hidden');
     });
 
     const fullscreenBtn = this.querySelector<HTMLButtonElement>('[data-fullscreen-toggle]');

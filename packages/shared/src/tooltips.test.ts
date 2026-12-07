@@ -1,6 +1,12 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest';
-import { initGlobalTooltips, setTooltip, upgradeTitleToTippy } from './tooltips.js';
+import {
+  DEFAULT_TOOLTIP_TOUCH_MODE,
+  hideAllTooltips,
+  initGlobalTooltips,
+  setTooltip,
+  upgradeTitleToTippy,
+} from './tooltips.js';
 
 describe('shared Tippy.js global tooltips', () => {
   afterEach(() => {
@@ -38,6 +44,22 @@ describe('shared Tippy.js global tooltips', () => {
     setTooltip(dynamicBtn, 'Updated action');
     expect(dynamicBtn.dataset.tippyContent).toBe('Updated action');
 
+    destroy();
+  });
+
+  it('uses long-press touch mode and upgrades dynamically added elements on touchstart', () => {
+    expect(DEFAULT_TOOLTIP_TOUCH_MODE).toEqual(['hold', 450]);
+
+    const destroy = initGlobalTooltips(document.body);
+    const touchBtn = document.createElement('button');
+    touchBtn.title = 'Hide interface';
+    document.body.appendChild(touchBtn);
+
+    touchBtn.dispatchEvent(new Event('touchstart', { bubbles: true }));
+    expect(touchBtn.dataset.tippyContent).toBe('Hide interface');
+    expect(touchBtn.hasAttribute('title')).toBe(false);
+
+    expect(() => hideAllTooltips()).not.toThrow();
     destroy();
   });
 });

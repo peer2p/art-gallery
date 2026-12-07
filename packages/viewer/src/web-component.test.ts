@@ -230,4 +230,17 @@ describe('ArtGalleryElement autostartTour', () => {
     expect(GalleryEngine).toHaveBeenCalledTimes(1);
     expect(engineMock.loadExhibition).toHaveBeenCalledTimes(1);
   });
+
+  it('toggles HUD visibility cleanly via hide and restore buttons', async () => {
+    const el = await mountWithPayload(makePayload());
+    const stage = el.querySelector<HTMLElement>('.ag-stage');
+    const hideBtn = el.querySelector<HTMLButtonElement>('[data-hud-hide]');
+    const restoreBtn = el.querySelector<HTMLButtonElement>('[data-hud-restore]');
+
+    expect(stage?.classList.contains('ag-stage--hud-hidden')).toBe(false);
+    hideBtn?.click();
+    expect(stage?.classList.contains('ag-stage--hud-hidden')).toBe(true);
+    restoreBtn?.click();
+    expect(stage?.classList.contains('ag-stage--hud-hidden')).toBe(false);
+  });
 });
