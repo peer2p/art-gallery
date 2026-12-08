@@ -17,6 +17,7 @@ import type { RoomRect, WallSegment } from './FloorPlanGenerator.js';
 
 export type ActiveWindowStyle = Exclude<WindowStyle, 'none'>;
 export type ResolvedWindowGlazing = Exclude<WindowGlazing, 'auto'>;
+export type WindowOpeningShape = 'rect' | 'arched' | 'circular' | 'pointed_arch';
 
 export interface WindowOpeningRect {
   /** Local X center along wall (-wall.length/2 .. +wall.length/2) */
@@ -24,10 +25,25 @@ export interface WindowOpeningRect {
   width: number;
   /** Bottom Y coordinate in world meters */
   bottomY: number;
-  /** Top Y coordinate of the rectangular portion in world meters */
+  /** Top Y coordinate of the rectangular portion in world meters (or top of circle for circular openings) */
   topY: number;
   /** If true, a semicircular arch of radius width/2 sits directly atop topY */
   arched: boolean;
+  /** Explicit cutout shape; falls back to arched ? 'arched' : 'rect' */
+  shape?: WindowOpeningShape;
+  /** Rise height above topY for pointed_arch openings */
+  archHeight?: number;
+}
+
+function resolveOpeningShape(op: WindowOpeningRect): WindowOpeningShape {
+  return op.shape ?? (op.arched ? 'arched' : 'rect');
+}
+
+function getOpeningMaxY(op: WindowOpeningRect): number {
+  const shape = resolveOpeningShape(op);
+  if (shape === 'arched') return op.topY + op.width / 2;
+  if (shape === 'pointed_arch') return op.topY + (op.archHeight ?? op.width * 0.58);
+  return op.topY;
 }
 
 export interface WallWindowPlan {
@@ -51,6 +67,8 @@ export interface WindowBuildContext {
 }
 
 const ARCH_SEGMENTS = 24;
+const CIRCLE_SEGMENTS = 40;
+const POINTED_ARCH_HALF_SEGMENTS = 14;
 
 /**
  * Resolves the effective glazing mode for a window from the configured glazing option,
@@ -74,7 +92,9 @@ export function resolveEffectiveWindowGlazing(
   }
   // 'auto' or undefined: clear skybox view whenever a skybox is active, otherwise style-matched motif
   if (hasSkybox) return 'clear_skybox';
-  if (style === 'panoramic_landscape') return 'motif_landscape';
+  if (style === 'panoramic_landscape' || style === 'classic_mullioned_bays' || style === 'bench_panoramic') {
+    return 'motif_landscape';
+  }
   if (style === 'skyline_terrace') return 'motif_skyline';
   return 'motif_daylight';
 }
@@ -190,7 +210,91 @@ function computeOpeningsForWall(
       bottomY,
       topY: bottomY + rectH,
       arched: true,
+      shape: 'arched',
     }));
+  }
+
+  if (style === 'classic_mullioned_bays') {
+    const bayCount = wall.length >= 9.0 ? 3 : wall.length >= 5.6 ? 2 : 1;
+    const winW = Math.min(1.85, Math.max(1.25, (wall.length / (bayCount * 1.75))));
+    const bottomY = Math.max(0.46, safeSkirtingTop + 0.14);
+    const maxH = Math.max(1.6, maxTopY - bottomY);
+    const winH = Math.min(3.45, wall.height * 0.78, maxH);
+    const spacing = bayCount > 1 ? Math.min(winW * 1.72, (wall.length - winW - 1.2) / (bayCount - 1)) : 0;
+    const startX = -((bayCount - 1) * spacing) / 2;
+    const result: WindowOpeningRect[] = [];
+    for (let i = 0; i < bayCount; i++) {
+      result.push({
+        centerX: startX + i * spacing,
+        width: winW,
+        bottomY,
+        topY: bottomY + winH,
+        arched: false,
+        shape: 'rect',
+      });
+    }
+    return result;
+  }
+
+  if (style === 'circular_pivot') {
+    const maxDiamH = Math.max(1.2, maxTopY - safeSkirtingTop - 0.55);
+    const maxDiamW = Math.max(1.2, wall.length - 1.6);
+    const diam = Math.min(2.35, wall.height * 0.54, wall.length * 0.34, maxDiamH, maxDiamW);
+    const radius = diam / 2;
+    const idealCy = Math.max(safeSkirtingTop + radius + 0.25, Math.min(maxTopY - radius - 0.15, wall.height * 0.5));
+    return [
+      {
+        centerX: 0,
+        width: diam,
+        bottomY: idealCy - radius,
+        topY: idealCy + radius,
+        arched: false,
+        shape: 'circular',
+      },
+    ];
+  }
+
+  if (style === 'bench_panoramic') {
+    const winW = Math.min(wall.length - 1.4, Math.max(2.6, Math.min(wall.length * 0.56, 5.4)));
+    const bottomY = Math.max(0.46, safeSkirtingTop + 0.2);
+    const maxH = Math.max(1.6, maxTopY - bottomY);
+    const winH = Math.min(3.65, wall.height * 0.78, maxH);
+    return [{ centerX: 0, width: winW, bottomY, topY: bottomY + winH, arched: false, shape: 'rect' }];
+  }
+
+  if (style === 'oriental_pointed_arch') {
+    const bayCount = wall.length >= 8.8 ? 2 : 1;
+    const winW = Math.min(1.68, Math.max(1.2, wall.length * 0.19));
+    const bottomY = Math.max(0.76, safeSkirtingTop + 0.2);
+    const lintelGap = 0.22;
+    const availH = Math.max(2.1, maxTopY - bottomY - 0.16);
+    const archH = Math.min(winW * 0.6, Math.max(0.55, availH * 0.28));
+    const rectH = Math.min(2.15, Math.max(1.15, availH - archH - lintelGap));
+    const archBaseY = bottomY + rectH + lintelGap;
+    const offsets = bayCount === 2 ? [-winW * 1.45, winW * 1.45] : [0];
+    const result: WindowOpeningRect[] = [];
+    for (const cx of offsets) {
+      // Lower rectangular casement opening
+      result.push({
+        centerX: cx,
+        width: winW,
+        bottomY,
+        topY: bottomY + rectH,
+        arched: false,
+        shape: 'rect',
+      });
+      // Upper pointed-arch tympanum lattice opening
+      result.push({
+        centerX: cx,
+        width: winW,
+        bottomY: archBaseY,
+        topY: archBaseY,
+        arched: false,
+        shape: 'pointed_arch',
+        archHeight: archH,
+      });
+    }
+    return result;
   }
 
   // skyline_terrace
@@ -216,7 +320,7 @@ export function getUnobstructedWallSpans(
   let spans: [number, number][] = [[-halfL, halfL]];
 
   for (const op of openings) {
-    const opMaxY = op.arched ? op.topY + op.width / 2 : op.topY;
+    const opMaxY = getOpeningMaxY(op);
     if (opMaxY <= yMin + 0.005 || op.bottomY >= yMax - 0.005) continue;
 
     const cutL = op.centerX - op.width / 2;
@@ -254,12 +358,12 @@ export function buildPerforatedWall(
   refHeight?: number,
 ): void {
   const { wall, openings } = plan;
-  const hasArch = openings.some((o) => o.arched);
+  const hasCurvedCutout = openings.some((o) => resolveOpeningShape(o) !== 'rect');
   const uvRefH = Math.max(refHorizontal ?? wall.length, 1);
   const uvRefV = Math.max(refHeight ?? Math.max(0.1, wallTopY - wallBottomY), 1);
 
-  if (hasArch) {
-    const mesh = createExtrudedArchedWallMesh(wall, openings, wallBottomY, wallTopY, scene, uvRefH, uvRefV);
+  if (hasCurvedCutout) {
+    const mesh = createExtrudedCutoutWallMesh(wall, openings, wallBottomY, wallTopY, scene, uvRefH, uvRefV);
     mesh.material = material;
     mesh.checkCollisions = true;
     mesh.receiveShadows = true;
@@ -387,11 +491,50 @@ export function applyContinuousWallUVs(
 }
 
 /**
- * Constructs a watertight extruded wall mesh with exact semicircular arched window cutouts.
- * Uses earcut for the front (+Z) and back (-Z) wall faces and stitches smooth-shaded curved
- * arch reveals + crisp flat jamb/sill reveals across the full wall thickness.
+ * Computes the two-center pointed-arch parameters (arc center offset d and radius R)
+ * for an arch of half-width `hw` and apex rise `ah` (enforcing ah >= hw * 1.06 for a crisp point).
  */
-function createExtrudedArchedWallMesh(
+function getPointedArchParams(hw: number, ah: number): { d: number; R: number; thetaApex: number; effectiveAh: number } {
+  const effectiveAh = Math.max(hw * 1.06, ah);
+  const d = (effectiveAh * effectiveAh - hw * hw) / (2 * hw);
+  const R = hw + d;
+  const thetaApex = Math.atan2(effectiveAh, d);
+  return { d, R, thetaApex, effectiveAh };
+}
+
+/**
+ * Generates CCW points along a two-center pointed arch from right springing (+hw, 0)
+ * through apex (0, ah) to left springing (-hw, 0).
+ */
+function samplePointedArchPoints(
+  centerX: number,
+  springY: number,
+  hw: number,
+  ah: number,
+  halfSegments = POINTED_ARCH_HALF_SEGMENTS,
+): [number, number][] {
+  const { d, R, thetaApex } = getPointedArchParams(hw, ah);
+  const pts: [number, number][] = [];
+  // Right arc: from right springing (a = 0) up to apex (a = thetaApex)
+  for (let i = 0; i <= halfSegments; i++) {
+    const a = (i / halfSegments) * thetaApex;
+    pts.push([centerX - d + Math.cos(a) * R, springY + Math.sin(a) * R]);
+  }
+  // Left arc: from just past apex down to left springing (a = PI)
+  for (let i = 1; i <= halfSegments; i++) {
+    const a = Math.PI - thetaApex + (i / halfSegments) * thetaApex;
+    pts.push([centerX + d + Math.cos(a) * R, springY + Math.sin(a) * R]);
+  }
+  return pts;
+}
+
+/**
+ * Constructs a watertight extruded wall mesh with arbitrary curved or mixed cutouts
+ * (rectangular, semicircular arched, circular, and pointed-arch openings).
+ * Uses earcut for the front (+Z) and back (-Z) wall faces and stitches smooth reveals
+ * across the full wall thickness.
+ */
+function createExtrudedCutoutWallMesh(
   wall: WallSegment,
   openings: WindowOpeningRect[],
   wallBottomY: number,
@@ -415,20 +558,39 @@ function createExtrudedArchedWallMesh(
   const holeContours: [number, number][][] = [];
 
   for (const op of openings) {
+    const shape = resolveOpeningShape(op);
     const r = op.width / 2;
     const xL = op.centerX - r;
     const xR = op.centerX + r;
-    const y0 = Math.max(wallBottomY + 0.05, op.bottomY);
-    const ySpring = op.topY;
+    const y0 = Math.max(wallBottomY + 0.04, op.bottomY);
+    const contour: [number, number][] = [];
 
-    const contour: [number, number][] = [
-      [xL, y0],
-      [xR, y0],
-    ];
-    // Semicircular arch from 0 (right springing point) to PI (left springing point)
-    for (let s = 0; s <= ARCH_SEGMENTS; s++) {
-      const angle = (s / ARCH_SEGMENTS) * Math.PI;
-      contour.push([op.centerX + Math.cos(angle) * r, ySpring + Math.sin(angle) * r]);
+    if (shape === 'circular') {
+      const cy = (op.bottomY + op.topY) / 2;
+      for (let s = 0; s < CIRCLE_SEGMENTS; s++) {
+        const angle = (s / CIRCLE_SEGMENTS) * Math.PI * 2;
+        contour.push([op.centerX + Math.cos(angle) * r, cy + Math.sin(angle) * r]);
+      }
+    } else if (shape === 'pointed_arch') {
+      const ySpring = op.topY;
+      const archH = op.archHeight ?? op.width * 0.58;
+      if (ySpring > y0 + 0.02) {
+        contour.push([xL, y0], [xR, y0]);
+      }
+      const archPts = samplePointedArchPoints(op.centerX, ySpring, r, archH);
+      for (const pt of archPts) {
+        contour.push(pt);
+      }
+    } else if (shape === 'arched') {
+      const ySpring = op.topY;
+      contour.push([xL, y0], [xR, y0]);
+      for (let s = 0; s <= ARCH_SEGMENTS; s++) {
+        const angle = (s / ARCH_SEGMENTS) * Math.PI;
+        contour.push([op.centerX + Math.cos(angle) * r, ySpring + Math.sin(angle) * r]);
+      }
+    } else {
+      const y1 = Math.min(wallTopY - 0.04, op.topY);
+      contour.push([xL, y0], [xR, y0], [xR, y1], [xL, y1]);
     }
 
     holeIndices.push(flatCoords.length / 2);
@@ -684,6 +846,47 @@ export function buildRecessedWindows(
   handrailMat.roughness = 0.26;
   handrailMat.metallic = 0.82;
 
+  const whiteWoodMat = new PBRMaterial('pbr_window_frame_white', scene);
+  whiteWoodMat.albedoColor = Color3.FromHexString('#f4f3ef');
+  whiteWoodMat.roughness = 0.36;
+  whiteWoodMat.metallic = 0.02;
+
+  const whiteSillMat = new PBRMaterial('pbr_window_sill_white', scene);
+  whiteSillMat.albedoColor = Color3.FromHexString('#f7f6f2');
+  whiteSillMat.roughness = 0.28;
+  whiteSillMat.metallic = 0.02;
+  whiteSillMat.clearCoat.isEnabled = true;
+  whiteSillMat.clearCoat.intensity = 0.24;
+  whiteSillMat.clearCoat.roughness = 0.24;
+
+  const warmBenchWoodMat = new PBRMaterial('pbr_window_bench_wood', scene);
+  warmBenchWoodMat.albedoColor = Color3.FromHexString('#a67546');
+  warmBenchWoodMat.roughness = 0.42;
+  warmBenchWoodMat.metallic = 0.02;
+  warmBenchWoodMat.clearCoat.isEnabled = true;
+  warmBenchWoodMat.clearCoat.intensity = 0.18;
+  warmBenchWoodMat.clearCoat.roughness = 0.34;
+
+  const orientalWoodMat = new PBRMaterial('pbr_window_oriental_wood', scene);
+  orientalWoodMat.albedoColor = Color3.FromHexString('#5e381c');
+  orientalWoodMat.roughness = 0.44;
+  orientalWoodMat.metallic = 0.03;
+
+  const orientalStoneMat = new PBRMaterial('pbr_window_oriental_stone', scene);
+  orientalStoneMat.albedoColor = Color3.FromHexString('#d9ccb8');
+  orientalStoneMat.roughness = 0.56;
+  orientalStoneMat.metallic = 0.02;
+
+  const orientalIronMat = new PBRMaterial('pbr_window_oriental_iron', scene);
+  orientalIronMat.albedoColor = Color3.FromHexString('#26282b');
+  orientalIronMat.roughness = 0.42;
+  orientalIronMat.metallic = 0.78;
+
+  const orientalBrassMat = new PBRMaterial('pbr_window_oriental_brass', scene);
+  orientalBrassMat.albedoColor = Color3.FromHexString('#b6914c');
+  orientalBrassMat.roughness = 0.32;
+  orientalBrassMat.metallic = 0.86;
+
   const resolveBackdropMat = (glazing: ResolvedWindowGlazing, wallId: string): PBRMaterial | null => {
     if (glazing === 'clear_skybox' || glazing === 'frosted_emissive') return null;
     if (glazing === 'motif_landscape') return createPanoramicLandscapeMaterial(`pbr_panoramic_landscape_${wallId}`, scene);
@@ -785,6 +988,48 @@ export function buildRecessedWindows(
       disc.isPickable = false;
       if (checkCollisions) disc.checkCollisions = true;
       allMeshes.push(disc);
+    };
+
+    const addInwardFullDisc = (
+      name: string,
+      radius: number,
+      x: number,
+      y: number,
+      z: number,
+      mat: PBRMaterial,
+      checkCollisions = false,
+      extraRotY = 0,
+    ) => {
+      const disc = MeshBuilder.CreateDisc(
+        name,
+        { radius, arc: 1, tessellation: CIRCLE_SEGMENTS },
+        scene,
+      );
+      disc.position = Vector3.TransformCoordinates(new Vector3(x, y, z), root.getWorldMatrix());
+      disc.rotation.y = wall.rotationY + Math.PI + extraRotY;
+      disc.material = mat;
+      disc.isPickable = false;
+      if (checkCollisions) disc.checkCollisions = true;
+      allMeshes.push(disc);
+    };
+
+    const addInwardPointedArch = (
+      name: string,
+      halfWidth: number,
+      archHeight: number,
+      x: number,
+      y: number,
+      z: number,
+      mat: PBRMaterial,
+      checkCollisions = false,
+    ) => {
+      const archMesh = createPointedArchFillMesh(name, halfWidth, archHeight, scene);
+      archMesh.position = Vector3.TransformCoordinates(new Vector3(x, y, z), root.getWorldMatrix());
+      archMesh.rotation.y = wall.rotationY;
+      archMesh.material = mat;
+      archMesh.isPickable = false;
+      if (checkCollisions) archMesh.checkCollisions = true;
+      allMeshes.push(archMesh);
     };
 
     const addSill = (op: WindowOpeningRect, idx: number, thickness: number, overhangX: number, withApron: boolean) => {
@@ -1353,6 +1598,659 @@ export function buildRecessedWindows(
         shadowCasters,
         receiveShadows: true,
       });
+    } else if (style === 'classic_mullioned_bays') {
+      openings.forEach((op, idx) => {
+        const h = op.topY - op.bottomY;
+        const cy = (op.bottomY + op.topY) / 2;
+        const frameW = 0.068;
+
+        // Crisp white painted sill with subtle overhang & shadow apron
+        addSill(op, idx, 0.056, 0.075, true);
+        addPerimeterFrame(op, idx, frameW);
+
+        const innerW = op.width - frameW * 2;
+        const innerH = h - frameW * 2;
+        const innerBottom = op.bottomY + frameW;
+
+        // Prominent central horizontal transom dividing upper and lower 2x2 sashes
+        const transomH = 0.072;
+        const transomY = innerBottom + innerH * 0.5;
+        addLocalBox(
+          frameParts,
+          `window_classic_transom_${wall.id}_${idx}`,
+          innerW,
+          transomH,
+          frameDepth * 0.94,
+          op.centerX,
+          transomY,
+          frameZ + 0.002,
+        );
+
+        // Build upper and lower 2x2 multi-pane casement halves (8 panes per tall bay)
+        const halves: { y0: number; y1: number; tag: string }[] = [
+          { y0: innerBottom, y1: transomY - transomH / 2, tag: 'lo' },
+          { y0: transomY + transomH / 2, y1: innerBottom + innerH, tag: 'hi' },
+        ];
+        const sashW = 0.032;
+        for (const half of halves) {
+          const hh = half.y1 - half.y0;
+          const hCy = (half.y0 + half.y1) / 2;
+          // Recessed inner sash perimeter rails
+          addLocalBox(frameParts, `window_classic_sash_t_${wall.id}_${idx}_${half.tag}`, innerW, sashW, innerBarDepth, op.centerX, half.y1 - sashW / 2, frameZ - 0.008);
+          addLocalBox(frameParts, `window_classic_sash_b_${wall.id}_${idx}_${half.tag}`, innerW, sashW, innerBarDepth, op.centerX, half.y0 + sashW / 2, frameZ - 0.008);
+          for (const sign of [-1, 1]) {
+            addLocalBox(
+              frameParts,
+              `window_classic_sash_s_${wall.id}_${idx}_${half.tag}_${sign > 0 ? 'r' : 'l'}`,
+              sashW,
+              Math.max(0.05, hh - sashW * 2),
+              innerBarDepth,
+              op.centerX + sign * (innerW / 2 - sashW / 2),
+              hCy,
+              frameZ - 0.008,
+            );
+          }
+
+          // Fine 2x2 muntin crossbars inside each half
+          const paneW = Math.max(0.1, innerW - sashW * 2);
+          const paneH = Math.max(0.1, hh - sashW * 2);
+          addLocalBox(
+            frameParts,
+            `window_classic_muntin_v_${wall.id}_${idx}_${half.tag}`,
+            0.032,
+            paneH,
+            secondaryBarDepth,
+            op.centerX,
+            hCy,
+            frameZ - 0.012,
+          );
+          addLocalBox(
+            frameParts,
+            `window_classic_muntin_h_${wall.id}_${idx}_${half.tag}`,
+            paneW,
+            0.028,
+            secondaryBarDepth,
+            op.centerX,
+            hCy,
+            frameZ - 0.014,
+          );
+        }
+
+        addInwardPlane(
+          `window_classic_glass_${wall.id}_${idx}`,
+          innerW,
+          innerH,
+          op.centerX,
+          cy,
+          glassZ,
+          activeGlassMat,
+          true,
+        );
+        if (activeBackdropMat) {
+          addInwardPlane(
+            `window_classic_backdrop_${wall.id}_${idx}`,
+            op.width + 0.02,
+            h + 0.02,
+            op.centerX,
+            cy,
+            backdropZ,
+            activeBackdropMat,
+          );
+        }
+      });
+
+      mergeWindowParts(frameParts, `window_classic_frame_${wall.id}`, whiteWoodMat, allMeshes, {
+        castShadow: true,
+        shadowCasters,
+        receiveShadows: true,
+      });
+      mergeWindowParts(sillParts, `window_classic_sill_${wall.id}`, whiteSillMat, allMeshes, {
+        receiveShadows: true,
+      });
+    } else if (style === 'circular_pivot') {
+      const op = openings[0];
+      const r = op.width / 2;
+      const cy = (op.bottomY + op.topY) / 2;
+      const outerFrameThick = 0.064;
+      const innerR = r - outerFrameThick;
+
+      // Outer matte-black steel circular casing ring fitted flush into the round wall reveal
+      const outerRing = createExtrudedFullRingMesh(
+        `window_circular_outer_ring_${wall.id}`,
+        innerR,
+        r + 0.006,
+        frameDepth,
+        CIRCLE_SEGMENTS,
+        scene,
+      );
+      outerRing.position = new Vector3(op.centerX, cy, frameZ);
+      outerRing.parent = root;
+      frameParts.push(outerRing);
+
+      // Sleek recessed perimeter steel liner trim ring at the reveal threshold
+      const revealTrimRing = createExtrudedFullRingMesh(
+        `window_circular_trim_ring_${wall.id}`,
+        r - 0.018,
+        r + 0.008,
+        Math.min(0.036, wall.thickness * 0.14),
+        CIRCLE_SEGMENTS,
+        scene,
+      );
+      revealTrimRing.position = new Vector3(op.centerX, cy, frameZ + frameDepth * 0.45);
+      revealTrimRing.parent = root;
+      sillParts.push(revealTrimRing);
+
+      // Top and bottom vertical pivot hinge pins connecting the outer ring to the pivoting sash
+      for (const sign of [-1, 1]) {
+        const pin = MeshBuilder.CreateCylinder(
+          `window_circular_pivot_pin_${wall.id}_${sign > 0 ? 't' : 'b'}`,
+          { diameter: 0.028, height: 0.055, tessellation: 12 },
+          scene,
+        );
+        pin.position = new Vector3(op.centerX, cy + sign * (innerR - 0.008), frameZ);
+        pin.parent = root;
+        frameParts.push(pin);
+      }
+
+      // Pivoting inner circular sash rotated open around the vertical Y axis (~35 deg)
+      const pivotAngle = 0.62;
+      const sashOuterR = innerR - 0.016;
+      const sashThick = 0.056;
+      const sashInnerR = sashOuterR - sashThick;
+
+      const pivotNode = new TransformNode(`window_circular_pivot_node_${wall.id}`, scene);
+      pivotNode.position = new Vector3(op.centerX, cy, frameZ);
+      pivotNode.rotation.y = pivotAngle;
+      pivotNode.parent = root;
+      pivotNode.computeWorldMatrix(true);
+
+      const sashRing = createExtrudedFullRingMesh(
+        `window_circular_sash_ring_${wall.id}`,
+        sashInnerR,
+        sashOuterR,
+        frameDepth * 0.88,
+        CIRCLE_SEGMENTS,
+        scene,
+      );
+      sashRing.parent = pivotNode;
+      frameParts.push(sashRing);
+
+      // Small side latch handle mounted on the left edge of the pivoting sash
+      const latchBase = MeshBuilder.CreateBox(
+        `window_circular_latch_base_${wall.id}`,
+        { width: 0.028, height: 0.085, depth: 0.044 },
+        scene,
+      );
+      latchBase.position = new Vector3(-(sashOuterR - 0.01), 0, frameDepth * 0.35);
+      latchBase.parent = pivotNode;
+      frameParts.push(latchBase);
+
+      const latchGrip = MeshBuilder.CreateBox(
+        `window_circular_latch_grip_${wall.id}`,
+        { width: 0.058, height: 0.022, depth: 0.022 },
+        scene,
+      );
+      latchGrip.position = new Vector3(-(sashOuterR - 0.032), 0, frameDepth * 0.56);
+      latchGrip.parent = pivotNode;
+      frameParts.push(latchGrip);
+
+      // Angled clear glass disc mounted inside the pivoting circular sash
+      addInwardFullDisc(
+        `window_circular_pivot_glass_${wall.id}`,
+        sashInnerR + 0.006,
+        op.centerX,
+        cy,
+        frameZ,
+        glassMat,
+        false,
+        pivotAngle,
+      );
+
+      // Flat recessed glazing & collision barrier disc inside the circular wall cutout
+      addInwardFullDisc(
+        `window_circular_glass_${wall.id}`,
+        innerR + 0.01,
+        op.centerX,
+        cy,
+        glassZ,
+        activeGlassMat,
+        true,
+      );
+
+      if (activeBackdropMat) {
+        addInwardFullDisc(
+          `window_circular_backdrop_${wall.id}`,
+          r + 0.015,
+          op.centerX,
+          cy,
+          backdropZ,
+          activeBackdropMat,
+        );
+      }
+
+      mergeWindowParts(frameParts, `window_circular_frame_${wall.id}`, darkMetalMat, allMeshes, {
+        castShadow: true,
+        shadowCasters,
+        receiveShadows: true,
+      });
+      mergeWindowParts(sillParts, `window_circular_sill_${wall.id}`, sillDarkMat, allMeshes, {
+        receiveShadows: true,
+      });
+      pivotNode.dispose();
+    } else if (style === 'bench_panoramic') {
+      const op = openings[0];
+      const h = op.topY - op.bottomY;
+      const cy = (op.bottomY + op.topY) / 2;
+      const frameW = 0.066;
+
+      // Signature cantilevered warm natural-oak window bench protruding into the room
+      const benchThickness = 0.082;
+      const benchOverhangX = 0.12;
+      const benchFrontZ = halfT + 0.36;
+      const benchDepth = benchFrontZ - sillBackZ;
+      const benchCenterZ = (sillBackZ + benchFrontZ) / 2;
+      const benchW = op.width + benchOverhangX * 2;
+      const benchTopY = op.bottomY + 0.004;
+
+      addLocalBox(
+        sillParts,
+        `window_bench_slab_${wall.id}`,
+        benchW,
+        benchThickness,
+        benchDepth,
+        op.centerX,
+        benchTopY - benchThickness / 2,
+        benchCenterZ,
+      );
+      // Recessed shadow-plinth apron beneath the cantilevered bench
+      const apronH = Math.min(0.15, Math.max(0.08, benchTopY - benchThickness - 0.18));
+      addLocalBox(
+        sillParts,
+        `window_bench_apron_${wall.id}`,
+        benchW - 0.08,
+        apronH,
+        benchDepth - 0.07,
+        op.centerX,
+        benchTopY - benchThickness - apronH / 2,
+        benchCenterZ - 0.035,
+      );
+
+      addPerimeterFrame(op, 0, frameW);
+
+      const innerW = op.width - frameW * 2;
+      const innerH = h - frameW * 2;
+      const innerBottom = op.bottomY + frameW;
+
+      // Asymmetric modern vertical mullion(s) matching contemporary gallery glazing
+      const mullionFractions = op.width >= 4.2 ? [0.28, 0.72] : [0.32];
+      mullionFractions.forEach((frac, mIdx) => {
+        const mx = op.centerX - innerW / 2 + innerW * frac;
+        addLocalBox(
+          frameParts,
+          `window_bench_mullion_${wall.id}_${mIdx}`,
+          0.056,
+          innerH,
+          frameDepth * 0.92,
+          mx,
+          cy,
+          frameZ - 0.004,
+        );
+      });
+
+      // Clean mid-upper horizontal transom bar (~56% height)
+      const transomY = innerBottom + innerH * 0.56;
+      addLocalBox(
+        frameParts,
+        `window_bench_transom_${wall.id}`,
+        innerW,
+        0.048,
+        innerBarDepth,
+        op.centerX,
+        transomY,
+        frameZ - 0.01,
+      );
+
+      addInwardPlane(`window_bench_glass_${wall.id}`, innerW, innerH, op.centerX, cy, glassZ, activeGlassMat, true);
+      if (activeBackdropMat) {
+        addInwardPlane(
+          `window_bench_backdrop_${wall.id}`,
+          op.width + 0.02,
+          h + 0.02,
+          op.centerX,
+          cy,
+          backdropZ,
+          activeBackdropMat,
+        );
+      }
+
+      mergeWindowParts(frameParts, `window_bench_frame_${wall.id}`, darkMetalMat, allMeshes, {
+        castShadow: true,
+        shadowCasters,
+        receiveShadows: true,
+      });
+      mergeWindowParts(sillParts, `window_bench_sill_${wall.id}`, warmBenchWoodMat, allMeshes, {
+        castShadow: true,
+        shadowCasters,
+        receiveShadows: true,
+        checkCollisions: true,
+      });
+    } else if (style === 'oriental_pointed_arch') {
+      const ironParts: Mesh[] = [];
+      const brassParts: Mesh[] = [];
+      const hingeNodes: TransformNode[] = [];
+
+      // Group openings in pairs: [lowerRect, upperPointedArch] per bay
+      for (let i = 0; i < openings.length; i += 2) {
+        const rectOp = openings[i];
+        const archOp = openings[i + 1];
+        const bayIdx = i / 2;
+
+        // --- 1. Lower rectangular casement window ---
+        const rectH = rectOp.topY - rectOp.bottomY;
+        const rectCy = (rectOp.bottomY + rectOp.topY) / 2;
+        const frameW = 0.068;
+
+        // Warm carved stone windowsill + stepped interior stone casing surround
+        addSill(rectOp, bayIdx, 0.068, 0.14, true);
+
+        const casingW = 0.11;
+        const casingD = 0.042;
+        const casingZ = halfT + casingD / 2;
+        // Left & right carved stone pilasters flanking the lower window
+        for (const sign of [-1, 1]) {
+          addLocalBox(
+            sillParts,
+            `window_oriental_casing_jamb_${wall.id}_${bayIdx}_${sign > 0 ? 'r' : 'l'}`,
+            casingW,
+            rectH + 0.18,
+            casingD,
+            rectOp.centerX + sign * (rectOp.width / 2 + casingW / 2),
+            rectCy + 0.06,
+            casingZ,
+          );
+        }
+        // Carved stone lintel cornice between lower casement and upper pointed-arch tympanum
+        const lintelY = archOp ? (rectOp.topY + archOp.bottomY) / 2 : rectOp.topY + 0.11;
+        addLocalBox(
+          sillParts,
+          `window_oriental_casing_lintel_${wall.id}_${bayIdx}`,
+          rectOp.width + casingW * 2 + 0.08,
+          0.16,
+          casingD + 0.022,
+          rectOp.centerX,
+          lintelY,
+          halfT + (casingD + 0.022) / 2,
+        );
+
+        // Rich oiled-wood outer perimeter frame
+        addPerimeterFrame(rectOp, bayIdx, frameW);
+
+        const innerW = rectOp.width - frameW * 2;
+        const innerH = rectH - frameW * 2;
+        const innerBottom = rectOp.bottomY + frameW;
+
+        // Upper rectangular transom bar (~78% height)
+        const transomH = 0.056;
+        const transomY = innerBottom + innerH * 0.78;
+        addLocalBox(
+          frameParts,
+          `window_oriental_transom_${wall.id}_${bayIdx}`,
+          innerW,
+          transomH,
+          frameDepth * 0.92,
+          rectOp.centerX,
+          transomY,
+          frameZ,
+        );
+
+        // Twin wooden casements below the transom: right closed, left swung slightly open inward
+        const casementBottom = innerBottom;
+        const casementTop = transomY - transomH / 2;
+        const casementH = Math.max(0.2, casementTop - casementBottom);
+        const casementCy = (casementBottom + casementTop) / 2;
+        const leafW = innerW / 2 - 0.008;
+        const stileW = 0.048;
+        const sashD = frameDepth * 0.72;
+
+        // Right casement (closed)
+        const rightCx = rectOp.centerX + innerW / 4;
+        addLocalBox(frameParts, `window_oriental_rc_t_${wall.id}_${bayIdx}`, leafW, stileW, sashD, rightCx, casementTop - stileW / 2, frameZ + 0.006);
+        addLocalBox(frameParts, `window_oriental_rc_b_${wall.id}_${bayIdx}`, leafW, stileW, sashD, rightCx, casementBottom + stileW / 2, frameZ + 0.006);
+        addLocalBox(frameParts, `window_oriental_rc_l_${wall.id}_${bayIdx}`, stileW, casementH - stileW * 2, sashD, rightCx - leafW / 2 + stileW / 2, casementCy, frameZ + 0.006);
+        addLocalBox(frameParts, `window_oriental_rc_r_${wall.id}_${bayIdx}`, stileW, casementH - stileW * 2, sashD, rightCx + leafW / 2 - stileW / 2, casementCy, frameZ + 0.006);
+
+        // Brass casement latch handle on the closed right casement meeting stile
+        addLocalBox(
+          brassParts,
+          `window_oriental_latch_${wall.id}_${bayIdx}`,
+          0.022,
+          0.095,
+          0.028,
+          rightCx - leafW / 2 + stileW * 0.55,
+          casementCy,
+          frameZ + sashD / 2 + 0.014,
+        );
+        addLocalBox(
+          brassParts,
+          `window_oriental_latch_bar_${wall.id}_${bayIdx}`,
+          0.075,
+          0.018,
+          0.018,
+          rightCx - leafW / 2 + stileW * 0.55,
+          casementCy + 0.01,
+          frameZ + sashD / 2 + 0.032,
+        );
+
+        // Left casement hinged at the left jamb and swung open inward (~34 deg)
+        const hingeNode = new TransformNode(`window_oriental_hinge_${wall.id}_${bayIdx}`, scene);
+        hingeNode.position = new Vector3(rectOp.centerX - innerW / 2, casementCy, frameZ + 0.006);
+        hingeNode.rotation.y = -0.58;
+        hingeNode.parent = root;
+        hingeNode.computeWorldMatrix(true);
+
+        const addHingedBox = (name: string, w: number, hBox: number, d: number, x: number, y: number, z: number) => {
+          const b = MeshBuilder.CreateBox(name, { width: w, height: hBox, depth: d }, scene);
+          b.position = new Vector3(x, y, z);
+          b.parent = hingeNode;
+          frameParts.push(b);
+        };
+        addHingedBox(`window_oriental_lc_t_${wall.id}_${bayIdx}`, leafW, stileW, sashD, leafW / 2, casementH / 2 - stileW / 2, 0);
+        addHingedBox(`window_oriental_lc_b_${wall.id}_${bayIdx}`, leafW, stileW, sashD, leafW / 2, -casementH / 2 + stileW / 2, 0);
+        addHingedBox(`window_oriental_lc_l_${wall.id}_${bayIdx}`, stileW, casementH - stileW * 2, sashD, stileW / 2, 0, 0);
+        addHingedBox(`window_oriental_lc_r_${wall.id}_${bayIdx}`, stileW, casementH - stileW * 2, sashD, leafW - stileW / 2, 0, 0);
+
+        // Glass pane inside the swung-open left casement leaf
+        const leafGlass = MeshBuilder.CreatePlane(
+          `window_oriental_lc_glass_${wall.id}_${bayIdx}`,
+          { width: Math.max(0.08, leafW - stileW * 1.8), height: Math.max(0.08, casementH - stileW * 1.8) },
+          scene,
+        );
+        leafGlass.position = Vector3.TransformCoordinates(new Vector3(leafW / 2, 0, 0), hingeNode.getWorldMatrix());
+        leafGlass.rotation.y = wall.rotationY + Math.PI - 0.58;
+        leafGlass.material = glassMat;
+        leafGlass.isPickable = false;
+        allMeshes.push(leafGlass);
+        hingeNodes.push(hingeNode);
+
+        // Decorative wrought-iron exterior security grille with intersection nodes
+        const grilleZ = glassZ + 0.012;
+        const vBars = 4;
+        const hBars = 5;
+        const barThick = 0.016;
+        for (let c = 1; c <= vBars; c++) {
+          const gx = rectOp.centerX - innerW / 2 + (c / (vBars + 1)) * innerW;
+          addLocalBox(ironParts, `window_oriental_grille_v_${wall.id}_${bayIdx}_${c}`, barThick, innerH, barThick, gx, rectCy, grilleZ);
+        }
+        for (let rIdx = 1; rIdx <= hBars; rIdx++) {
+          const gy = innerBottom + (rIdx / (hBars + 1)) * innerH;
+          addLocalBox(ironParts, `window_oriental_grille_h_${wall.id}_${bayIdx}_${rIdx}`, innerW, barThick, barThick, rectOp.centerX, gy, grilleZ);
+          for (let c = 1; c <= vBars; c++) {
+            const gx = rectOp.centerX - innerW / 2 + (c / (vBars + 1)) * innerW;
+            addLocalBox(
+              ironParts,
+              `window_oriental_grille_node_${wall.id}_${bayIdx}_${rIdx}_${c}`,
+              0.032,
+              0.032,
+              0.024,
+              gx,
+              gy,
+              grilleZ,
+            );
+          }
+        }
+
+        addInwardPlane(
+          `window_oriental_glass_rect_${wall.id}_${bayIdx}`,
+          innerW,
+          innerH,
+          rectOp.centerX,
+          rectCy,
+          glassZ,
+          activeGlassMat,
+          true,
+        );
+        if (activeBackdropMat) {
+          addInwardPlane(
+            `window_oriental_backdrop_rect_${wall.id}_${bayIdx}`,
+            rectOp.width + 0.02,
+            rectH + 0.02,
+            rectOp.centerX,
+            rectCy,
+            backdropZ,
+            activeBackdropMat,
+          );
+        }
+
+        // --- 2. Upper pointed-arch tympanum lattice window ---
+        if (archOp) {
+          const hw = archOp.width / 2;
+          const ah = archOp.archHeight ?? archOp.width * 0.58;
+          const archFrameT = 0.058;
+          const archInnerHw = hw - archFrameT;
+          const archInnerAh = Math.max(archInnerHw * 1.06, ah - archFrameT * 1.15);
+
+          // Pointed-arch wooden outer frame + bottom base rail
+          const archRing = createExtrudedPointedArchRingMesh(
+            `window_oriental_arch_ring_${wall.id}_${bayIdx}`,
+            hw,
+            ah,
+            archFrameT,
+            frameDepth,
+            scene,
+          );
+          archRing.position = new Vector3(archOp.centerX, archOp.topY, frameZ);
+          archRing.parent = root;
+          frameParts.push(archRing);
+
+          addLocalBox(
+            frameParts,
+            `window_oriental_arch_base_${wall.id}_${bayIdx}`,
+            archOp.width,
+            archFrameT,
+            frameDepth,
+            archOp.centerX,
+            archOp.topY + archFrameT / 2,
+            frameZ,
+          );
+
+          // Geometric Ottoman diagonal diamond lattice inside the pointed arch
+          const { d: inD, R: inR, effectiveAh: inEffAh } = getPointedArchParams(archInnerHw, archInnerAh);
+          const latticeBaseY = archOp.topY + archFrameT;
+          const latticeSlope = 1.15; // ~49 deg diagonal crisscross
+          const latticeSpacing = 0.22;
+          const latticeBarW = 0.022;
+          const latticeDepth = secondaryBarDepth;
+
+          const clipLineToPointedArch = (slope: number, interceptY: number): [[number, number], [number, number]] | null => {
+            // Sample along X across [-archInnerHw, +archInnerHw] to find exact entry/exit inside the pointed arch
+            const steps = 48;
+            let firstPt: [number, number] | null = null;
+            let lastPt: [number, number] | null = null;
+            for (let s = 0; s <= steps; s++) {
+              const lx = -archInnerHw + (s / steps) * (archInnerHw * 2);
+              const ly = slope * lx + interceptY;
+              if (ly < 0 || ly > inEffAh) continue;
+              const maxXAtY = Math.sqrt(Math.max(0, inR * inR - ly * ly)) - inD;
+              if (Math.abs(lx) <= maxXAtY) {
+                if (!firstPt) firstPt = [lx, ly];
+                lastPt = [lx, ly];
+              }
+            }
+            if (!firstPt || !lastPt) return null;
+            if (Math.hypot(lastPt[0] - firstPt[0], lastPt[1] - firstPt[1]) < 0.06) return null;
+            return [firstPt, lastPt];
+          };
+
+          for (const dir of [-1, 1]) {
+            const slope = dir * latticeSlope;
+            for (let k = -4; k <= 6; k++) {
+              const interceptY = k * latticeSpacing;
+              const seg = clipLineToPointedArch(slope, interceptY);
+              if (!seg) continue;
+              const [[x0, y0], [x1, y1]] = seg;
+              const len = Math.hypot(x1 - x0, y1 - y0);
+              const mx = (x0 + x1) / 2;
+              const my = (y0 + y1) / 2;
+              const angle = Math.atan2(y1 - y0, x1 - x0);
+              const rib = MeshBuilder.CreateBox(
+                `window_oriental_lattice_${wall.id}_${bayIdx}_${dir > 0 ? 'p' : 'n'}_${k}`,
+                { width: len, height: latticeBarW, depth: latticeDepth },
+                scene,
+              );
+              rib.position = new Vector3(archOp.centerX + mx, latticeBaseY + my, frameZ - 0.01);
+              rib.rotation.z = angle;
+              rib.parent = root;
+              frameParts.push(rib);
+            }
+          }
+
+          // Pointed-arch glass & backdrop
+          addInwardPointedArch(
+            `window_oriental_glass_arch_${wall.id}_${bayIdx}`,
+            hw - archFrameT * 0.4,
+            ah - archFrameT * 0.4,
+            archOp.centerX,
+            archOp.topY,
+            glassZ,
+            activeGlassMat,
+            false,
+          );
+          if (activeBackdropMat) {
+            addInwardPointedArch(
+              `window_oriental_backdrop_arch_${wall.id}_${bayIdx}`,
+              hw + 0.015,
+              ah + 0.015,
+              archOp.centerX,
+              archOp.topY,
+              backdropZ,
+              activeBackdropMat,
+              false,
+            );
+          }
+        }
+      }
+
+      mergeWindowParts(frameParts, `window_oriental_frame_${wall.id}`, orientalWoodMat, allMeshes, {
+        castShadow: true,
+        shadowCasters,
+        receiveShadows: true,
+      });
+      mergeWindowParts(sillParts, `window_oriental_sill_${wall.id}`, orientalStoneMat, allMeshes, {
+        castShadow: true,
+        shadowCasters,
+        receiveShadows: true,
+      });
+      mergeWindowParts(ironParts, `window_oriental_grille_${wall.id}`, orientalIronMat, allMeshes, {
+        castShadow: true,
+        shadowCasters,
+        receiveShadows: true,
+      });
+      mergeWindowParts(brassParts, `window_oriental_hardware_${wall.id}`, orientalBrassMat, allMeshes, {
+        receiveShadows: true,
+      });
+      for (const node of hingeNodes) {
+        node.dispose();
+      }
     }
 
     root.dispose();
@@ -1427,6 +2325,189 @@ function createExtrudedArchRingMesh(
 
   const normals: number[] = [];
   VertexData.ComputeNormals(positions, indices, normals);
+
+  const mesh = new Mesh(name, scene);
+  const vd = new VertexData();
+  vd.positions = positions;
+  vd.normals = normals;
+  vd.uvs = uvs;
+  vd.indices = indices;
+  vd.applyToMesh(mesh);
+  return mesh;
+}
+
+/**
+ * Builds a closed 360-degree solid 3D extruded circular ring in the XY plane,
+ * extruded symmetrically along Z (-depth/2 .. +depth/2).
+ */
+function createExtrudedFullRingMesh(
+  name: string,
+  innerRadius: number,
+  outerRadius: number,
+  depth: number,
+  segments: number,
+  scene: Scene,
+): Mesh {
+  const halfD = depth / 2;
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+
+  const pushQuad = (a: Vector3, b: Vector3, c: Vector3, d: Vector3) => {
+    const base = positions.length / 3;
+    positions.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z, d.x, d.y, d.z);
+    uvs.push(0, 0, 1, 0, 1, 1, 0, 1);
+    indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+  };
+
+  for (let i = 0; i < segments; i++) {
+    const a0 = (i / segments) * Math.PI * 2;
+    const a1 = ((i + 1) / segments) * Math.PI * 2;
+    const c0 = Math.cos(a0);
+    const s0 = Math.sin(a0);
+    const c1 = Math.cos(a1);
+    const s1 = Math.sin(a1);
+
+    const o0f = new Vector3(c0 * outerRadius, s0 * outerRadius, halfD);
+    const o1f = new Vector3(c1 * outerRadius, s1 * outerRadius, halfD);
+    const i1f = new Vector3(c1 * innerRadius, s1 * innerRadius, halfD);
+    const i0f = new Vector3(c0 * innerRadius, s0 * innerRadius, halfD);
+
+    const o0b = new Vector3(c0 * outerRadius, s0 * outerRadius, -halfD);
+    const o1b = new Vector3(c1 * outerRadius, s1 * outerRadius, -halfD);
+    const i1b = new Vector3(c1 * innerRadius, s1 * innerRadius, -halfD);
+    const i0b = new Vector3(c0 * innerRadius, s0 * innerRadius, -halfD);
+
+    pushQuad(o0f, i0f, i1f, o1f);
+    pushQuad(o0b, o1b, i1b, i0b);
+    pushQuad(i0f, i0b, i1b, i1f);
+    pushQuad(o0f, o1f, o1b, o0b);
+  }
+
+  const normals: number[] = [];
+  VertexData.ComputeNormals(positions, indices, normals);
+
+  const mesh = new Mesh(name, scene);
+  const vd = new VertexData();
+  vd.positions = positions;
+  vd.normals = normals;
+  vd.uvs = uvs;
+  vd.indices = indices;
+  vd.applyToMesh(mesh);
+  return mesh;
+}
+
+/**
+ * Builds a solid 3D extruded two-center pointed-arch frame ring in the XY plane
+ * from right springing (+halfWidth, 0) through apex (0, archHeight) to left springing (-halfWidth, 0).
+ */
+function createExtrudedPointedArchRingMesh(
+  name: string,
+  outerHalfWidth: number,
+  outerArchHeight: number,
+  thickness: number,
+  depth: number,
+  scene: Scene,
+): Mesh {
+  const halfD = depth / 2;
+  const innerHalfWidth = Math.max(0.08, outerHalfWidth - thickness);
+  const innerArchHeight = Math.max(innerHalfWidth * 1.06, outerArchHeight - thickness * 1.15);
+
+  const outerPts = samplePointedArchPoints(0, 0, outerHalfWidth, outerArchHeight, POINTED_ARCH_HALF_SEGMENTS);
+  const innerPts = samplePointedArchPoints(0, 0, innerHalfWidth, innerArchHeight, POINTED_ARCH_HALF_SEGMENTS);
+
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+
+  const pushQuad = (a: Vector3, b: Vector3, c: Vector3, d: Vector3) => {
+    const base = positions.length / 3;
+    positions.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z, d.x, d.y, d.z);
+    uvs.push(0, 0, 1, 0, 1, 1, 0, 1);
+    indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+  };
+
+  for (let i = 0; i < outerPts.length - 1; i++) {
+    const [ox0, oy0] = outerPts[i];
+    const [ox1, oy1] = outerPts[i + 1];
+    const [ix0, iy0] = innerPts[i];
+    const [ix1, iy1] = innerPts[i + 1];
+
+    const o0f = new Vector3(ox0, oy0, halfD);
+    const o1f = new Vector3(ox1, oy1, halfD);
+    const i1f = new Vector3(ix1, iy1, halfD);
+    const i0f = new Vector3(ix0, iy0, halfD);
+
+    const o0b = new Vector3(ox0, oy0, -halfD);
+    const o1b = new Vector3(ox1, oy1, -halfD);
+    const i1b = new Vector3(ix1, iy1, -halfD);
+    const i0b = new Vector3(ix0, iy0, -halfD);
+
+    pushQuad(o0f, i0f, i1f, o1f);
+    pushQuad(o0b, o1b, i1b, i0b);
+    pushQuad(i0f, i0b, i1b, i1f);
+    pushQuad(o0f, o1f, o1b, o0b);
+  }
+
+  // Bottom springing end caps
+  pushQuad(
+    new Vector3(innerHalfWidth, 0, halfD),
+    new Vector3(outerHalfWidth, 0, halfD),
+    new Vector3(outerHalfWidth, 0, -halfD),
+    new Vector3(innerHalfWidth, 0, -halfD),
+  );
+  pushQuad(
+    new Vector3(-outerHalfWidth, 0, halfD),
+    new Vector3(-innerHalfWidth, 0, halfD),
+    new Vector3(-innerHalfWidth, 0, -halfD),
+    new Vector3(-outerHalfWidth, 0, -halfD),
+  );
+
+  const normals: number[] = [];
+  VertexData.ComputeNormals(positions, indices, normals);
+
+  const mesh = new Mesh(name, scene);
+  const vd = new VertexData();
+  vd.positions = positions;
+  vd.normals = normals;
+  vd.uvs = uvs;
+  vd.indices = indices;
+  vd.applyToMesh(mesh);
+  return mesh;
+}
+
+/**
+ * Builds a flat front-facing (+Z) triangulated pointed-arch fill mesh for glazing or backdrops.
+ */
+function createPointedArchFillMesh(
+  name: string,
+  halfWidth: number,
+  archHeight: number,
+  scene: Scene,
+): Mesh {
+  const pts = samplePointedArchPoints(0, 0, halfWidth, archHeight, POINTED_ARCH_HALF_SEGMENTS);
+  const flatCoords: number[] = [];
+  for (const [px, py] of pts) {
+    flatCoords.push(px, py);
+  }
+  const triIndices = earcut(flatCoords, undefined, 2);
+
+  const positions: number[] = [];
+  const normals: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+  const safeW = Math.max(0.01, halfWidth * 2);
+  const safeH = Math.max(0.01, archHeight);
+
+  for (const [px, py] of pts) {
+    positions.push(px, py, 0);
+    normals.push(0, 0, 1);
+    uvs.push((px + halfWidth) / safeW, py / safeH);
+  }
+  for (let i = 0; i < triIndices.length; i += 3) {
+    // Swap winding for +Z normal in Babylon's left-handed coordinate system
+    indices.push(triIndices[i], triIndices[i + 2], triIndices[i + 1]);
+  }
 
   const mesh = new Mesh(name, scene);
   const vd = new VertexData();

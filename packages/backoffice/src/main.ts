@@ -1959,6 +1959,10 @@ function renderMasterForm(
                 <option value="panoramic_landscape" ${windowStyle === 'panoramic_landscape' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.windowStylePanoramicLandscape'))}</option>
                 <option value="arched_salon" ${windowStyle === 'arched_salon' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.windowStyleArchedSalon'))}</option>
                 <option value="skyline_terrace" ${windowStyle === 'skyline_terrace' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.windowStyleSkylineTerrace'))}</option>
+                <option value="classic_mullioned_bays" ${windowStyle === 'classic_mullioned_bays' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.windowStyleClassicMullionedBays'))}</option>
+                <option value="circular_pivot" ${windowStyle === 'circular_pivot' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.windowStyleCircularPivot'))}</option>
+                <option value="bench_panoramic" ${windowStyle === 'bench_panoramic' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.windowStyleBenchPanoramic'))}</option>
+                <option value="oriental_pointed_arch" ${windowStyle === 'oriental_pointed_arch' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.windowStyleOrientalPointedArch'))}</option>
               </select>
             </div>
             <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.windowGlazing'))}</label>

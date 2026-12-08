@@ -222,6 +222,10 @@ export const windowStyleSchema = z.enum([
   'panoramic_landscape',
   'arched_salon',
   'skyline_terrace',
+  'classic_mullioned_bays',
+  'circular_pivot',
+  'bench_panoramic',
+  'oriental_pointed_arch',
 ]);
 export const windowGlazingSchema = z.enum([
   'auto',

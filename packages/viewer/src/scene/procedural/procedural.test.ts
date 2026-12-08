@@ -375,7 +375,7 @@ describe('@art-gallery/viewer procedural gallery V2', () => {
     engine.dispose();
   });
 
-  it('punches real recessed wall cutouts with sills, layered frames, reflective glazing, and front-facing backdrops for all 6 window styles', () => {
+  it('punches real recessed wall cutouts with sills, layered frames, reflective glazing, and front-facing backdrops for all 10 window styles', () => {
     const engine = new NullEngine();
     const styles = [
       'industrial_end_window',
@@ -384,6 +384,10 @@ describe('@art-gallery/viewer procedural gallery V2', () => {
       'panoramic_landscape',
       'arched_salon',
       'skyline_terrace',
+      'classic_mullioned_bays',
+      'circular_pivot',
+      'bench_panoramic',
+      'oriental_pointed_arch',
     ] as const;
 
     for (const windowStyle of styles) {
@@ -412,25 +416,40 @@ describe('@art-gallery/viewer procedural gallery V2', () => {
         }
       }
 
-      if (windowStyle === 'arched_salon') {
-        // Arched salon uses a single earcut-extruded wall mesh with arched hole(s)
-        const archedWall = built.allMeshes.find((m) => m.name === winWallId);
-        expect(archedWall).toBeDefined();
-        expect(archedWall!.checkCollisions).toBe(true);
-        const verts = archedWall!.getVerticesData(VertexBuffer.PositionKind)!;
-        // Extruded wall with arched hole(s) has far more vertices than a 24-vertex box
+      if (
+        windowStyle === 'arched_salon' ||
+        windowStyle === 'circular_pivot' ||
+        windowStyle === 'oriental_pointed_arch'
+      ) {
+        // Curved/mixed window styles use a single earcut-extruded wall mesh with carved hole(s)
+        const extrudedWall = built.allMeshes.find((m) => m.name === winWallId);
+        expect(extrudedWall).toBeDefined();
+        expect(extrudedWall!.checkCollisions).toBe(true);
+        const verts = extrudedWall!.getVerticesData(VertexBuffer.PositionKind)!;
+        // Extruded wall with curved hole(s) has far more vertices than a 24-vertex box
         expect(verts.length / 3).toBeGreaterThan(80);
 
-        // Arched glass disc & arched sky backdrop disc must exist and face INTO the room (along wall normal)
-        const archGlass = built.allMeshes.find((m) => m.name.startsWith(`window_arched_glass_arch_${winWallId}`));
-        const archBackdrop = built.allMeshes.find((m) => m.name.startsWith(`window_arched_backdrop_arch_${winWallId}`));
-        expect(archGlass).toBeDefined();
-        expect(archBackdrop).toBeDefined();
+        if (windowStyle === 'arched_salon') {
+          // Arched glass disc & arched sky backdrop disc must exist and face INTO the room (along wall normal)
+          const archGlass = built.allMeshes.find((m) => m.name.startsWith(`window_arched_glass_arch_${winWallId}`));
+          const archBackdrop = built.allMeshes.find((m) => m.name.startsWith(`window_arched_backdrop_arch_${winWallId}`));
+          expect(archGlass).toBeDefined();
+          expect(archBackdrop).toBeDefined();
 
-        // Verify front-facing orientation: CreateDisc local -Z rotated by (rotationY + PI) aligns with wall normal
-        const expectedRotY = winPlan.wall.rotationY + Math.PI;
-        expect(archGlass!.rotation.y).toBeCloseTo(expectedRotY, 4);
-        expect(archBackdrop!.rotation.y).toBeCloseTo(expectedRotY, 4);
+          // Verify front-facing orientation: CreateDisc local -Z rotated by (rotationY + PI) aligns with wall normal
+          const expectedRotY = winPlan.wall.rotationY + Math.PI;
+          expect(archGlass!.rotation.y).toBeCloseTo(expectedRotY, 4);
+          expect(archBackdrop!.rotation.y).toBeCloseTo(expectedRotY, 4);
+        } else if (windowStyle === 'circular_pivot') {
+          const pivotGlass = built.allMeshes.find((m) => m.name === `window_circular_pivot_glass_${winWallId}`);
+          expect(pivotGlass).toBeDefined();
+          expect(pivotGlass!.rotation.y).not.toBeCloseTo(winPlan.wall.rotationY + Math.PI, 2);
+        } else if (windowStyle === 'oriental_pointed_arch') {
+          expect(built.allMeshes.some((m) => m.name.startsWith(`window_oriental_glass_arch_${winWallId}`))).toBe(true);
+          expect(built.allMeshes.some((m) => m.name.startsWith(`window_oriental_backdrop_arch_${winWallId}`))).toBe(true);
+          expect(built.allMeshes.some((m) => m.name === `window_oriental_grille_${winWallId}`)).toBe(true);
+          expect(built.allMeshes.some((m) => m.name === `window_oriental_hardware_${winWallId}`)).toBe(true);
+        }
       } else {
         // Rectangular window styles decompose the wall into separate pier/apron/lintel meshes
         expect(built.allMeshes.some((m) => m.name === winWallId)).toBe(false);
@@ -486,6 +505,16 @@ describe('@art-gallery/viewer procedural gallery V2', () => {
       // Skyline terrace must also include its anchored handrail assembly
       if (windowStyle === 'skyline_terrace') {
         expect(built.allMeshes.some((m) => m.name.startsWith(`window_skyline_rail_${winWallId}`))).toBe(true);
+      }
+
+      // Bench panoramic must include a collidable cantilevered wooden bench sill
+      if (windowStyle === 'bench_panoramic') {
+        expect(sill!.checkCollisions).toBe(true);
+      }
+
+      // Classic mullioned bays must generate 3 tall bays on a 12m wide wall
+      if (windowStyle === 'classic_mullioned_bays') {
+        expect(winPlan.openings).toHaveLength(3);
       }
 
       scene.dispose();
@@ -565,6 +594,10 @@ describe('@art-gallery/viewer procedural gallery V2', () => {
     // Glazing resolution matrix
     expect(resolveEffectiveWindowGlazing('industrial_end_window', 'auto', true)).toBe('clear_skybox');
     expect(resolveEffectiveWindowGlazing('panoramic_landscape', 'auto', false)).toBe('motif_landscape');
+    expect(resolveEffectiveWindowGlazing('classic_mullioned_bays', 'auto', false)).toBe('motif_landscape');
+    expect(resolveEffectiveWindowGlazing('bench_panoramic', 'auto', false)).toBe('motif_landscape');
+    expect(resolveEffectiveWindowGlazing('circular_pivot', 'auto', false)).toBe('motif_daylight');
+    expect(resolveEffectiveWindowGlazing('oriental_pointed_arch', 'auto', false)).toBe('motif_daylight');
     expect(resolveEffectiveWindowGlazing('skyline_terrace', 'auto', false)).toBe('motif_skyline');
     expect(resolveEffectiveWindowGlazing('arched_salon', 'clear_skybox', false)).toBe('motif_daylight');
     expect(resolveEffectiveWindowGlazing('arched_salon', 'frosted_emissive', true)).toBe('frosted_emissive');

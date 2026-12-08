@@ -255,6 +255,10 @@ export interface TranslationDictionary {
   'backoffice.galleries.windowStylePanoramicLandscape': string;
   'backoffice.galleries.windowStyleArchedSalon': string;
   'backoffice.galleries.windowStyleSkylineTerrace': string;
+  'backoffice.galleries.windowStyleClassicMullionedBays': string;
+  'backoffice.galleries.windowStyleCircularPivot': string;
+  'backoffice.galleries.windowStyleBenchPanoramic': string;
+  'backoffice.galleries.windowStyleOrientalPointedArch': string;
   'backoffice.galleries.windowGlazing': string;
   'backoffice.galleries.windowGlazingAuto': string;
   'backoffice.galleries.windowGlazingClearSkybox': string;
