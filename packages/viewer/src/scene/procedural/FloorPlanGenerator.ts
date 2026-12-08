@@ -277,16 +277,21 @@ function createWallWithOptionalPortal(
   side: WallSide,
   thickness: number,
   portal: PortalCut | null,
-  extendHorizontalCorners: boolean,
+  extendHorizontalCorners: boolean | { west: boolean; east: boolean },
 ): WallSegment[] {
   const halfW = room.width / 2;
   const halfD = room.depth / 2;
   const h = room.height;
 
   const isHorizontal = side === 'north' || side === 'south';
-  const totalLen = isHorizontal
-    ? room.width + (extendHorizontalCorners ? thickness * 2 : 0)
-    : room.depth;
+  const extendWest =
+    typeof extendHorizontalCorners === 'boolean' ? extendHorizontalCorners : extendHorizontalCorners.west;
+  const extendEast =
+    typeof extendHorizontalCorners === 'boolean' ? extendHorizontalCorners : extendHorizontalCorners.east;
+  const westExtra = isHorizontal && extendWest ? thickness : 0;
+  const eastExtra = isHorizontal && extendEast ? thickness : 0;
+  const totalLen = isHorizontal ? room.width + westExtra + eastExtra : room.depth;
+  const horizontalShiftX = isHorizontal ? (eastExtra - westExtra) / 2 : 0;
 
   const normalX = side === 'west' ? 1 : side === 'east' ? -1 : 0;
   const normalZ = side === 'north' ? 1 : side === 'south' ? -1 : 0;
@@ -297,7 +302,7 @@ function createWallWithOptionalPortal(
       ? room.centerX - halfW - thickness / 2
       : side === 'east'
         ? room.centerX + halfW + thickness / 2
-        : room.centerX;
+        : room.centerX + horizontalShiftX;
 
   const wallCenterZ =
     side === 'north'
@@ -334,43 +339,51 @@ function createWallWithOptionalPortal(
   const innerSpan = isHorizontal ? room.width : room.depth;
   const pWidth = Math.min(portal.width, Math.max(1.2, innerSpan - 0.6));
   const pHeight = Math.min(portal.height, h - 0.35);
-  const sideLen = (totalLen - pWidth) / 2;
+  const portalCenterX = isHorizontal ? room.centerX : wallCenterX;
+  const portalCenterZ = isHorizontal ? wallCenterZ : room.centerZ;
+  const leftEdge = isHorizontal ? room.centerX - halfW - westExtra : room.centerZ - halfD;
+  const rightEdge = isHorizontal ? room.centerX + halfW + eastExtra : room.centerZ + halfD;
+  const portalLeft = (isHorizontal ? portalCenterX : portalCenterZ) - pWidth / 2;
+  const portalRight = (isHorizontal ? portalCenterX : portalCenterZ) + pWidth / 2;
+  const leftLen = portalLeft - leftEdge;
+  const rightLen = rightEdge - portalRight;
 
-  if (sideLen > 0.12) {
-    const leftOffset = -(pWidth / 2 + sideLen / 2);
-    const rightOffset = pWidth / 2 + sideLen / 2;
-
+  if (leftLen > 0.12) {
+    const leftCenter = (leftEdge + portalLeft) / 2;
     segments.push({
       id: `${baseId}_${side}_left`,
       roomId: room.id,
       side,
-      centerX: wallCenterX + dirX * leftOffset,
+      centerX: isHorizontal ? leftCenter : wallCenterX,
       centerY: h / 2,
-      centerZ: wallCenterZ + dirZ * leftOffset,
-      length: sideLen,
+      centerZ: isHorizontal ? wallCenterZ : leftCenter,
+      length: leftLen,
       height: h,
       thickness,
       rotationY,
       normalX,
       normalZ,
-      isDisplayWall: sideLen >= 1.5,
+      isDisplayWall: leftLen >= 1.5,
       hasSkirting: true,
     });
+  }
 
+  if (rightLen > 0.12) {
+    const rightCenter = (portalRight + rightEdge) / 2;
     segments.push({
       id: `${baseId}_${side}_right`,
       roomId: room.id,
       side,
-      centerX: wallCenterX + dirX * rightOffset,
+      centerX: isHorizontal ? rightCenter : wallCenterX,
       centerY: h / 2,
-      centerZ: wallCenterZ + dirZ * rightOffset,
-      length: sideLen,
+      centerZ: isHorizontal ? wallCenterZ : rightCenter,
+      length: rightLen,
       height: h,
       thickness,
       rotationY,
       normalX,
       normalZ,
-      isDisplayWall: sideLen >= 1.5,
+      isDisplayWall: rightLen >= 1.5,
       hasSkirting: true,
     });
   }
@@ -382,9 +395,9 @@ function createWallWithOptionalPortal(
       id: `${baseId}_${side}_lintel`,
       roomId: room.id,
       side,
-      centerX: wallCenterX,
+      centerX: portalCenterX,
       centerY: pHeight + lintelHeight / 2,
-      centerZ: wallCenterZ,
+      centerZ: portalCenterZ,
       length: pWidth,
       height: lintelHeight,
       thickness,
@@ -396,6 +409,8 @@ function createWallWithOptionalPortal(
     });
   }
 
+  void dirX;
+  void dirZ;
   return segments;
 }
 
@@ -495,18 +510,48 @@ export function generateFloorPlan(config: ProceduralGalleryConfig): FloorPlan {
       handledSides.set(node.key, new Set<WallSide>());
     }
 
+    // Pre-populate all open sides before building walls
+    for (const [keyA, keyB] of graph.edges) {
+      const nodeA = nodeMap.get(keyA)!;
+      const nodeB = nodeMap.get(keyB)!;
+      const sideA = getEdgeSide(nodeA, nodeB);
+      const sideB = oppositeSide(sideA);
+      openSidesMap.get(keyA)!.add(sideA);
+      openSidesMap.get(keyB)!.add(sideB);
+    }
+
+    const hasHallAt = (gx: number, gz: number): boolean =>
+      nodeMap.get(nodeKey(gx, gz))?.kind === 'hall';
+
+    // Determine exact horizontal corner extension for a hall wall so each shared grid corner
+    // is claimed by at most one wall (eliminating diagonal and adjacent corner overlaps).
+    const getHorizontalCornerExt = (node: GridNode, side: WallSide): { west: boolean; east: boolean } => {
+      if (node.kind !== 'hall') return { west: false, east: false };
+      if (corridorsBetweenRooms) return { west: true, east: true };
+      if (side === 'north') {
+        return {
+          west: !hasHallAt(node.gx - 1, node.gz),
+          east: true,
+        };
+      }
+      if (side === 'south') {
+        return {
+          west:
+            !hasHallAt(node.gx - 1, node.gz - 1) &&
+            !hasHallAt(node.gx, node.gz - 1) &&
+            !hasHallAt(node.gx - 1, node.gz),
+          east: !hasHallAt(node.gx, node.gz - 1) && !hasHallAt(node.gx + 1, node.gz - 1),
+        };
+      }
+      return { west: true, east: true };
+    };
+
     let segIndex = 0;
 
     for (const [keyA, keyB] of graph.edges) {
       const nodeA = nodeMap.get(keyA)!;
       const nodeB = nodeMap.get(keyB)!;
-      const roomA = roomMap.get(keyA)!;
-      const roomB = roomMap.get(keyB)!;
-
       const sideA = getEdgeSide(nodeA, nodeB);
-      const sideB = oppositeSide(sideA);
-      openSidesMap.get(keyA)!.add(sideA);
-      openSidesMap.get(keyB)!.add(sideB);
 
       const isHorizontalEdge = sideA === 'east' || sideA === 'west';
       const firstNode = isHorizontalEdge
@@ -535,7 +580,7 @@ export function generateFloorPlan(config: ProceduralGalleryConfig): FloorPlan {
             firstSide,
             thickness,
             { width: portalWidth, height: portalHeight },
-            true,
+            getHorizontalCornerExt(firstNode, firstSide),
           ),
         );
         handledSides.get(firstNode.key)!.add(firstSide);
@@ -553,7 +598,7 @@ export function generateFloorPlan(config: ProceduralGalleryConfig): FloorPlan {
               firstSide,
               thickness,
               { width: corridorPortalW, height: portalHeight },
-              true,
+              getHorizontalCornerExt(firstNode, firstSide),
             ),
           );
         }
@@ -565,7 +610,7 @@ export function generateFloorPlan(config: ProceduralGalleryConfig): FloorPlan {
               secondSide,
               thickness,
               { width: corridorPortalW, height: portalHeight },
-              true,
+              getHorizontalCornerExt(secondNode, secondSide),
             ),
           );
         }
@@ -600,8 +645,29 @@ export function generateFloorPlan(config: ProceduralGalleryConfig): FloorPlan {
           rooms.push(corrRect);
 
           const sideWalls: [WallSide, WallSide] = isHorizontalEdge ? ['north', 'south'] : ['west', 'east'];
+          const firstOpen = openSidesMap.get(firstNode.key)!;
+          const secondOpen = openSidesMap.get(secondNode.key)!;
+
           for (const sw of sideWalls) {
-            walls.push(...createWallWithOptionalPortal(`wall_${corrId}`, corrRect, sw, thickness, null, false));
+            // Trim corridor side wall back by `thickness` wherever it meets an inner 90° corridor junction
+            // corner pillar, eliminating coplanar overlap and Z-fighting.
+            const trimAtFirst = firstNode.kind === 'corridor' && firstOpen.has(sw) ? thickness : 0;
+            const trimAtSecond = secondNode.kind === 'corridor' && secondOpen.has(sw) ? thickness : 0;
+            const trimmedLen = segLen - trimAtFirst - trimAtSecond;
+            if (trimmedLen <= 0.02) continue;
+
+            const trimmedRect: RoomRect = isHorizontalEdge
+              ? {
+                  ...corrRect,
+                  width: trimmedLen,
+                  centerX: corrRect.centerX + (trimAtFirst - trimAtSecond) / 2,
+                }
+              : {
+                  ...corrRect,
+                  depth: trimmedLen,
+                  centerZ: corrRect.centerZ + (trimAtSecond - trimAtFirst) / 2,
+                };
+            walls.push(...createWallWithOptionalPortal(`wall_${corrId}`, trimmedRect, sw, thickness, null, false));
           }
 
           connections.push([firstRoom.id, corrId]);
@@ -617,12 +683,29 @@ export function generateFloorPlan(config: ProceduralGalleryConfig): FloorPlan {
       const room = roomMap.get(node.key)!;
       const handled = handledSides.get(node.key)!;
       const open = openSidesMap.get(node.key)!;
-      const extendCorners = node.kind === 'hall';
 
       for (const side of ['north', 'south', 'west', 'east'] as const) {
-        if (!handled.has(side)) {
-          walls.push(...createWallWithOptionalPortal(`wall_${room.id}`, room, side, thickness, null, extendCorners));
+        if (handled.has(side)) continue;
+        // When halls sit directly adjacent without connecting corridors, avoid emitting
+        // a duplicate solid wall where the south/west hall already owns the shared wall.
+        if (!corridorsBetweenRooms && node.kind === 'hall') {
+          if (side === 'south' && hasHallAt(node.gx, node.gz - 1)) {
+            continue;
+          }
+          if (side === 'west' && hasHallAt(node.gx - 1, node.gz)) {
+            continue;
+          }
         }
+        walls.push(
+          ...createWallWithOptionalPortal(
+            `wall_${room.id}`,
+            room,
+            side,
+            thickness,
+            null,
+            getHorizontalCornerExt(node, side),
+          ),
+        );
       }
 
       if (node.kind === 'corridor') {

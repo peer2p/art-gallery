@@ -437,19 +437,23 @@ describe('@art-gallery/viewer procedural gallery V2', () => {
         const subWalls = built.allMeshes.filter((m) => m.name.startsWith(`${winWallId}_`));
         expect(subWalls.some((m) => m.name.startsWith(`${winWallId}_pier_`))).toBe(true);
 
-        // Verify every pier/apron/lintel shares continuous parent-wall UVs on its interior (+Z) face
+        // Verify every pier/apron/lintel shares continuous world-space UVs with surrounding walls
         const wall = winPlan.wall;
-        const tangentX = Math.cos(wall.rotationY);
-        const tangentZ = -Math.sin(wall.rotationY);
+        const cosY = Math.cos(wall.rotationY);
+        const sinY = Math.sin(wall.rotationY);
         for (const sub of subWalls) {
           const pos = sub.getVerticesData(VertexBuffer.PositionKind)!;
           const norm = sub.getVerticesData(VertexBuffer.NormalKind)!;
           const uvs = sub.getVerticesData(VertexBuffer.UVKind)!;
-          const subLocalX = (sub.position.x - wall.centerX) * tangentX + (sub.position.z - wall.centerZ) * tangentZ;
           for (let i = 0, j = 0; i < pos.length; i += 3, j += 2) {
             if (norm[i + 2] > 0.5) {
-              const expectedU = (subLocalX + pos[i] + wall.length / 2) / wall.length;
-              const expectedV = (wall.height - (sub.position.y + pos[i + 1])) / wall.height;
+              const wx = sub.position.x + pos[i] * cosY + pos[i + 2] * sinY;
+              const wy = sub.position.y + pos[i + 1];
+              const wz = sub.position.z - pos[i] * sinY + pos[i + 2] * cosY;
+              const wnx = norm[i] * cosY + norm[i + 2] * sinY;
+              const wnz = -norm[i] * sinY + norm[i + 2] * cosY;
+              const expectedU = (Math.abs(wnz) >= Math.abs(wnx) ? wx : wz) / config.widthMeters;
+              const expectedV = wy / config.heightMeters;
               expect(uvs[j]).toBeCloseTo(expectedU, 4);
               expect(uvs[j + 1]).toBeCloseTo(expectedV, 4);
             }
@@ -691,6 +695,187 @@ describe('@art-gallery/viewer procedural gallery V2', () => {
     expect(glbSkybox!.rotation.y).toBeCloseTo(Math.PI / 4, 4);
     expect(glbBuilt.allMeshes.some((m) => m.name.includes('_backdrop'))).toBe(false);
     glbScene.dispose();
+
+    engine.dispose();
+  });
+
+  it('produces zero overlapping wall volumes across all multi-room layouts to prevent wall-side Z-fighting', () => {
+    const layouts = ['enfilade', 'courtyard_loop', 'angled_loop', 'corridor_wings'] as const;
+    const corridorModes = [false, true] as const;
+
+    for (const layoutType of layouts) {
+      for (const corridorsBetweenRooms of corridorModes) {
+        const plan = generateFloorPlan(
+          proceduralGalleryConfigSchema.parse({
+            layoutType,
+            roomCount: 5,
+            widthMeters: 12,
+            depthMeters: 14,
+            heightMeters: 4.5,
+            wallThicknessMeters: 0.35,
+            corridorsBetweenRooms,
+            corridorWidthMeters: 3.4,
+            corridorLengthMeters: 5.0,
+            partitionWalls: true,
+          }),
+        );
+
+        const boxes = plan.walls.map((w) => {
+          const cosY = Math.abs(Math.cos(w.rotationY));
+          const sinY = Math.abs(Math.sin(w.rotationY));
+          const halfX = (w.length * cosY + w.thickness * sinY) / 2;
+          const halfZ = (w.length * sinY + w.thickness * cosY) / 2;
+          const halfY = w.height / 2;
+          return {
+            id: w.id,
+            minX: w.centerX - halfX,
+            maxX: w.centerX + halfX,
+            minY: w.centerY - halfY,
+            maxY: w.centerY + halfY,
+            minZ: w.centerZ - halfZ,
+            maxZ: w.centerZ + halfZ,
+          };
+        });
+
+        const eps = 1e-3;
+        for (let i = 0; i < boxes.length; i++) {
+          for (let j = i + 1; j < boxes.length; j++) {
+            const a = boxes[i];
+            const b = boxes[j];
+            const overlapX = Math.min(a.maxX, b.maxX) - Math.max(a.minX, b.minX);
+            const overlapY = Math.min(a.maxY, b.maxY) - Math.max(a.minY, b.minY);
+            const overlapZ = Math.min(a.maxZ, b.maxZ) - Math.max(a.minZ, b.minZ);
+            const intersects = overlapX > eps && overlapY > eps && overlapZ > eps;
+            expect(
+              intersects,
+              `Wall overlap detected in ${layoutType} (corridors=${corridorsBetweenRooms}): ${a.id} vs ${b.id}`,
+            ).toBe(false);
+          }
+        }
+      }
+    }
+  });
+
+  it('applies uniform world-space UVs to main walls, portal lintels, partition end-caps, and wall sides', () => {
+    const engine = new NullEngine();
+    const scene = new Scene(engine);
+
+    const config = proceduralGalleryConfigSchema.parse({
+      layoutType: 'courtyard_loop',
+      roomCount: 4,
+      widthMeters: 12,
+      depthMeters: 14,
+      heightMeters: 4.5,
+      wallThicknessMeters: 0.36,
+      corridorsBetweenRooms: true,
+      partitionWalls: true,
+    });
+
+    const plan = generateFloorPlan(config);
+    const built = buildArchitecture(plan, config, scene);
+
+    const lintel = built.allMeshes.find((m) => m.name.endsWith('_lintel'));
+    const partition = built.allMeshes.find((m) => m.name.startsWith('wall_partition_'));
+    const pier = built.allMeshes.find((m) => m.name.endsWith('_left'));
+    expect(lintel).toBeDefined();
+    expect(partition).toBeDefined();
+    expect(pier).toBeDefined();
+
+    for (const mesh of [lintel!, partition!, pier!]) {
+      const pos = mesh.getVerticesData(VertexBuffer.PositionKind)!;
+      const norm = mesh.getVerticesData(VertexBuffer.NormalKind)!;
+      const uvs = mesh.getVerticesData(VertexBuffer.UVKind)!;
+      const cosY = Math.cos(mesh.rotation.y);
+      const sinY = Math.sin(mesh.rotation.y);
+      const runsAlongX = Math.abs(cosY) >= Math.abs(sinY);
+
+      for (let i = 0, j = 0; i < pos.length; i += 3, j += 2) {
+        const wx = mesh.position.x + pos[i] * cosY + pos[i + 2] * sinY;
+        const wy = mesh.position.y + pos[i + 1];
+        const wz = mesh.position.z - pos[i] * sinY + pos[i + 2] * cosY;
+        const wnx = norm[i] * cosY + norm[i + 2] * sinY;
+        const wny = norm[i + 1];
+        const wnz = -norm[i] * sinY + norm[i + 2] * cosY;
+
+        if (Math.abs(wny) > 0.5) {
+          expect(uvs[j]).toBeCloseTo((runsAlongX ? wx : wz) / config.widthMeters, 4);
+          expect(uvs[j + 1]).toBeCloseTo((runsAlongX ? wz : wx) / config.heightMeters, 4);
+        } else if (Math.abs(wnz) >= Math.abs(wnx)) {
+          expect(uvs[j]).toBeCloseTo(wx / config.widthMeters, 4);
+          expect(uvs[j + 1]).toBeCloseTo(wy / config.heightMeters, 4);
+        } else {
+          expect(uvs[j]).toBeCloseTo(wz / config.widthMeters, 4);
+          expect(uvs[j + 1]).toBeCloseTo(wy / config.heightMeters, 4);
+        }
+      }
+    }
+
+    scene.dispose();
+    engine.dispose();
+  });
+
+  it('builds all portal frame profiles using custom portalFrameMaterial with flush non-overhanging block headers', () => {
+    const engine = new NullEngine();
+    const profiles = [
+      'wood_trim',
+      'slim_casing',
+      'stepped_architrave',
+      'classical_cornice',
+      'shadow_gap_reveal',
+      'deep_portal_liner',
+    ] as const;
+
+    for (const portalFrameStyle of profiles) {
+      const scene = new Scene(engine);
+      const config = proceduralGalleryConfigSchema.parse({
+        layoutType: 'courtyard_loop',
+        roomCount: 2,
+        corridorsBetweenRooms: false,
+        portalWidthMeters: 3.6,
+        portalHeightMeters: 3.0,
+        heightMeters: 4.5,
+        portalFrameStyle,
+        portalFrameMaterial: {
+          albedoColor: '#3b2f2f',
+          roughness: 0.42,
+          metallic: 0.12,
+          uvScale: 1,
+        },
+      });
+
+      const plan = generateFloorPlan(config);
+      const built = buildArchitecture(plan, config, scene);
+
+      const header = built.allMeshes.find((m) => m.name.startsWith('portal_trim_top_'));
+      const jamb = built.allMeshes.find((m) => m.name.startsWith('portal_trim_jamb_'));
+      expect(header).toBeDefined();
+      expect(jamb).toBeDefined();
+      expect(header!.material?.name).toBe('pbr_portal_frame');
+      expect(jamb!.material?.name).toBe('pbr_portal_frame');
+
+      // Flush block frame header must match exact opening width (no awkward overhang past jambs)
+      const lintelSeg = plan.walls.find((w) => w.id.endsWith('_lintel'))!;
+      const headerBounds = header!.getBoundingInfo().boundingBox;
+      const headerLocalWidth = headerBounds.maximum.x - headerBounds.minimum.x;
+      expect(headerLocalWidth).toBeCloseTo(lintelSeg.length, 4);
+
+      if (portalFrameStyle === 'slim_casing') {
+        expect(built.allMeshes.some((m) => m.name.startsWith('portal_trim_face_top_'))).toBe(true);
+      } else if (portalFrameStyle === 'stepped_architrave') {
+        expect(built.allMeshes.some((m) => m.name.startsWith('portal_trim_step2_top_'))).toBe(true);
+      } else if (portalFrameStyle === 'classical_cornice') {
+        expect(built.allMeshes.some((m) => m.name.startsWith('portal_trim_cornice_'))).toBe(true);
+        expect(built.allMeshes.some((m) => m.name.startsWith('portal_trim_plinth_'))).toBe(true);
+      } else if (portalFrameStyle === 'shadow_gap_reveal') {
+        const shadowStrip = built.allMeshes.find((m) => m.name.startsWith('portal_trim_shadow_top_'));
+        expect(shadowStrip).toBeDefined();
+        expect(shadowStrip!.material?.name).toBe('pbr_portal_shadow_gap');
+      } else if (portalFrameStyle === 'deep_portal_liner') {
+        expect(built.allMeshes.some((m) => m.name.startsWith('portal_trim_collar_top_'))).toBe(true);
+      }
+
+      scene.dispose();
+    }
 
     engine.dispose();
   });

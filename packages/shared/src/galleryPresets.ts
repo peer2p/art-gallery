@@ -398,6 +398,12 @@ export const GALLERY_ARCHITECTURAL_PRESETS: readonly GalleryArchitecturalPreset[
         metallic: 0,
         uvScale: 1,
       },
+      portalFrameMaterial: {
+        albedoColor: '#b08659',
+        roughness: 0.52,
+        metallic: 0.02,
+        uvScale: 1,
+      },
     },
   },
   {

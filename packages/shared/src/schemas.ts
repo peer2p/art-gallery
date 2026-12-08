@@ -207,7 +207,15 @@ export const ceilingStyleSchema = z.enum([
 ]);
 export const columnStyleSchema = z.enum(['none', 'square_concrete', 'round_concrete', 'cast_iron']);
 export const skirtingStyleSchema = z.enum(['flush', 'shadow_gap', 'vent_grille', 'recessed_plinth']);
-export const portalFrameStyleSchema = z.enum(['frameless', 'wood_trim']);
+export const portalFrameStyleSchema = z.enum([
+  'frameless',
+  'wood_trim',
+  'slim_casing',
+  'stepped_architrave',
+  'classical_cornice',
+  'shadow_gap_reveal',
+  'deep_portal_liner',
+]);
 export const windowStyleSchema = z.enum([
   'none',
   'industrial_end_window',
@@ -252,6 +260,7 @@ export const proceduralGalleryConfigSchema = z.object({
   ceilingMaterial: materialConfigSchema.default({ albedoColor: '#fafafa', roughness: 0.9, metallic: 0, uvScale: 1 }),
   ceilingStructureMaterial: materialConfigSchema.nullable().optional(),
   ceilingAccentMaterial: materialConfigSchema.nullable().optional(),
+  portalFrameMaterial: materialConfigSchema.nullable().optional(),
   lightingPreset: z
     .enum(['daylight', 'warm_museum', 'dramatic_spot', 'bright_white_cube'])
     .default('warm_museum'),

@@ -250,12 +250,16 @@ export function buildPerforatedWall(
   scene: Scene,
   wallMeshes: AbstractMesh[],
   allMeshes: AbstractMesh[],
+  refHorizontal?: number,
+  refHeight?: number,
 ): void {
   const { wall, openings } = plan;
   const hasArch = openings.some((o) => o.arched);
+  const uvRefH = Math.max(refHorizontal ?? wall.length, 1);
+  const uvRefV = Math.max(refHeight ?? Math.max(0.1, wallTopY - wallBottomY), 1);
 
   if (hasArch) {
-    const mesh = createExtrudedArchedWallMesh(wall, openings, wallBottomY, wallTopY, scene);
+    const mesh = createExtrudedArchedWallMesh(wall, openings, wallBottomY, wallTopY, scene, uvRefH, uvRefV);
     mesh.material = material;
     mesh.checkCollisions = true;
     mesh.receiveShadows = true;
@@ -284,13 +288,11 @@ export function buildPerforatedWall(
       { width: w, height: h, depth: wall.thickness },
       scene,
     );
-    box.position = new Vector3(
-      wall.centerX + tangentX * localCx,
-      localCy,
-      wall.centerZ + tangentZ * localCx,
-    );
+    const posX = wall.centerX + tangentX * localCx;
+    const posZ = wall.centerZ + tangentZ * localCx;
+    box.position = new Vector3(posX, localCy, posZ);
     box.rotation.y = wall.rotationY;
-    applyContinuousWallUVs(box, localCx, localCy, wall.length, wallBottomY, wallTopY, wall.thickness);
+    applyContinuousWallUVs(box, posX, localCy, posZ, wall.rotationY, uvRefH, uvRefV);
     box.material = material;
     box.checkCollisions = true;
     box.receiveShadows = true;
@@ -329,49 +331,55 @@ export function buildPerforatedWall(
 }
 
 /**
- * Rewrites a sub-wall box's UV coordinates into the parent wall's continuous UV space
- * (matching Babylon's uncut CreateBox wall projection) so piers, aprons, lintels, and
- * window reveals share identical texel density and align seamlessly without distortion.
+ * Rewrites a sub-wall box's UV coordinates into continuous world-space triplanar coordinates
+ * normalized by the reference hall width and height so piers, aprons, lintels, and
+ * window reveals share identical texel density with all surrounding walls.
  */
 export function applyContinuousWallUVs(
   mesh: Mesh,
-  localCenterX: number,
-  localCenterY: number,
-  wallLength: number,
-  wallBottomY: number,
-  wallTopY: number,
-  wallThickness: number,
+  posX: number,
+  posY: number,
+  posZ: number,
+  rotationY: number,
+  refHorizontal: number,
+  refHeight: number,
 ): void {
   const positions = mesh.getVerticesData(VertexBuffer.PositionKind);
   const normals = mesh.getVerticesData(VertexBuffer.NormalKind);
   if (!positions || !normals) return;
 
-  const safeL = Math.max(wallLength, 0.01);
-  const safeH = Math.max(wallTopY - wallBottomY, 0.01);
-  const halfL = safeL / 2;
-  const halfT = wallThickness / 2;
+  const safeRefH = Math.max(refHorizontal, 1);
+  const safeRefV = Math.max(refHeight, 1);
+  const cosY = Math.cos(rotationY);
+  const sinY = Math.sin(rotationY);
+  const runsAlongX = Math.abs(cosY) >= Math.abs(sinY);
   const uvs = new Float32Array((positions.length / 3) * 2);
 
   for (let i = 0, j = 0; i < positions.length; i += 3, j += 2) {
-    const wx = localCenterX + positions[i];
-    const wy = localCenterY + positions[i + 1];
-    const wz = positions[i + 2];
-    const nx = normals[i];
-    const ny = normals[i + 1];
-    const nz = normals[i + 2];
+    const lx = positions[i];
+    const ly = positions[i + 1];
+    const lz = positions[i + 2];
+    const lnx = normals[i];
+    const lny = normals[i + 1];
+    const lnz = normals[i + 2];
 
-    if (Math.abs(nz) > 0.5) {
-      // Interior (+Z) & exterior (-Z) faces match Babylon CreateBox wall UV projection exactly
-      uvs[j] = (wx + halfL) / safeL;
-      uvs[j + 1] = nz > 0 ? (wallTopY - wy) / safeH : (wy - wallBottomY) / safeH;
-    } else if (Math.abs(nx) > 0.5) {
-      // Vertical reveal jambs: preserve vertical alignment & world-proportional depth texel density
-      uvs[j] = (wz + halfT) / safeL;
-      uvs[j + 1] = (wallTopY - wy) / safeH;
+    const wx = posX + lx * cosY + lz * sinY;
+    const wy = posY + ly;
+    const wz = posZ - lx * sinY + lz * cosY;
+
+    const wnx = lnx * cosY + lnz * sinY;
+    const wny = lny;
+    const wnz = -lnx * sinY + lnz * cosY;
+
+    if (Math.abs(wny) > 0.5) {
+      uvs[j] = (runsAlongX ? wx : wz) / safeRefH;
+      uvs[j + 1] = (runsAlongX ? wz : wx) / safeRefV;
+    } else if (Math.abs(wnz) >= Math.abs(wnx)) {
+      uvs[j] = wx / safeRefH;
+      uvs[j + 1] = wy / safeRefV;
     } else {
-      // Horizontal reveal soffit & sill: preserve horizontal alignment & depth texel density
-      uvs[j] = (wx + halfL) / safeL;
-      uvs[j + 1] = (wz + halfT) / safeH;
+      uvs[j] = wz / safeRefH;
+      uvs[j + 1] = wy / safeRefV;
     }
   }
 
@@ -389,6 +397,8 @@ function createExtrudedArchedWallMesh(
   wallBottomY: number,
   wallTopY: number,
   scene: Scene,
+  refHorizontal: number,
+  refHeight: number,
 ): Mesh {
   const halfL = wall.length / 2;
   const halfT = wall.thickness / 2;
@@ -534,6 +544,7 @@ function createExtrudedArchedWallMesh(
 
   mesh.position = new Vector3(wall.centerX, 0, wall.centerZ);
   mesh.rotation.y = wall.rotationY;
+  applyContinuousWallUVs(mesh, wall.centerX, 0, wall.centerZ, wall.rotationY, refHorizontal, refHeight);
   return mesh;
 }
 

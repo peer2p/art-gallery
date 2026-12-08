@@ -12,7 +12,7 @@ import {
   VertexBuffer,
   VertexData,
 } from '@babylonjs/core';
-import type { ProceduralGalleryConfig } from '@art-gallery/shared';
+import type { PortalFrameStyle, ProceduralGalleryConfig } from '@art-gallery/shared';
 import type { FloorPlan, RoomRect, WallSegment } from './FloorPlanGenerator.js';
 import { createPbrMaterial, kelvinToColor3 } from './PbrMaterialFactory.js';
 import { buildGallerySkybox, hasActiveSkybox } from './SkyboxBuilder.js';
@@ -101,6 +101,66 @@ export function applyWorldSpaceFloorUVs(
 }
 
 /**
+ * Rewrites a wall mesh's UV coordinates into continuous world-space triplanar coordinates
+ * normalized by the reference hall width and height so every wall face, portal lintel,
+ * partition side, jamb reveal, and corner pillar shares identical texel density and
+ * seamless horizontal/vertical alignment without stretching or squashing.
+ */
+export function applyWorldSpaceWallUVs(
+  mesh: Mesh,
+  posX: number,
+  posY: number,
+  posZ: number,
+  rotationY: number,
+  refHorizontal: number,
+  refHeight: number,
+): void {
+  const positions = mesh.getVerticesData(VertexBuffer.PositionKind);
+  const normals = mesh.getVerticesData(VertexBuffer.NormalKind);
+  if (!positions || !normals) return;
+
+  const safeRefH = Math.max(refHorizontal, 1);
+  const safeRefV = Math.max(refHeight, 1);
+  const cosY = Math.cos(rotationY);
+  const sinY = Math.sin(rotationY);
+  const runsAlongX = Math.abs(cosY) >= Math.abs(sinY);
+  const uvs = new Float32Array((positions.length / 3) * 2);
+
+  for (let i = 0, j = 0; i < positions.length; i += 3, j += 2) {
+    const lx = positions[i];
+    const ly = positions[i + 1];
+    const lz = positions[i + 2];
+    const lnx = normals[i];
+    const lny = normals[i + 1];
+    const lnz = normals[i + 2];
+
+    const wx = posX + lx * cosY + lz * sinY;
+    const wy = posY + ly;
+    const wz = posZ - lx * sinY + lz * cosY;
+
+    const wnx = lnx * cosY + lnz * sinY;
+    const wny = lny;
+    const wnz = -lnx * sinY + lnz * cosY;
+
+    if (Math.abs(wny) > 0.5) {
+      // Horizontal faces (lintel soffits, partition tops, window sills/soffits)
+      uvs[j] = (runsAlongX ? wx : wz) / safeRefH;
+      uvs[j + 1] = (runsAlongX ? wz : wx) / safeRefV;
+    } else if (Math.abs(wnz) >= Math.abs(wnx)) {
+      // North / South facing vertical surfaces
+      uvs[j] = wx / safeRefH;
+      uvs[j + 1] = wy / safeRefV;
+    } else {
+      // East / West facing vertical surfaces (including wall sides, jambs, partition end caps)
+      uvs[j] = wz / safeRefH;
+      uvs[j + 1] = wy / safeRefV;
+    }
+  }
+
+  mesh.setVerticesData(VertexBuffer.UVKind, uvs);
+}
+
+/**
  * Builds the 3D architectural geometry for a FloorPlan using 100% PBRMaterial:
  * thick walls with optional accent colors, upper clerestory coves, framed portals,
  * skirting styles, multiple skylight/architectural ceilings, structural columns,
@@ -185,6 +245,21 @@ export function buildArchitecture(
   woodTrimMat.albedoColor = Color3.FromHexString('#b08659');
   woodTrimMat.roughness = 0.52;
   woodTrimMat.metallic = 0.02;
+
+  const portalFrameMat = config.portalFrameMaterial
+    ? createPbrMaterial('pbr_portal_frame', config.portalFrameMaterial, scene, apiBase, false)
+    : woodTrimMat;
+
+  const portalShadowGapMat =
+    (config.portalFrameStyle ?? 'frameless') === 'shadow_gap_reveal'
+      ? (() => {
+          const m = new PBRMaterial('pbr_portal_shadow_gap', scene);
+          m.albedoColor = Color3.FromHexString('#18181b');
+          m.roughness = 0.92;
+          m.metallic = 0.04;
+          return m;
+        })()
+      : null;
 
   const ceilingStyle = config.ceilingStyle ?? 'skylight_beams';
   const skirtingH = (config.skirtingHeightCm ?? 10) / 100;
@@ -278,6 +353,8 @@ export function buildArchitecture(
         scene,
         wallMeshes,
         allMeshes,
+        config.widthMeters,
+        config.heightMeters,
       );
     } else {
       const wall = MeshBuilder.CreateBox(
@@ -287,6 +364,15 @@ export function buildArchitecture(
       );
       wall.position = new Vector3(seg.centerX, wallY, seg.centerZ);
       wall.rotation.y = seg.rotationY;
+      applyWorldSpaceWallUVs(
+        wall,
+        seg.centerX,
+        wallY,
+        seg.centerZ,
+        seg.rotationY,
+        config.widthMeters,
+        config.heightMeters,
+      );
       wall.material = activeWallMat;
       wall.checkCollisions = true;
       wall.receiveShadows = true;
@@ -395,45 +481,16 @@ export function buildArchitecture(
       });
     }
 
-    // Optional natural oak portal wood trim framing doorway openings
-    if (portalFrameStyle === 'wood_trim' && seg.id.endsWith('_lintel')) {
-      const portalHeight = seg.centerY - seg.height / 2;
-      if (portalHeight > 1.5) {
-        const trimT = 0.07;
-        const trimDepth = seg.thickness + 0.05;
-        const tangentX = Math.cos(seg.rotationY);
-        const tangentZ = -Math.sin(seg.rotationY);
-
-        // Header trim
-        const header = MeshBuilder.CreateBox(
-          `portal_trim_top_${seg.id}`,
-          { width: seg.length + trimT * 2, height: trimT, depth: trimDepth },
-          scene,
-        );
-        header.position = new Vector3(seg.centerX, portalHeight - trimT / 2, seg.centerZ);
-        header.rotation.y = seg.rotationY;
-        header.material = woodTrimMat;
-        header.isPickable = false;
-        allMeshes.push(header);
-
-        // Left & right jambs
-        for (const sign of [-1, 1]) {
-          const jamb = MeshBuilder.CreateBox(
-            `portal_trim_jamb_${seg.id}_${sign > 0 ? 'r' : 'l'}`,
-            { width: trimT, height: portalHeight, depth: trimDepth },
-            scene,
-          );
-          jamb.position = new Vector3(
-            seg.centerX + tangentX * sign * (seg.length / 2 - trimT / 2),
-            portalHeight / 2,
-            seg.centerZ + tangentZ * sign * (seg.length / 2 - trimT / 2),
-          );
-          jamb.rotation.y = seg.rotationY;
-          jamb.material = woodTrimMat;
-          jamb.isPickable = false;
-          allMeshes.push(jamb);
-        }
-      }
+    // Optional architectural portal frame casing around doorway openings (profile decoupled from material)
+    if (portalFrameStyle !== 'frameless' && seg.id.endsWith('_lintel')) {
+      buildPortalFrame(
+        seg,
+        portalFrameStyle,
+        portalFrameMat,
+        portalShadowGapMat,
+        scene,
+        allMeshes,
+      );
     }
   }
 
@@ -498,6 +555,363 @@ export function buildArchitecture(
   }
 
   return { floorMeshes, wallMeshes, shadowCasters, allMeshes };
+}
+
+/**
+ * Builds the 3D portal frame profile around a doorway lintel segment using the gallery's
+ * configured portalFrameMaterial. Every profile uses exact non-overlapping joints with
+ * zero unintended header overhang and world-proportional UVs.
+ */
+function buildPortalFrame(
+  seg: WallSegment,
+  style: Exclude<PortalFrameStyle, 'frameless'>,
+  frameMat: PBRMaterial,
+  shadowGapMat: PBRMaterial | null,
+  scene: Scene,
+  allMeshes: AbstractMesh[],
+): void {
+  const portalHeight = seg.centerY - seg.height / 2;
+  if (portalHeight <= 1.5) return;
+
+  const halfOpenW = seg.length / 2;
+  const halfWallT = seg.thickness / 2;
+  const tangentX = Math.cos(seg.rotationY);
+  const tangentZ = -Math.sin(seg.rotationY);
+  const normalX = Math.sin(seg.rotationY);
+  const normalZ = Math.cos(seg.rotationY);
+
+  const addPart = (
+    name: string,
+    width: number,
+    height: number,
+    depth: number,
+    localX: number,
+    centerY: number,
+    localZ: number,
+    mat: PBRMaterial = frameMat,
+  ) => {
+    if (width <= 0.002 || height <= 0.002 || depth <= 0.002) return;
+    const mesh = MeshBuilder.CreateBox(name, { width, height, depth }, scene);
+    const wx = seg.centerX + tangentX * localX + normalX * localZ;
+    const wz = seg.centerZ + tangentZ * localX + normalZ * localZ;
+    mesh.position = new Vector3(wx, centerY, wz);
+    mesh.rotation.y = seg.rotationY;
+    applyWorldSpaceWallUVs(mesh, wx, centerY, wz, seg.rotationY, 2.0, 2.0);
+    mesh.material = mat;
+    mesh.isPickable = false;
+    mesh.receiveShadows = true;
+    allMeshes.push(mesh);
+  };
+
+  if (style === 'wood_trim') {
+    // Flush rectangular block frame: header spans exact opening width, jambs sit cleanly beneath
+    const trimT = 0.065;
+    const trimDepth = seg.thickness + 0.04;
+    addPart(`portal_trim_top_${seg.id}`, seg.length, trimT, trimDepth, 0, portalHeight - trimT / 2, 0);
+    const jambH = portalHeight - trimT;
+    for (const sign of [-1, 1]) {
+      addPart(
+        `portal_trim_jamb_${seg.id}_${sign > 0 ? 'r' : 'l'}`,
+        trimT,
+        jambH,
+        trimDepth,
+        sign * (halfOpenW - trimT / 2),
+        jambH / 2,
+        0,
+      );
+    }
+    return;
+  }
+
+  if (style === 'slim_casing') {
+    const linerT = 0.032;
+    const linerDepth = seg.thickness + 0.004;
+    const jambH = portalHeight - linerT;
+    addPart(`portal_trim_top_${seg.id}`, seg.length, linerT, linerDepth, 0, portalHeight - linerT / 2, 0);
+    for (const sign of [-1, 1]) {
+      addPart(
+        `portal_trim_jamb_${seg.id}_${sign > 0 ? 'r' : 'l'}`,
+        linerT,
+        jambH,
+        linerDepth,
+        sign * (halfOpenW - linerT / 2),
+        jambH / 2,
+        0,
+      );
+    }
+
+    const faceW = 0.075;
+    const faceProj = 0.018;
+    const faceOverWall = faceW - linerT;
+    for (const zSign of [-1, 1]) {
+      const zFace = zSign * (halfWallT + faceProj / 2);
+      const faceTag = zSign > 0 ? 'f' : 'b';
+      addPart(
+        `portal_trim_face_top_${seg.id}_${faceTag}`,
+        seg.length + faceOverWall * 2,
+        faceW,
+        faceProj,
+        0,
+        jambH + faceW / 2,
+        zFace,
+      );
+      for (const sign of [-1, 1]) {
+        addPart(
+          `portal_trim_face_jamb_${seg.id}_${faceTag}_${sign > 0 ? 'r' : 'l'}`,
+          faceW,
+          jambH,
+          faceProj,
+          sign * (halfOpenW - linerT + faceW / 2),
+          jambH / 2,
+          zFace,
+        );
+      }
+    }
+    return;
+  }
+
+  if (style === 'stepped_architrave') {
+    const linerT = 0.04;
+    const linerDepth = seg.thickness + 0.016;
+    const jambH = portalHeight - linerT;
+    addPart(`portal_trim_top_${seg.id}`, seg.length, linerT, linerDepth, 0, portalHeight - linerT / 2, 0);
+    for (const sign of [-1, 1]) {
+      addPart(
+        `portal_trim_jamb_${seg.id}_${sign > 0 ? 'r' : 'l'}`,
+        linerT,
+        jambH,
+        linerDepth,
+        sign * (halfOpenW - linerT / 2),
+        jambH / 2,
+        0,
+      );
+    }
+
+    const t1W = 0.1;
+    const t1Proj = 0.018;
+    const t1Over = t1W - linerT;
+    const t2W = 0.048;
+    const t2Proj = 0.016;
+    const t2Over = t2W - linerT;
+
+    for (const zSign of [-1, 1]) {
+      const faceTag = zSign > 0 ? 'f' : 'b';
+      const z1 = zSign * (halfWallT + t1Proj / 2);
+      const z2 = zSign * (halfWallT + t1Proj + t2Proj / 2);
+
+      // Outer stepped band
+      addPart(
+        `portal_trim_step1_top_${seg.id}_${faceTag}`,
+        seg.length + t1Over * 2,
+        t1W,
+        t1Proj,
+        0,
+        jambH + t1W / 2,
+        z1,
+      );
+      for (const sign of [-1, 1]) {
+        addPart(
+          `portal_trim_step1_jamb_${seg.id}_${faceTag}_${sign > 0 ? 'r' : 'l'}`,
+          t1W,
+          jambH,
+          t1Proj,
+          sign * (halfOpenW - linerT + t1W / 2),
+          jambH / 2,
+          z1,
+        );
+      }
+
+      // Inner raised fillet step
+      addPart(
+        `portal_trim_step2_top_${seg.id}_${faceTag}`,
+        seg.length + t2Over * 2,
+        t2W,
+        t2Proj,
+        0,
+        jambH + t2W / 2,
+        z2,
+      );
+      for (const sign of [-1, 1]) {
+        addPart(
+          `portal_trim_step2_jamb_${seg.id}_${faceTag}_${sign > 0 ? 'r' : 'l'}`,
+          t2W,
+          jambH,
+          t2Proj,
+          sign * (halfOpenW - linerT + t2W / 2),
+          jambH / 2,
+          z2,
+        );
+      }
+    }
+    return;
+  }
+
+  if (style === 'classical_cornice') {
+    const linerT = 0.045;
+    const linerDepth = seg.thickness + 0.016;
+    const jambH = portalHeight - linerT;
+    addPart(`portal_trim_top_${seg.id}`, seg.length, linerT, linerDepth, 0, portalHeight - linerT / 2, 0);
+    for (const sign of [-1, 1]) {
+      addPart(
+        `portal_trim_jamb_${seg.id}_${sign > 0 ? 'r' : 'l'}`,
+        linerT,
+        jambH,
+        linerDepth,
+        sign * (halfOpenW - linerT / 2),
+        jambH / 2,
+        0,
+      );
+    }
+
+    const plinthH = Math.min(0.22, jambH * 0.12);
+    const plinthW = 0.125;
+    const plinthProj = 0.036;
+    const pilW = 0.105;
+    const pilProj = 0.024;
+    const pilH = Math.max(0.2, jambH - plinthH);
+    const friezeH = 0.11;
+    const friezeProj = 0.028;
+    const corniceH = 0.055;
+    const corniceProj = 0.058;
+    const corniceOver = 0.045;
+    const pilOverWall = pilW - linerT;
+
+    for (const zSign of [-1, 1]) {
+      const faceTag = zSign > 0 ? 'f' : 'b';
+      for (const sign of [-1, 1]) {
+        const sTag = sign > 0 ? 'r' : 'l';
+        addPart(
+          `portal_trim_plinth_${seg.id}_${faceTag}_${sTag}`,
+          plinthW,
+          plinthH,
+          plinthProj,
+          sign * (halfOpenW - linerT + plinthW / 2),
+          plinthH / 2,
+          zSign * (halfWallT + plinthProj / 2),
+        );
+        addPart(
+          `portal_trim_pilaster_${seg.id}_${faceTag}_${sTag}`,
+          pilW,
+          pilH,
+          pilProj,
+          sign * (halfOpenW - linerT + pilW / 2),
+          plinthH + pilH / 2,
+          zSign * (halfWallT + pilProj / 2),
+        );
+      }
+      addPart(
+        `portal_trim_frieze_${seg.id}_${faceTag}`,
+        seg.length + pilOverWall * 2,
+        friezeH,
+        friezeProj,
+        0,
+        jambH + friezeH / 2,
+        zSign * (halfWallT + friezeProj / 2),
+      );
+      addPart(
+        `portal_trim_cornice_${seg.id}_${faceTag}`,
+        seg.length + (pilOverWall + corniceOver) * 2,
+        corniceH,
+        corniceProj,
+        0,
+        jambH + friezeH + corniceH / 2,
+        zSign * (halfWallT + corniceProj / 2),
+      );
+    }
+    return;
+  }
+
+  if (style === 'shadow_gap_reveal') {
+    const linerT = 0.035;
+    const linerDepth = seg.thickness + 0.008;
+    const jambH = portalHeight - linerT;
+    addPart(`portal_trim_top_${seg.id}`, seg.length, linerT, linerDepth, 0, portalHeight - linerT / 2, 0);
+    for (const sign of [-1, 1]) {
+      addPart(
+        `portal_trim_jamb_${seg.id}_${sign > 0 ? 'r' : 'l'}`,
+        linerT,
+        jambH,
+        linerDepth,
+        sign * (halfOpenW - linerT / 2),
+        jambH / 2,
+        0,
+      );
+    }
+
+    const gapW = 0.016;
+    const gapProj = 0.006;
+    const gapMat = shadowGapMat ?? frameMat;
+    for (const zSign of [-1, 1]) {
+      const faceTag = zSign > 0 ? 'f' : 'b';
+      const zGap = zSign * (halfWallT + gapProj / 2);
+      addPart(
+        `portal_trim_shadow_top_${seg.id}_${faceTag}`,
+        seg.length + gapW * 2,
+        gapW,
+        gapProj,
+        0,
+        portalHeight + gapW / 2,
+        zGap,
+        gapMat,
+      );
+      for (const sign of [-1, 1]) {
+        addPart(
+          `portal_trim_shadow_jamb_${seg.id}_${faceTag}_${sign > 0 ? 'r' : 'l'}`,
+          gapW,
+          portalHeight,
+          gapProj,
+          sign * (halfOpenW + gapW / 2),
+          portalHeight / 2,
+          zGap,
+          gapMat,
+        );
+      }
+    }
+    return;
+  }
+
+  // deep_portal_liner: bold sculptural architectural sleeve projecting proudly on both sides
+  const linerT = 0.08;
+  const sleeveDepth = seg.thickness + 0.16;
+  const jambH = portalHeight - linerT;
+  addPart(`portal_trim_top_${seg.id}`, seg.length, linerT, sleeveDepth, 0, portalHeight - linerT / 2, 0);
+  for (const sign of [-1, 1]) {
+    addPart(
+      `portal_trim_jamb_${seg.id}_${sign > 0 ? 'r' : 'l'}`,
+      linerT,
+      jambH,
+      sleeveDepth,
+      sign * (halfOpenW - linerT / 2),
+      jambH / 2,
+      0,
+    );
+  }
+  const collarW = 0.035;
+  const collarProj = 0.025;
+  for (const zSign of [-1, 1]) {
+    const faceTag = zSign > 0 ? 'f' : 'b';
+    const zCollar = zSign * (halfWallT + collarProj / 2);
+    addPart(
+      `portal_trim_collar_top_${seg.id}_${faceTag}`,
+      seg.length + collarW * 2,
+      collarW,
+      collarProj,
+      0,
+      portalHeight + collarW / 2,
+      zCollar,
+    );
+    for (const sign of [-1, 1]) {
+      addPart(
+        `portal_trim_collar_jamb_${seg.id}_${faceTag}_${sign > 0 ? 'r' : 'l'}`,
+        collarW,
+        portalHeight,
+        collarProj,
+        sign * (halfOpenW + collarW / 2),
+        portalHeight / 2,
+        zCollar,
+      );
+    }
+  }
 }
 
 function buildSkylightBeamCeiling(

@@ -1718,8 +1718,17 @@ function renderMasterForm(
       uScale: 1,
       vScale: 1,
     };
+    const defaultPortalFrame: MaterialConfig = {
+      albedoColor: '#b08659',
+      roughness: 0.52,
+      metallic: 0.04,
+      uvScale: 1,
+      uScale: 1,
+      vScale: 1,
+    };
     const hasCeilingStructMat = Boolean(proc.ceilingStructureMaterial);
     const hasCeilingAccentMat = Boolean(proc.ceilingAccentMaterial);
+    const hasPortalFrameMat = Boolean(proc.portalFrameMaterial);
     const ceilingStructMat: MaterialConfig = {
       ...defaultCeilingStruct,
       ...((proc.ceilingStructureMaterial ?? {}) as Partial<MaterialConfig>),
@@ -1727,6 +1736,10 @@ function renderMasterForm(
     const ceilingAccentMat: MaterialConfig = {
       ...defaultCeilingAccent,
       ...((proc.ceilingAccentMaterial ?? {}) as Partial<MaterialConfig>),
+    };
+    const portalFrameMat: MaterialConfig = {
+      ...defaultPortalFrame,
+      ...((proc.portalFrameMaterial ?? {}) as Partial<MaterialConfig>),
     };
     const layoutType = String(proc.layoutType ?? 'angled_loop');
     const ceilingStyle = String(proc.ceilingStyle ?? 'skylight_beams');
@@ -1759,7 +1772,7 @@ function renderMasterForm(
     const accentWallColor = typeof proc.accentWallColor === 'string' && proc.accentWallColor ? proc.accentWallColor : null;
     const partitionEdgeColor = typeof proc.partitionEdgeColor === 'string' && proc.partitionEdgeColor ? proc.partitionEdgeColor : null;
 
-    type GalleryMatSlot = 'floor' | 'wall' | 'ceiling' | 'ceilingStructure' | 'ceilingAccent';
+    type GalleryMatSlot = 'floor' | 'wall' | 'ceiling' | 'ceilingStructure' | 'ceilingAccent' | 'portalFrame';
     const renderMatSummaryCard = (
       slot: GalleryMatSlot,
       labelKey: TranslationKey,
@@ -1899,6 +1912,11 @@ function renderMasterForm(
               <select name="portalFrameStyle">
                 <option value="frameless" ${portalFrameStyle === 'frameless' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.portalFrameFrameless'))}</option>
                 <option value="wood_trim" ${portalFrameStyle === 'wood_trim' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.portalFrameWoodTrim'))}</option>
+                <option value="slim_casing" ${portalFrameStyle === 'slim_casing' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.portalFrameSlimCasing'))}</option>
+                <option value="stepped_architrave" ${portalFrameStyle === 'stepped_architrave' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.portalFrameSteppedArchitrave'))}</option>
+                <option value="classical_cornice" ${portalFrameStyle === 'classical_cornice' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.portalFrameClassicalCornice'))}</option>
+                <option value="shadow_gap_reveal" ${portalFrameStyle === 'shadow_gap_reveal' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.portalFrameShadowGapReveal'))}</option>
+                <option value="deep_portal_liner" ${portalFrameStyle === 'deep_portal_liner' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.portalFrameDeepPortalLiner'))}</option>
               </select>
             </div>
           </div>
@@ -1985,6 +2003,7 @@ function renderMasterForm(
             ${renderMatSummaryCard('ceiling', 'backoffice.galleries.ceilingMaterial', ceilingMat)}
             ${renderMatSummaryCard('ceilingStructure', 'backoffice.galleries.ceilingStructureMaterial', ceilingStructMat, { name: 'enableCeilingStructureMaterial', checked: hasCeilingStructMat })}
             ${renderMatSummaryCard('ceilingAccent', 'backoffice.galleries.ceilingAccentMaterial', ceilingAccentMat, { name: 'enableCeilingAccentMaterial', checked: hasCeilingAccentMat })}
+            ${renderMatSummaryCard('portalFrame', 'backoffice.galleries.portalFrameMaterial', portalFrameMat, { name: 'enablePortalFrameMaterial', checked: hasPortalFrameMat })}
           </div>
         </fieldset>
 
@@ -3371,13 +3390,14 @@ function bindMasterFormEvents(
   const form = main.querySelector<HTMLFormElement>('[data-master-form]');
 
   if (section === 'galleries' && form) {
-    type GalleryMatSlot = 'floor' | 'wall' | 'ceiling' | 'ceilingStructure' | 'ceilingAccent';
+    type GalleryMatSlot = 'floor' | 'wall' | 'ceiling' | 'ceilingStructure' | 'ceilingAccent' | 'portalFrame';
     const labelMap: Record<GalleryMatSlot, TranslationKey> = {
       floor: 'backoffice.galleries.floorMaterial',
       wall: 'backoffice.galleries.wallMaterial',
       ceiling: 'backoffice.galleries.ceilingMaterial',
       ceilingStructure: 'backoffice.galleries.ceilingStructureMaterial',
       ceilingAccent: 'backoffice.galleries.ceilingAccentMaterial',
+      portalFrame: 'backoffice.galleries.portalFrameMaterial',
     };
     form.querySelectorAll<HTMLButtonElement>('[data-edit-material]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -3405,6 +3425,9 @@ function bindMasterFormEvents(
               if (cb) cb.checked = true;
             } else if (slot === 'ceilingAccent') {
               const cb = form.querySelector<HTMLInputElement>('input[name="enableCeilingAccentMaterial"]');
+              if (cb) cb.checked = true;
+            } else if (slot === 'portalFrame') {
+              const cb = form.querySelector<HTMLInputElement>('input[name="enablePortalFrameMaterial"]');
               if (cb) cb.checked = true;
             }
             const chip = form.querySelector<HTMLElement>(`[data-mat-chip="${slot}"]`);
@@ -3442,7 +3465,7 @@ function bindMasterFormEvents(
         const hexText = swatch.closest('[data-color-control]')?.querySelector<HTMLInputElement>('[data-color-hex]');
         if (hexText) hexText.value = hex;
       };
-      const setMat = (slot: 'floor' | 'wall' | 'ceiling', mat: MaterialConfig) => {
+      const setMat = (slot: GalleryMatSlot, mat: MaterialConfig) => {
         const hidden = form.querySelector<HTMLInputElement>(`input[name="${slot}MaterialJson"]`);
         if (hidden) hidden.value = JSON.stringify(mat);
         const chip = form.querySelector<HTMLElement>(`[data-mat-chip="${slot}"]`);
@@ -3492,6 +3515,8 @@ function bindMasterFormEvents(
       setMat('wall', cfg.wallMaterial);
       setMat('floor', cfg.floorMaterial);
       setMat('ceiling', cfg.ceilingMaterial);
+      setCheck('enablePortalFrameMaterial', Boolean(cfg.portalFrameMaterial));
+      if (cfg.portalFrameMaterial) setMat('portalFrame', cfg.portalFrameMaterial);
       syncConditionalFieldGroups(form);
     });
   }
@@ -3888,6 +3913,17 @@ async function buildFormPayload(
         ceilingAccentMaterial:
           fd.get('enableCeilingAccentMaterial') === 'on'
             ? parseMatJson('ceilingAccentMaterialJson', {
+                albedoColor: '#b08659',
+                roughness: 0.52,
+                metallic: 0.04,
+                uvScale: 1,
+                uScale: 1,
+                vScale: 1,
+              })
+            : null,
+        portalFrameMaterial:
+          fd.get('enablePortalFrameMaterial') === 'on'
+            ? parseMatJson('portalFrameMaterialJson', {
                 albedoColor: '#b08659',
                 roughness: 0.52,
                 metallic: 0.04,
