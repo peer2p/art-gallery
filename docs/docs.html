@@ -41,6 +41,11 @@
         <li><a href="#onboarding">First-Run Setup</a></li>
         <li><a href="#configuration">Environment Variables</a></li>
         <li><a href="#storage-mail-auth">Storage, Auth &amp; Mail</a></li>
+        <li><a href="#procedural-architecture">Procedural Architecture</a></li>
+        <li><a href="#skyboxes-windows">Exterior Skyboxes &amp; Window Glazing</a></li>
+        <li><a href="#multimedia-hotspots">Multimedia, 3D Text &amp; Hotspots</a></li>
+        <li><a href="#live-vernissages">Live Vernissages &amp; Guestbook</a></li>
+        <li><a href="#exports-vip">PDF Exports, Video, QR &amp; VIP</a></li>
         <li><a href="#commerce-analytics-webhooks">Commerce, Telemetry &amp; Webhooks</a></li>
         <li><a href="#ar-room-staging">True-to-Scale AR &amp; 2D Room Staging</a></li>
         <li><a href="#image-editor">Artwork Image Editor</a></li>
@@ -300,6 +305,203 @@ NODE_ENV=production node packages/server/dist/index.js</code></pre>
         </li>
       </ul>
 
+      <h2 id="procedural-architecture">Procedural Gallery Architecture</h2>
+      <p>
+        Instead of forcing curators into a handful of static templates, the built-in procedural generator builds full
+        PBR 3D museum spaces on the fly from modular architectural parameters. Start from
+        <strong>15 curated one-click architectural presets</strong> (<em>Luminous Grid Enfilade</em>,
+        <em>Kunsthalle Skylight</em>, <em>Brutalist Concrete &amp; Wood</em>, <em>Altstadt Parquet</em>,
+        <em>Dark Pop-Art Corridor</em>, <em>Pastel Museum</em>, <em>Contemporary Baffles</em>,
+        <em>Industrial Column Loft</em>, <em>Modern Skylight Pavilion</em>, <em>Classical Arched Salon</em>,
+        <em>Horizon Penthouse Concrete</em>, <em>Futuristic Ribbed White</em>, <em>Oculus Rotunda Oak</em>,
+        <em>Checkered Marble Atrium</em>, <em>Brick &amp; Oak Contemporary</em>) and customize each architectural
+        building block to match your exhibition:
+      </p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Architectural Dimension</th>
+              <th>Built-In Options</th>
+              <th>Details</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Floor Plan Topologies</strong></td>
+              <td><strong>5</strong></td>
+              <td><code>single_hall</code>, <code>enfilade</code>, <code>corridor_wings</code>, <code>courtyard_loop</code>, <code>angled_loop</code> (all multi-room layouts close into loops with zero dead ends), <strong>1&ndash;24 rooms</strong>, optional connecting corridors &amp; freestanding partition walls.</td>
+            </tr>
+            <tr>
+              <td><strong>Ceiling Architecture</strong></td>
+              <td><strong>12</strong></td>
+              <td><code>flat_recessed</code>, <code>skylight_beams</code>, <code>coffered</code>, <code>luminous_grid</code>, <code>pitched_truss_skylight</code>, <code>pitched_panel_skylights</code>, <code>wood_slat_perimeter_skylight</code>, <code>exposed_joists</code>, <code>baffle_skylight</code>, <code>ribbed_led_canopy</code>, <code>oculus_sky</code>, <code>coffered_sky_grid</code>.</td>
+            </tr>
+            <tr>
+              <td><strong>Window &amp; Daylight Reveals</strong></td>
+              <td><strong>7</strong></td>
+              <td><code>none</code>, <code>industrial_end_window</code>, <code>corner_slit</code>, <code>low_ribbon</code>, <code>panoramic_landscape</code>, <code>arched_salon</code>, <code>skyline_terrace</code> &mdash; carved as real recessed wall openings with deep reveals, continuous wall UVs, profiled sills, and decoupled glazing modes.</td>
+            </tr>
+            <tr>
+              <td><strong>Structural Columns</strong></td>
+              <td><strong>4</strong></td>
+              <td><code>none</code>, <code>square_concrete</code>, <code>round_concrete</code>, <code>cast_iron</code>.</td>
+            </tr>
+            <tr>
+              <td><strong>Skirting &amp; Baseboards</strong></td>
+              <td><strong>4</strong></td>
+              <td><code>flush</code>, <code>shadow_gap</code>, <code>vent_grille</code>, <code>recessed_plinth</code> (configurable height &amp; color, automatically split around floor-reaching windows).</td>
+            </tr>
+            <tr>
+              <td><strong>Ceiling Track Lighting</strong></td>
+              <td><strong>4</strong></td>
+              <td><code>wall_wash</code>, <code>perimeter_loop</code>, <code>recessed_slot</code>, <code>suspended_cable</code> (ThinInstance rails + spotlights).</td>
+            </tr>
+            <tr>
+              <td><strong>Portal Frame Trims</strong></td>
+              <td><strong>2</strong></td>
+              <td><code>frameless</code>, <code>wood_trim</code>.</td>
+            </tr>
+            <tr>
+              <td><strong>Procedural PBR Floors</strong></td>
+              <td><strong>12</strong> (+ custom)</td>
+              <td><code>white_resin</code>, <code>charcoal_tiles</code>, <code>polished_concrete</code>, <code>warm_oak</code>, <code>herringbone_parquet</code>, <code>mosaic_parquet</code>, <code>terrazzo_dark</code>, <code>terrazzo_light</code>, <code>slate_tiles</code>, <code>striped_stone</code>, <code>bleached_oak_runners</code>, <code>checkered_marble</code>.</td>
+            </tr>
+            <tr>
+              <td><strong>Procedural PBR Walls</strong></td>
+              <td><strong>3</strong> (+ custom)</td>
+              <td><code>plaster_matte</code>, <code>raw_concrete</code>, <code>painted_brick</code> (+ accent walls, upper clerestory coves, partition edge colors).</td>
+            </tr>
+            <tr>
+              <td><strong>Lighting &amp; Post-Processing</strong></td>
+              <td><strong>4</strong> moods</td>
+              <td><code>daylight</code>, <code>warm_museum</code>, <code>dramatic_spot</code>, <code>bright_white_cube</code> + continuous sun elevation/azimuth, spotlight Kelvin (2400K&ndash;7000K), beam angle, spacing, SSAO, shadows, bloom &amp; ACES tone mapping.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p>
+        All architectural options can be fine-tuned with room counts (1&ndash;24), optional corridors and partition
+        walls, continuous room dimensions (<code>3&ndash;100 m</code> width/depth, <code>2.4&ndash;20 m</code> height),
+        custom hex colors, uploaded PBR texture maps, <strong>12 procedural 3D furniture/decoration types</strong>
+        (benches, vitrines, pedestals, kiosks, planters, reception desks, floor lamps), exterior skyboxes, or custom
+        <code>.glb</code>/<code>.gltf</code> rooms.
+      </p>
+
+      <h2 id="skyboxes-windows">Exterior Skyboxes &amp; Decoupled Window Glazing</h2>
+      <p>
+        Procedural galleries support optional 360&deg; <strong>Exterior Skyboxes</strong> that are visible directly
+        through recessed exterior gallery windows. Window architecture (<code>windowStyle</code>) and glass appearance
+        (<code>windowGlazing</code>) are decoupled so any window style can be freely paired with clear skybox views,
+        luminous frosted glass, or procedural motif backdrops.
+      </p>
+      <ul>
+        <li>
+          <strong>Dynamic Skybox Presets (<code>assets/skybox/</code>):</strong> The server automatically scans the
+          <code>assets/skybox/</code> directory via <code>GET /api/assets/skybox-presets</code> for supported image
+          (<code>.jpg</code>, <code>.jpeg</code>, <code>.png</code>, <code>.webp</code>) and 3D model
+          (<code>.glb</code>, <code>.gltf</code>) files. Display labels are generated automatically from filenames
+          (converting <code>camelCase</code>, <code>snake_case</code>, and <code>kebab-case</code> into readable names).
+          Simply drop, rename, or delete files in <code>assets/skybox/</code> and restart the server &mdash; no code
+          changes required.
+        </li>
+        <li>
+          <strong>Automatic Format Support &amp; Rotation:</strong> Image skyboxes automatically detect
+          <strong>4:3 horizontal-cross cubemaps</strong> (rendered as a single-draw-call unlit PBR cube) and
+          <strong>2:1 equirectangular 360&deg; panoramas</strong> (rendered as an inward-facing 360&deg; sphere).
+          <strong>3D <code>.glb</code>/<code>.gltf</code> skyboxes</strong> are automatically centered, scaled safely
+          inside the camera far plane, and set to infinite distance. Use <strong>Skybox Rotation (&deg;)</strong> in
+          <strong>Backoffice &gt; Galleries</strong> to align the horizon or sun direction with your main window.
+        </li>
+        <li>
+          <strong>Custom Skybox Uploads &amp; Mesh Editor:</strong> Upload your own skybox image or <code>.glb</code>/<code>.gltf</code>
+          environment directly in <strong>Backoffice &gt; Galleries &gt; Exterior Skybox</strong>, or click
+          <strong>Create / Edit in Mesh Editor</strong> right beneath the dropzone to build or customize a 3D skybox
+          model in the browser.
+        </li>
+        <li>
+          <strong>Decoupled Window Glazing Modes:</strong> Choose independently for every window style between
+          <code>auto</code> (transparent glossy glass whenever a skybox is active, otherwise style-matched motif),
+          <code>clear_skybox</code> (transparent glossy glass with unobstructed skybox view; falls back safely to
+          daylight if no skybox is set), <code>frosted_emissive</code> (opaque luminous frosted glass),
+          <code>motif_daylight</code>, <code>motif_landscape</code>, and <code>motif_skyline</code>. Multi-room floor
+          plans automatically restrict window cutouts to true exterior walls.
+        </li>
+      </ul>
+
+      <h2 id="multimedia-hotspots">Multimedia Storytelling, 3D Typography &amp; Hotspots</h2>
+      <ul>
+        <li>
+          <strong>Video Artworks &amp; 3D Video Screens:</strong> Upload self-hosted MP4/WebM videos as artworks or
+          wall/surface decorations (<code>VideoTexture</code> with looping, muted autoplay, and click-to-toggle sound).
+          Project video screens, decals, or 3D text onto gallery walls or directly onto other 3D decorations (such as
+          reception desks or display blocks).
+        </li>
+        <li>
+          <strong>Per-Artwork Audio Guides:</strong> Attach spoken narration, artist commentary, or curator audio to
+          individual artworks (with optional per-exhibition overrides). Playing an artwork audio guide automatically
+          ducks the exhibition&rsquo;s ambient audio playlist and restores it when finished.
+        </li>
+        <li>
+          <strong>Extruded 3D Wall Text &amp; Automatic Title Plates:</strong> Place extruded 3D typography
+          (<code>text_mesh</code>) with bundled fonts and custom PBR materials anywhere in a gallery or exhibition.
+          Enable <strong>Artwork Title as Wall Text</strong> per exhibition to automatically render each artwork&rsquo;s
+          title below paintings, on sculpture pedestals, or flat on the floor with configurable font, color, size,
+          extrusion depth, curve resolution, and horizontal alignment.
+        </li>
+        <li>
+          <strong>Interactive Rich-HTML Hotspots:</strong> Turn any placed decoration in the Gallery or Exhibition 3D
+          editor into an interactive hotspot with a rich HTML popup, optional call-to-action link, pointer hand cursor,
+          and an optional Babylon <code>HighlightLayer</code> hover glow.
+        </li>
+      </ul>
+
+      <h2 id="live-vernissages">Live Vernissages: Shared VR Visits, 3D Avatars, Spatial Voice &amp; Guestbook</h2>
+      <ul>
+        <li>
+          <strong>Shared Live VR Visits &amp; 4 Avatar Styles:</strong> Enable shared live VR visits per exhibition so
+          visitors can explore together in real time via WebSocket sync. Choose from <strong>4 procedural 3D avatar
+          styles</strong> (<em>Minimal</em>, <em>Gallery Visor</em>, <em>Stylized Visitor</em>, and
+          <em>Studio Mannequin</em> &mdash; with directional gaze cues and transparent color-matched nameplates) and
+          chat live in the built-in drawer.
+        </li>
+        <li>
+          <strong>Self-Hosted Spatial WebRTC Voice Audio:</strong> Visitors can optionally join peer-to-peer WebRTC
+          voice audio with distance-based spatial attenuation and live speaking indicator rings &mdash; relayed via the
+          built-in Fastify WebSocket server with zero third-party media servers.
+        </li>
+        <li>
+          <strong>Moderated Digital Guestbook &amp; Likes:</strong> Visitors can leave guestbook entries and anonymous
+          artwork likes directly inside the 3D exhibition, while curators review, approve, or remove entries in
+          <strong>Backoffice &gt; Exhibitions</strong>.
+        </li>
+      </ul>
+
+      <h2 id="exports-vip">PDF Catalogs, Video Walkthroughs, QR Codes &amp; VIP Access</h2>
+      <ul>
+        <li>
+          <strong>1-Click PDF Exports:</strong> Generate a print-ready <strong>Exhibition Catalog</strong>, a
+          <strong>16:9 Presentation Deck</strong>, or <strong>A4 Printable Wall Labels</strong> (complete with artwork
+          metadata, prices, and deep-link QR codes) directly from the Backoffice for collectors, press, and hybrid
+          physical exhibitions.
+        </li>
+        <li>
+          <strong>Video Walkthrough / Social-Media Clip Export:</strong> Record the automated guided camera tour
+          directly in the browser (<code>MediaRecorder</code>) in <strong>16:9 landscape</strong>,
+          <strong>9:16 vertical (Instagram Reels / TikTok / Shorts)</strong>, or <strong>1:1 square</strong> for
+          instant social promotion.
+        </li>
+        <li>
+          <strong>QR Codes, Deep Links &amp; Social Sharing:</strong> Download SVG/PNG QR codes for exhibitions and
+          individual artworks (<code>?artwork=&lt;slug&gt;</code>) from the Backoffice, and let visitors share via Copy
+          Link, WhatsApp, LinkedIn, X, or Email from the 3D viewer.
+        </li>
+        <li>
+          <strong>Password-Protected VIP Previews:</strong> Restrict private or pre-opening exhibitions with an access
+          code (<code>visibility: 'password'</code>), presenting a native unlock gate directly in the public 3D Viewer.
+        </li>
+      </ul>
+
       <h2 id="commerce-analytics-webhooks">Commerce, Telemetry &amp; External Shop Webhooks</h2>
       <ul>
         <li>
@@ -446,6 +648,11 @@ NODE_ENV=production node packages/server/dist/index.js</code></pre>
           <strong>Custom 3D Gallery Models (<code>Backoffice &gt; Galleries</code>):</strong> Expand the
           <strong>Custom 3D Model</strong> section in any gallery form to build a bespoke architectural space or tweak
           an uploaded room mesh and export it straight back as binary <code>.glb</code>.
+        </li>
+        <li>
+          <strong>Custom 3D Skybox Models (<code>Backoffice &gt; Galleries &gt; Exterior Skybox</code>):</strong> Create
+          new 3D skybox domes/environments from scratch or open an existing uploaded <code>.glb</code> skybox (or any
+          <code>.glb</code> preset from <code>assets/skybox/</code>) in Mesh Editor and save it directly to the gallery.
         </li>
         <li>
           <strong>Seamless Save Round-Trip:</strong> On existing entries, clicking <strong>Save to Gallery</strong>
