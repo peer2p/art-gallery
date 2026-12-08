@@ -1,3 +1,5 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
 import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
 import { buildApp } from './app.js';
@@ -648,5 +650,36 @@ describe('@art-gallery/server auth & health', () => {
     const resolvedLong = resolveUniqueSlug(longBase, [longBase]);
     expect(resolvedLong.length).toBeLessThanOrEqual(120);
     expect(resolvedLong.endsWith('-2')).toBe(true);
+  });
+
+  it('lists and serves built-in skybox presets and includes them in the Dockerfile', async () => {
+    const app = await buildApp(testConfig, { db: stubDb });
+
+    const listRes = await app.inject({ method: 'GET', url: '/api/assets/skybox-presets' });
+    expect(listRes.statusCode).toBe(200);
+    const { items } = listRes.json() as {
+      items: Array<{ id: string; filename: string; kind: 'image' | 'gltf'; label: string }>;
+    };
+    expect(items.length).toBeGreaterThan(0);
+
+    const first = items[0]!;
+    const fileRes = await app.inject({
+      method: 'GET',
+      url: `/api/assets/skybox-presets/${encodeURIComponent(first.filename)}`,
+    });
+    expect(fileRes.statusCode).toBe(200);
+    expect(fileRes.rawPayload.byteLength).toBeGreaterThan(0);
+
+    const invalidRes = await app.inject({
+      method: 'GET',
+      url: '/api/assets/skybox-presets/..%2Fpackage.json',
+    });
+    expect(invalidRes.statusCode).toBe(400);
+
+    const dockerfilePath = path.resolve(process.cwd(), 'Dockerfile');
+    const dockerfileContent = await fs.readFile(dockerfilePath, 'utf8');
+    expect(dockerfileContent).toMatch(/COPY\s+assets\/skybox\s+\.\/assets\/skybox/);
+
+    await app.close();
   });
 });

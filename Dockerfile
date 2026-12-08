@@ -34,6 +34,7 @@ COPY --from=builder /app/packages/server/drizzle.config.ts ./packages/server/dri
 COPY --from=builder /app/packages/viewer/dist ./packages/viewer/dist
 COPY --from=builder /app/packages/backoffice/dist ./packages/backoffice/dist
 COPY --from=builder /app/packages/artist/dist ./packages/artist/dist
+COPY assets/skybox ./assets/skybox
 
 RUN mkdir -p /app/data/uploads
 
