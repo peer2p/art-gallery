@@ -19,21 +19,7 @@ export const vector3Schema = z.object({
   z: z.number(),
 });
 
-export const floorPresetSchema = z.enum([
-  'custom',
-  'white_resin',
-  'charcoal_tiles',
-  'polished_concrete',
-  'warm_oak',
-  'herringbone_parquet',
-  'mosaic_parquet',
-  'terrazzo_dark',
-  'terrazzo_light',
-  'slate_tiles',
-  'striped_stone',
-  'bleached_oak_runners',
-  'checkered_marble',
-]);
+export const floorPresetSchema = z.string().trim().min(1).max(200);
 
 export const wallPresetSchema = z.string().trim().min(1).max(200);
 

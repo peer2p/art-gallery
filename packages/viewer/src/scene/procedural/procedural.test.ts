@@ -11,7 +11,7 @@ import { describe, expect, it } from 'vitest';
 import { buildArchitecture, WALL_UV_TILE_METERS } from './ArchitectureBuilder.js';
 import { generateFloorPlan } from './FloorPlanGenerator.js';
 import { buildLightingRig } from './LightingRig.js';
-import { createPbrMaterial, kelvinToColor3, resolveWallTextureUrl } from './PbrMaterialFactory.js';
+import { createPbrMaterial, kelvinToColor3, resolveFloorTextureUrl, resolveWallTextureUrl } from './PbrMaterialFactory.js';
 import { detectSkyboxLayout, hasActiveSkybox, resolveSkyboxImageUrl, resolveSkyboxSource } from './SkyboxBuilder.js';
 import {
   getUnobstructedWallSpans,
@@ -867,6 +867,34 @@ describe('@art-gallery/viewer procedural gallery V2', () => {
     expect((wallMat.albedoTexture as Texture).url).toBe(
       'https://cdn.example/api/assets/wall-textures/travertine_honed.webp',
     );
+
+    expect(resolveFloorTextureUrl('custom', '')).toBeNull();
+    expect(resolveFloorTextureUrl(undefined, '')).toBeNull();
+    expect(resolveFloorTextureUrl('charcoal_tiles.webp', 'https://cdn.example')).toBe(
+      'https://cdn.example/api/assets/floor-textures/charcoal_tiles.webp',
+    );
+    expect(resolveFloorTextureUrl('warm_oak', '')).toBe('/api/assets/floor-textures/warm_oak');
+
+    const floorMat = createPbrMaterial(
+      'test_floor_preset',
+      {
+        albedoColor: '#6b7075',
+        roughness: 0.28,
+        metallic: 0.05,
+        uvScale: 4,
+        floorPreset: 'charcoal_tiles.webp',
+      },
+      scene,
+      'https://cdn.example',
+      true,
+    );
+    expect(floorMat.albedoTexture).toBeInstanceOf(Texture);
+    expect((floorMat.albedoTexture as Texture).url).toBe(
+      'https://cdn.example/api/assets/floor-textures/charcoal_tiles.webp',
+    );
+    expect(floorMat.albedoColor.r).toBe(1);
+    expect(floorMat.albedoColor.g).toBe(1);
+    expect(floorMat.albedoColor.b).toBe(1);
 
     scene.dispose();
     engine.dispose();

@@ -358,9 +358,21 @@ export interface TranslationDictionary {
 
   'backoffice.textures.formCreate': string;
   'backoffice.textures.formEdit': string;
+  'backoffice.textures.previewTitle': string;
+  'backoffice.textures.previewResolution': string;
+  'backoffice.textures.previewFileSize': string;
+  'backoffice.textures.previewFormat': string;
+  'backoffice.textures.previewCreated': string;
   'backoffice.textures.listTitle': string;
   'backoffice.textures.nameLabel': string;
   'backoffice.textures.namePlaceholder': string;
+  'backoffice.textures.sourceLabel': string;
+  'backoffice.textures.sourceUpload': string;
+  'backoffice.textures.sourceWallPreset': string;
+  'backoffice.textures.sourceFloorPreset': string;
+  'backoffice.textures.presetSelectLabel': string;
+  'backoffice.textures.presetSelectPlaceholder': string;
+  'backoffice.textures.presetRequiredError': string;
   'backoffice.textures.fileLabel': string;
   'backoffice.textures.uploadButton': string;
   'backoffice.textures.generateMaps': string;

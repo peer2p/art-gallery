@@ -3,8 +3,10 @@ import './styles.css';
 import {
   createTranslator,
   detectBrowserLocale,
+  formatFloorTextureFilenameToLabel,
   formatRichTextHtml,
   formatSkyboxFilenameToLabel,
+  formatWallTextureFilenameToLabel,
   GALLERY_ARCHITECTURAL_PRESETS,
   getGalleryArchitecturalPreset,
   initGlobalTooltips,
@@ -15,6 +17,7 @@ import {
   renderPropertyIcon,
   type AmbientAudioTrack,
   type ArtistLink,
+  type FloorTexturePresetItem,
   type MaterialConfig,
   type ProceduralGalleryConfig,
   type SkyboxPresetItem,
@@ -60,6 +63,7 @@ import {
   renderArtworkPreviewPlaceholder,
   renderArtworkThumbBadge,
 } from './artworkForm.js';
+import { renderTexturePreviewCard } from './texturePreview.js';
 import {
   extractExhibitionSubtitleFromFormData,
   renderExhibitionSubtitleField,
@@ -426,6 +430,7 @@ async function mountSection(main: HTMLElement, route: BackofficeRoute, token: nu
         texturesList: [],
         skyboxPresets: [] as SkyboxPresetItem[],
         wallTexturePresets: [] as WallTexturePresetItem[],
+        floorTexturePresets: [] as FloorTexturePresetItem[],
       };
 
       const rerenderGallerist = () => {
@@ -491,6 +496,7 @@ async function mountSection(main: HTMLElement, route: BackofficeRoute, token: nu
       texturesList,
       skyboxPresets,
       wallTexturePresets,
+      floorTexturePresets,
     ] = await activityTracker.track(t('backoffice.status.loading'), () =>
       Promise.all([
         controller.loadInitial(),
@@ -502,13 +508,14 @@ async function mountSection(main: HTMLElement, route: BackofficeRoute, token: nu
         section === 'galleries' || section === 'exhibitions' ? api.listAll('decorations') : Promise.resolve([]),
         section === 'galleries' || section === 'frames' ? api.listAll('textures') : Promise.resolve([]),
         section === 'galleries' ? api.listSkyboxPresets().catch(() => [] as SkyboxPresetItem[]) : Promise.resolve([] as SkyboxPresetItem[]),
-        section === 'galleries' ? api.listWallTexturePresets().catch(() => [] as WallTexturePresetItem[]) : Promise.resolve([] as WallTexturePresetItem[]),
+        section === 'galleries' || section === 'textures' ? api.listWallTexturePresets().catch(() => [] as WallTexturePresetItem[]) : Promise.resolve([] as WallTexturePresetItem[]),
+        section === 'galleries' || section === 'textures' ? api.listFloorTexturePresets().catch(() => [] as FloorTexturePresetItem[]) : Promise.resolve([] as FloorTexturePresetItem[]),
       ]),
     );
 
     if (token !== navigationToken) return;
 
-    const refs = { galleriesList, artistsList, framesList, pedestalsList, artworksList, decorationsList, texturesList, skyboxPresets, wallTexturePresets };
+    const refs = { galleriesList, artistsList, framesList, pedestalsList, artworksList, decorationsList, texturesList, skyboxPresets, wallTexturePresets, floorTexturePresets };
 
     const openExhibitionEditor = (ex: ApiEntity, gallery: ApiEntity, options?: { returnToForm?: boolean }) => {
       const returnToForm = Boolean(options?.returnToForm);
@@ -672,7 +679,9 @@ async function mountSection(main: HTMLElement, route: BackofficeRoute, token: nu
           ? renderArtworkPreviewCard(selected, refs)
           : showMasterForm && section === 'decorations' && selected
             ? renderDecorationPreviewCard(selected)
-            : '';
+            : showMasterForm && section === 'textures' && selected
+              ? renderTexturePreviewCard(selected, t, locale)
+              : '';
       const columns = getColumnsForSection(section);
       const listHtml = renderPaginatedTable(section, controller, columns, refs, {
         showMasterForm,
@@ -1579,6 +1588,7 @@ function renderMasterForm(
     texturesList: ApiEntity[];
     skyboxPresets: SkyboxPresetItem[];
     wallTexturePresets?: WallTexturePresetItem[];
+    floorTexturePresets?: FloorTexturePresetItem[];
   },
 ): string {
   const isEdit = Boolean(selected);
@@ -1621,6 +1631,8 @@ function renderMasterForm(
         </form>
       `;
     }
+    const wallPresets = refs.wallTexturePresets ?? [];
+    const floorPresets = refs.floorTexturePresets ?? [];
     return `
       <form class="bo-card" data-master-form>
         ${renderFormHeader(t('backoffice.textures.formCreate'))}
@@ -1629,40 +1641,78 @@ function renderMasterForm(
           <input name="name" maxlength="160" placeholder="${escapeHtml(t('backoffice.textures.namePlaceholder'))}" />
         </div>
         <div class="bo-field">
+          <label>${escapeHtml(t('backoffice.textures.sourceLabel'))}</label>
+          <div class="bo-texture-source-group" role="radiogroup" aria-label="${escapeHtml(t('backoffice.textures.sourceLabel'))}">
+            <label class="bo-texture-source-option">
+              <input type="radio" name="textureSource" value="upload" checked />
+              <span>${escapeHtml(t('backoffice.textures.sourceUpload'))}</span>
+            </label>
+            <label class="bo-texture-source-option">
+              <input type="radio" name="textureSource" value="wall" />
+              <span>${escapeHtml(t('backoffice.textures.sourceWallPreset'))}</span>
+            </label>
+            <label class="bo-texture-source-option">
+              <input type="radio" name="textureSource" value="floor" />
+              <span>${escapeHtml(t('backoffice.textures.sourceFloorPreset'))}</span>
+            </label>
+          </div>
+        </div>
+        <div class="bo-field" data-texture-source-panel="upload">
           <label>${escapeHtml(t('backoffice.textures.fileLabel'))}</label>
           ${renderFileDropzone({ name: 'textureFile', accept: 'image/*', required: true, t })}
         </div>
-        <fieldset class="bo-fieldset">
-          <legend>${escapeHtml(t('backoffice.textures.mapMode'))}</legend>
+        <div class="bo-field" data-texture-source-panel="wall" hidden>
+          <label>${escapeHtml(t('backoffice.textures.presetSelectLabel'))}</label>
+          <div class="bo-wall-preset-picker">
+            <select name="wallTexturePreset" data-texture-preset-select="wall">
+              <option value="">${escapeHtml(t('backoffice.textures.presetSelectPlaceholder'))}</option>
+              ${wallPresets
+                .map((preset) => `<option value="${escapeHtml(preset.id)}">${escapeHtml(preset.label)}</option>`)
+                .join('')}
+            </select>
+            <img class="bo-wall-preset-preview" data-texture-preset-preview="wall" alt="" hidden />
+          </div>
+        </div>
+        <div class="bo-field" data-texture-source-panel="floor" hidden>
+          <label>${escapeHtml(t('backoffice.textures.presetSelectLabel'))}</label>
+          <div class="bo-wall-preset-picker">
+            <select name="floorTexturePreset" data-texture-preset-select="floor">
+              <option value="">${escapeHtml(t('backoffice.textures.presetSelectPlaceholder'))}</option>
+              ${floorPresets
+                .map((preset) => `<option value="${escapeHtml(preset.id)}">${escapeHtml(preset.label)}</option>`)
+                .join('')}
+            </select>
+            <img class="bo-wall-preset-preview" data-texture-preset-preview="floor" alt="" hidden />
+          </div>
+        </div>
+        <div class="bo-checkbox-row">
+          <label><input name="generateMaps" type="checkbox" /> ${escapeHtml(t('backoffice.textures.generateMaps'))}</label>
+        </div>
+        <div data-map-options hidden>
+          <div class="bo-row bo-row--3">
+            <div class="bo-field">
+              <label>${escapeHtml(t('backoffice.textures.mapMode'))}</label>
+              <select name="mapMode">
+                <option value="normal" selected>${escapeHtml(t('backoffice.textures.mapModeNormal'))}</option>
+                <option value="bump">${escapeHtml(t('backoffice.textures.mapModeBump'))}</option>
+                <option value="both">${escapeHtml(t('backoffice.textures.mapModeBoth'))}</option>
+              </select>
+            </div>
+            <div class="bo-field">
+              <label>${escapeHtml(t('backoffice.textures.mapStrength'))}</label>
+              <input name="mapStrength" type="number" min="0.5" max="10" step="0.5" value="2.5" />
+            </div>
+            <div class="bo-field">
+              <label>${escapeHtml(t('backoffice.textures.mapBlur'))}</label>
+              <input name="mapBlur" type="number" min="0" max="3" step="1" value="0" />
+            </div>
+          </div>
           <div class="bo-checkbox-row">
-            <label><input name="generateMaps" type="checkbox" /> ${escapeHtml(t('backoffice.textures.generateMaps'))}</label>
+            <label><input name="mapInvert" type="checkbox" /> ${escapeHtml(t('backoffice.textures.mapInvert'))}</label>
           </div>
-          <div data-map-options hidden>
-            <div class="bo-row bo-row--3">
-              <div class="bo-field">
-                <label>${escapeHtml(t('backoffice.textures.mapMode'))}</label>
-                <select name="mapMode">
-                  <option value="normal" selected>${escapeHtml(t('backoffice.textures.mapModeNormal'))}</option>
-                  <option value="bump">${escapeHtml(t('backoffice.textures.mapModeBump'))}</option>
-                  <option value="both">${escapeHtml(t('backoffice.textures.mapModeBoth'))}</option>
-                </select>
-              </div>
-              <div class="bo-field">
-                <label>${escapeHtml(t('backoffice.textures.mapStrength'))}</label>
-                <input name="mapStrength" type="number" min="0.5" max="10" step="0.5" value="2.5" />
-              </div>
-              <div class="bo-field">
-                <label>${escapeHtml(t('backoffice.textures.mapBlur'))}</label>
-                <input name="mapBlur" type="number" min="0" max="3" step="1" value="0" />
-              </div>
-            </div>
-            <div class="bo-checkbox-row">
-              <label><input name="mapInvert" type="checkbox" /> ${escapeHtml(t('backoffice.textures.mapInvert'))}</label>
-            </div>
-          </div>
-        </fieldset>
+        </div>
         <div class="bo-form-actions">
-          <button type="submit" class="bo-btn bo-btn--primary">${renderIcon('upload', { size: 15 })} ${escapeHtml(t('backoffice.textures.uploadButton'))}</button>
+          <button type="submit" class="bo-btn bo-btn--primary">${renderIcon('plus', { size: 15 })} ${escapeHtml(t('backoffice.textures.uploadButton'))}</button>
         </div>
       </form>
     `;
@@ -3428,7 +3478,7 @@ function bindMasterFormEvents(
   main: HTMLElement,
   section: SectionId,
   controller: ListController,
-  refs: { texturesList: ApiEntity[]; wallTexturePresets?: WallTexturePresetItem[] },
+  refs: { texturesList: ApiEntity[]; wallTexturePresets?: WallTexturePresetItem[]; floorTexturePresets?: FloorTexturePresetItem[] },
   onCloseForm: () => void,
   onAfterFormSaved: (
     updatedId: string | null,
@@ -3452,6 +3502,71 @@ function bindMasterFormEvents(
       };
       syncMapOpts();
       genCb.addEventListener('change', syncMapOpts);
+    }
+
+    const sourceRadios = Array.from(main.querySelectorAll<HTMLInputElement>('input[name="textureSource"]'));
+    const uploadPanel = main.querySelector<HTMLElement>('[data-texture-source-panel="upload"]');
+    const wallPanel = main.querySelector<HTMLElement>('[data-texture-source-panel="wall"]');
+    const floorPanel = main.querySelector<HTMLElement>('[data-texture-source-panel="floor"]');
+    const fileInput = main.querySelector<HTMLInputElement>('input[name="textureFile"]');
+    const wallSelect = main.querySelector<HTMLSelectElement>('[data-texture-preset-select="wall"]');
+    const floorSelect = main.querySelector<HTMLSelectElement>('[data-texture-preset-select="floor"]');
+    const wallPreview = main.querySelector<HTMLImageElement>('[data-texture-preset-preview="wall"]');
+    const floorPreview = main.querySelector<HTMLImageElement>('[data-texture-preset-preview="floor"]');
+
+    if (sourceRadios.length > 0 && uploadPanel && wallPanel && floorPanel) {
+      const syncTextureSource = () => {
+        const selectedSource = sourceRadios.find((r) => r.checked)?.value ?? 'upload';
+        uploadPanel.hidden = selectedSource !== 'upload';
+        wallPanel.hidden = selectedSource !== 'wall';
+        floorPanel.hidden = selectedSource !== 'floor';
+        if (fileInput) fileInput.required = selectedSource === 'upload';
+        if (wallSelect) wallSelect.required = selectedSource === 'wall';
+        if (floorSelect) floorSelect.required = selectedSource === 'floor';
+      };
+      syncTextureSource();
+      sourceRadios.forEach((radio) => radio.addEventListener('change', syncTextureSource));
+    }
+
+    if (wallSelect && wallPreview) {
+      wallSelect.addEventListener('change', () => {
+        const val = wallSelect.value;
+        if (val) {
+          wallPreview.src = `/api/assets/wall-textures/${encodeURIComponent(val)}`;
+          wallPreview.hidden = false;
+        } else {
+          wallPreview.removeAttribute('src');
+          wallPreview.hidden = true;
+        }
+      });
+    }
+
+    if (floorSelect && floorPreview) {
+      floorSelect.addEventListener('change', () => {
+        const val = floorSelect.value;
+        if (val) {
+          floorPreview.src = `/api/assets/floor-textures/${encodeURIComponent(val)}`;
+          floorPreview.hidden = false;
+        } else {
+          floorPreview.removeAttribute('src');
+          floorPreview.hidden = true;
+        }
+      });
+    }
+
+    const previewImg = main.querySelector<HTMLImageElement>('[data-texture-preview-img]');
+    const resolutionEl = main.querySelector<HTMLElement>('[data-texture-preview-resolution]');
+    if (previewImg && resolutionEl && resolutionEl.textContent?.trim() === t('common.none')) {
+      const updateNaturalRes = () => {
+        if (previewImg.naturalWidth > 0 && previewImg.naturalHeight > 0) {
+          resolutionEl.textContent = `${previewImg.naturalWidth} × ${previewImg.naturalHeight} px`;
+        }
+      };
+      if (previewImg.complete) {
+        updateNaturalRes();
+      } else {
+        previewImg.addEventListener('load', updateNaturalRes, { once: true });
+      }
     }
   }
 
@@ -3501,6 +3616,7 @@ function bindMasterFormEvents(
           value: current,
           textures: refs.texturesList,
           wallTexturePresets: slot === 'wall' || slot === 'column' ? refs.wallTexturePresets : undefined,
+          floorTexturePresets: slot === 'floor' ? refs.floorTexturePresets : undefined,
           showFloorPreset: slot === 'floor',
           showWallPreset: slot === 'wall' || slot === 'column',
           t,
@@ -3818,9 +3934,34 @@ function bindMasterFormEvents(
               savedEntity = updated;
               return;
             }
-            const texFile = fd.get('textureFile') as File | null;
+            const textureSource = String(fd.get('textureSource') || 'upload');
+            let texFile: File | null = null;
+            let resolvedName = customName || undefined;
+
+            if (textureSource === 'wall') {
+              const presetId = String(fd.get('wallTexturePreset') || '').trim();
+              if (!presetId) {
+                throw new Error(t('backoffice.textures.presetRequiredError'));
+              }
+              texFile = await api.fetchPresetTextureFile('wall', presetId);
+              if (!resolvedName) {
+                resolvedName = formatWallTextureFilenameToLabel(presetId);
+              }
+            } else if (textureSource === 'floor') {
+              const presetId = String(fd.get('floorTexturePreset') || '').trim();
+              if (!presetId) {
+                throw new Error(t('backoffice.textures.presetRequiredError'));
+              }
+              texFile = await api.fetchPresetTextureFile('floor', presetId);
+              if (!resolvedName) {
+                resolvedName = formatFloorTextureFilenameToLabel(presetId);
+              }
+            } else {
+              texFile = fd.get('textureFile') as File | null;
+            }
+
             if (texFile && texFile.size > 0) {
-              await api.uploadAsset(texFile, 'texture', customName || undefined);
+              await api.uploadAsset(texFile, 'texture', resolvedName);
               if (fd.get('generateMaps') === 'on') {
                 const mode = String(fd.get('mapMode') || 'normal') as DerivedTextureMapMode;
                 const strength = Number(fd.get('mapStrength') ?? 2.5);
@@ -3833,8 +3974,8 @@ function bindMasterFormEvents(
                 });
                 for (const derived of derivedFiles) {
                   const isBump = derived.name.endsWith('_bump.png');
-                  const derivedLabel = customName
-                    ? `${customName} (${isBump ? 'Bump' : 'Normal'})`
+                  const derivedLabel = resolvedName
+                    ? `${resolvedName} (${isBump ? 'Bump' : 'Normal'})`
                     : undefined;
                   await api.uploadAsset(derived, 'texture', derivedLabel);
                 }

@@ -5,12 +5,15 @@ import { desc, eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import {
   assetKindSchema,
+  formatFloorTextureFilenameToLabel,
   formatSkyboxFilenameToLabel,
   formatWallTextureFilenameToLabel,
   isSkyboxModelFilename,
+  isSupportedFloorTextureFilename,
   isSupportedSkyboxFilename,
   isSupportedWallTextureFilename,
   type AssetKind,
+  type FloorTexturePresetItem,
   type SkyboxPresetItem,
   type WallTexturePresetItem,
 } from '@art-gallery/shared';
@@ -553,6 +556,97 @@ export function registerAssetRoutes(
         .send(buffer);
     } catch {
       return reply.status(404).send({ error: 'Wall texture preset file missing' });
+    }
+  });
+
+  const resolveFloorTexturesDir = async (): Promise<string | null> => {
+    const currentDir = path.dirname(fileURLToPath(import.meta.url));
+    const candidates = [
+      path.resolve(currentDir, '../../../../assets/floor-textures'),
+      path.resolve(process.cwd(), 'assets/floor-textures'),
+      path.resolve(process.cwd(), '../../assets/floor-textures'),
+    ];
+    for (const dir of candidates) {
+      try {
+        const stat = await fs.stat(dir);
+        if (stat.isDirectory()) return dir;
+      } catch {
+        // Try next candidate
+      }
+    }
+    return null;
+  };
+
+  // Dynamically lists all supported floor texture images in assets/floor-textures/
+  app.get('/api/assets/floor-textures', async (_request, reply) => {
+    const floorTexturesDir = await resolveFloorTexturesDir();
+    if (!floorTexturesDir) {
+      return reply.send({ items: [] as FloorTexturePresetItem[] });
+    }
+    try {
+      const entries = await fs.readdir(floorTexturesDir, { withFileTypes: true });
+      const items: FloorTexturePresetItem[] = entries
+        .filter((e) => e.isFile() && !e.name.startsWith('.') && isSupportedFloorTextureFilename(e.name))
+        .map((e) => ({
+          id: e.name,
+          filename: e.name,
+          label: formatFloorTextureFilenameToLabel(e.name),
+        }))
+        .sort((a, b) => a.label.localeCompare(b.label, undefined, { sensitivity: 'base' }));
+      return reply.send({ items });
+    } catch {
+      return reply.send({ items: [] as FloorTexturePresetItem[] });
+    }
+  });
+
+  // Serves a single floor texture preset image from assets/floor-textures/ with strict path validation
+  app.get<{ Params: { id: string } }>('/api/assets/floor-textures/:id', async (request, reply) => {
+    const rawParam = request.params.id;
+    const safeName = path.basename(rawParam);
+    if (!safeName || safeName !== rawParam || safeName.startsWith('.') || safeName.includes('..')) {
+      return reply.status(400).send({ error: 'Invalid floor texture preset filename' });
+    }
+
+    const floorTexturesDir = await resolveFloorTexturesDir();
+    if (!floorTexturesDir) {
+      return reply.status(404).send({ error: 'Floor textures directory not found' });
+    }
+
+    let resolvedFilename: string | null = isSupportedFloorTextureFilename(safeName) ? safeName : null;
+    if (!resolvedFilename) {
+      // Stem fallback for legacy configs without file extension (e.g. "charcoal_tiles", "warm_oak")
+      try {
+        const entries = await fs.readdir(floorTexturesDir);
+        const match = entries.find(
+          (name) =>
+            !name.startsWith('.') &&
+            isSupportedFloorTextureFilename(name) &&
+            name.replace(/\.[^.]+$/, '') === safeName,
+        );
+        if (match) resolvedFilename = match;
+      } catch {
+        // Ignore directory read error
+      }
+    }
+
+    if (!resolvedFilename) {
+      return reply.status(404).send({ error: 'Floor texture preset not found' });
+    }
+
+    const fullPath = path.resolve(floorTexturesDir, resolvedFilename);
+    if (!fullPath.startsWith(floorTexturesDir + path.sep)) {
+      return reply.status(400).send({ error: 'Invalid floor texture preset path' });
+    }
+
+    try {
+      const buffer = await fs.readFile(fullPath);
+      return reply
+        .header('Content-Type', getWallTextureMimeType(resolvedFilename))
+        .header('Content-Length', String(buffer.byteLength))
+        .header('Cache-Control', 'public, max-age=3600')
+        .send(buffer);
+    } catch {
+      return reply.status(404).send({ error: 'Floor texture preset file missing' });
     }
   });
 }

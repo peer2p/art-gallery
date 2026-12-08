@@ -80,7 +80,7 @@ export const GALLERY_ARCHITECTURAL_PRESETS: readonly GalleryArchitecturalPreset[
         vScale: 6,
         clearCoatIntensity: 0.18,
         clearCoatRoughness: 0.3,
-        floorPreset: 'bleached_oak_runners',
+        floorPreset: 'bleached_oak_runners.webp',
       },
       ceilingMaterial: {
         albedoColor: '#ffffff',
@@ -142,7 +142,7 @@ export const GALLERY_ARCHITECTURAL_PRESETS: readonly GalleryArchitecturalPreset[
         vScale: 9,
         clearCoatIntensity: 0.5,
         clearCoatRoughness: 0.14,
-        floorPreset: 'polished_concrete',
+        floorPreset: 'polished_concrete.webp',
       },
       ceilingMaterial: {
         albedoColor: '#f4f4f2',
@@ -206,7 +206,7 @@ export const GALLERY_ARCHITECTURAL_PRESETS: readonly GalleryArchitecturalPreset[
         vScale: 7,
         clearCoatIntensity: 0.22,
         clearCoatRoughness: 0.28,
-        floorPreset: 'polished_concrete',
+        floorPreset: 'polished_concrete.webp',
       },
       ceilingMaterial: {
         albedoColor: '#b58456',
@@ -268,7 +268,7 @@ export const GALLERY_ARCHITECTURAL_PRESETS: readonly GalleryArchitecturalPreset[
         vScale: 7,
         clearCoatIntensity: 0.25,
         clearCoatRoughness: 0.25,
-        floorPreset: 'herringbone_parquet',
+        floorPreset: 'herringbone_parquet.webp',
       },
       ceilingMaterial: {
         albedoColor: '#f5f3ee',
@@ -329,7 +329,7 @@ export const GALLERY_ARCHITECTURAL_PRESETS: readonly GalleryArchitecturalPreset[
         vScale: 8,
         clearCoatIntensity: 0.28,
         clearCoatRoughness: 0.22,
-        floorPreset: 'striped_stone',
+        floorPreset: 'striped_stone.webp',
       },
       ceilingMaterial: {
         albedoColor: '#787470',
@@ -390,7 +390,7 @@ export const GALLERY_ARCHITECTURAL_PRESETS: readonly GalleryArchitecturalPreset[
         vScale: 5,
         clearCoatIntensity: 0.2,
         clearCoatRoughness: 0.28,
-        floorPreset: 'warm_oak',
+        floorPreset: 'warm_oak.webp',
       },
       ceilingMaterial: {
         albedoColor: '#ffffff',
@@ -458,7 +458,7 @@ export const GALLERY_ARCHITECTURAL_PRESETS: readonly GalleryArchitecturalPreset[
         vScale: 7,
         clearCoatIntensity: 0.55,
         clearCoatRoughness: 0.14,
-        floorPreset: 'terrazzo_dark',
+        floorPreset: 'terrazzo_dark.webp',
       },
       ceilingMaterial: {
         albedoColor: '#fafafa',
@@ -519,7 +519,7 @@ export const GALLERY_ARCHITECTURAL_PRESETS: readonly GalleryArchitecturalPreset[
         vScale: 7,
         clearCoatIntensity: 0.32,
         clearCoatRoughness: 0.2,
-        floorPreset: 'terrazzo_light',
+        floorPreset: 'terrazzo_light.webp',
       },
       ceilingMaterial: {
         albedoColor: '#f8f8f8',
@@ -582,7 +582,7 @@ export const GALLERY_ARCHITECTURAL_PRESETS: readonly GalleryArchitecturalPreset[
         vScale: 8,
         clearCoatIntensity: 0.62,
         clearCoatRoughness: 0.12,
-        floorPreset: 'terrazzo_light',
+        floorPreset: 'terrazzo_light.webp',
       },
       ceilingMaterial: {
         albedoColor: '#ebe6de',
@@ -643,7 +643,7 @@ export const GALLERY_ARCHITECTURAL_PRESETS: readonly GalleryArchitecturalPreset[
         vScale: 7,
         clearCoatIntensity: 0.28,
         clearCoatRoughness: 0.22,
-        floorPreset: 'terrazzo_light',
+        floorPreset: 'terrazzo_light.webp',
       },
       ceilingMaterial: {
         albedoColor: '#f3efe6',
@@ -706,7 +706,7 @@ export const GALLERY_ARCHITECTURAL_PRESETS: readonly GalleryArchitecturalPreset[
         vScale: 7,
         clearCoatIntensity: 0.58,
         clearCoatRoughness: 0.12,
-        floorPreset: 'polished_concrete',
+        floorPreset: 'polished_concrete.webp',
       },
       ceilingMaterial: {
         albedoColor: '#3f4247',
@@ -768,7 +768,7 @@ export const GALLERY_ARCHITECTURAL_PRESETS: readonly GalleryArchitecturalPreset[
         vScale: 6,
         clearCoatIntensity: 0.72,
         clearCoatRoughness: 0.08,
-        floorPreset: 'white_resin',
+        floorPreset: 'white_resin.webp',
       },
       ceilingMaterial: {
         albedoColor: '#f8fafc',
@@ -829,7 +829,7 @@ export const GALLERY_ARCHITECTURAL_PRESETS: readonly GalleryArchitecturalPreset[
         vScale: 5,
         clearCoatIntensity: 0.3,
         clearCoatRoughness: 0.22,
-        floorPreset: 'warm_oak',
+        floorPreset: 'warm_oak.webp',
       },
       ceilingMaterial: {
         albedoColor: '#f6f4ef',
@@ -891,7 +891,7 @@ export const GALLERY_ARCHITECTURAL_PRESETS: readonly GalleryArchitecturalPreset[
         rotationDeg: 45,
         clearCoatIntensity: 0.65,
         clearCoatRoughness: 0.1,
-        floorPreset: 'checkered_marble',
+        floorPreset: 'checkered_marble.webp',
       },
       ceilingMaterial: {
         albedoColor: '#f3efe6',
@@ -955,7 +955,7 @@ export const GALLERY_ARCHITECTURAL_PRESETS: readonly GalleryArchitecturalPreset[
         vScale: 7,
         clearCoatIntensity: 0.28,
         clearCoatRoughness: 0.24,
-        floorPreset: 'warm_oak',
+        floorPreset: 'warm_oak.webp',
       },
       ceilingMaterial: {
         albedoColor: '#f7f6f2',

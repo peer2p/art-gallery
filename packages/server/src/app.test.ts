@@ -722,4 +722,44 @@ describe('@art-gallery/server auth & health', () => {
 
     await app.close();
   });
+
+  it('lists and serves built-in floor texture presets, supports legacy stem fallback, and includes them in Dockerfile', async () => {
+    const app = await buildApp(testConfig, { db: stubDb });
+
+    const listRes = await app.inject({ method: 'GET', url: '/api/assets/floor-textures' });
+    expect(listRes.statusCode).toBe(200);
+    const { items } = listRes.json() as {
+      items: Array<{ id: string; filename: string; label: string }>;
+    };
+    expect(items.length).toBeGreaterThanOrEqual(12);
+
+    const first = items[0]!;
+    const fileRes = await app.inject({
+      method: 'GET',
+      url: `/api/assets/floor-textures/${encodeURIComponent(first.filename)}`,
+    });
+    expect(fileRes.statusCode).toBe(200);
+    expect(fileRes.headers['content-type']).toBe('image/webp');
+    expect(fileRes.rawPayload.byteLength).toBeGreaterThan(0);
+
+    // Legacy stem fallback for existing DB records ("charcoal_tiles" -> "charcoal_tiles.webp")
+    const legacyRes = await app.inject({
+      method: 'GET',
+      url: '/api/assets/floor-textures/charcoal_tiles',
+    });
+    expect(legacyRes.statusCode).toBe(200);
+    expect(legacyRes.rawPayload.byteLength).toBeGreaterThan(0);
+
+    const invalidRes = await app.inject({
+      method: 'GET',
+      url: '/api/assets/floor-textures/..%2Fpackage.json',
+    });
+    expect(invalidRes.statusCode).toBe(400);
+
+    const dockerfilePath = path.resolve(process.cwd(), 'Dockerfile');
+    const dockerfileContent = await fs.readFile(dockerfilePath, 'utf8');
+    expect(dockerfileContent).toMatch(/COPY\s+assets\/floor-textures\s+\.\/assets\/floor-textures/);
+
+    await app.close();
+  });
 });

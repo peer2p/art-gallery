@@ -7,7 +7,7 @@ import type {
   InstanceInspectResponse,
 } from '@art-gallery/shared';
 
-import type { SkyboxPresetItem, WallTexturePresetItem } from '@art-gallery/shared';
+import type { FloorTexturePresetItem, SkyboxPresetItem, WallTexturePresetItem } from '@art-gallery/shared';
 
 export interface ApiEntity {
   id: string;
@@ -118,6 +118,22 @@ export const api = {
 
   listWallTexturePresets: () =>
     request<{ items: WallTexturePresetItem[] }>('/api/assets/wall-textures').then((r) => r.items ?? []),
+
+  listFloorTexturePresets: () =>
+    request<{ items: FloorTexturePresetItem[] }>('/api/assets/floor-textures').then((r) => r.items ?? []),
+
+  fetchPresetTextureFile: async (kind: 'wall' | 'floor', filename: string): Promise<File> => {
+    const folder = kind === 'wall' ? 'wall-textures' : 'floor-textures';
+    const res = await fetch(`/api/assets/${folder}/${encodeURIComponent(filename)}`, {
+      credentials: 'include',
+    });
+    if (!res.ok) {
+      throw new Error(`Failed to load preset texture (${res.status})`);
+    }
+    const blob = await res.blob();
+    const mimeType = blob.type || (filename.toLowerCase().endsWith('.png') ? 'image/png' : filename.toLowerCase().endsWith('.webp') ? 'image/webp' : 'image/jpeg');
+    return new File([blob], filename, { type: mimeType });
+  },
 
   listPage: <T = ApiEntity>(resource: string, opts: ListQueryOptions = {}) => {
     const params = new URLSearchParams();

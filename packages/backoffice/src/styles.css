@@ -661,6 +661,47 @@ hr {
   flex-shrink: 0;
 }
 
+.bo-field[hidden],
+[data-texture-source-panel][hidden],
+[data-map-options][hidden] {
+  display: none !important;
+}
+
+.bo-texture-source-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.bo-texture-source-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 14px;
+  border: 1px solid #d4d4d8;
+  border-radius: 8px;
+  background: #ffffff;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.bo-texture-source-option:has(input:checked) {
+  border-color: #18181b;
+  background: #f4f4f5;
+}
+
+.bo-texture-source-option input[type='radio'] {
+  width: auto !important;
+  min-width: 0;
+  padding: 0 !important;
+  margin: 0;
+  flex: 0 0 auto;
+  accent-color: #18181b;
+}
+
 .bo-links-list {
   display: flex;
   flex-direction: column;

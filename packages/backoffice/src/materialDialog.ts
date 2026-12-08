@@ -1,8 +1,11 @@
 import {
+  findFloorTexturePresetItem,
   findWallTexturePresetItem,
+  formatFloorTextureFilenameToLabel,
   formatWallTextureFilenameToLabel,
   renderIcon,
   type FloorPreset,
+  type FloorTexturePresetItem,
   type MaterialConfig,
   type Translator,
   type WallPreset,
@@ -77,6 +80,7 @@ export interface PbrMaterialDialogOptions {
   value: Partial<MaterialConfig>;
   textures: ApiEntity[];
   wallTexturePresets?: WallTexturePresetItem[];
+  floorTexturePresets?: FloorTexturePresetItem[];
   showFloorPreset?: boolean;
   showWallPreset?: boolean;
   t: Translator;
@@ -182,6 +186,7 @@ export function openPbrMaterialDialog(opts: PbrMaterialDialogOptions): void {
     value,
     textures,
     wallTexturePresets = [],
+    floorTexturePresets = [],
     showFloorPreset = false,
     showWallPreset = false,
     t,
@@ -193,7 +198,21 @@ export function openPbrMaterialDialog(opts: PbrMaterialDialogOptions): void {
 
   const noneLabel = t('backoffice.material.noTexture');
   const bumpId = value.bumpTextureAssetId ?? value.normalTextureAssetId ?? null;
-  const floorPreset = value.floorPreset ?? 'custom';
+  const rawFloorPreset = value.floorPreset ?? 'custom';
+  const matchedFloorPreset = findFloorTexturePresetItem(rawFloorPreset, floorTexturePresets);
+  const selectedFloorPreset = matchedFloorPreset ? matchedFloorPreset.id : rawFloorPreset;
+  const floorPresetOptions: FloorTexturePresetItem[] = [...floorTexturePresets];
+  if (
+    selectedFloorPreset &&
+    selectedFloorPreset !== 'custom' &&
+    !floorPresetOptions.some((item) => item.id === selectedFloorPreset)
+  ) {
+    floorPresetOptions.unshift({
+      id: selectedFloorPreset,
+      filename: selectedFloorPreset,
+      label: formatFloorTextureFilenameToLabel(selectedFloorPreset),
+    });
+  }
   const rawWallPreset = value.wallPreset ?? 'custom';
   const matchedWallPreset = findWallTexturePresetItem(rawWallPreset, wallTexturePresets);
   const selectedWallPreset = matchedWallPreset ? matchedWallPreset.id : rawWallPreset;
@@ -257,21 +276,27 @@ export function openPbrMaterialDialog(opts: PbrMaterialDialogOptions): void {
               ? `<div class="bo-row">
                   <div class="bo-field">
                     <label>${escapeHtml(t('backoffice.galleries.floorPreset'))}</label>
-                    <select name="floorPreset">
-                      <option value="charcoal_tiles" ${floorPreset === 'charcoal_tiles' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.floorPresetCharcoalTiles'))}</option>
-                      <option value="white_resin" ${floorPreset === 'white_resin' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.floorPresetWhiteResin'))}</option>
-                      <option value="polished_concrete" ${floorPreset === 'polished_concrete' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.floorPresetConcrete'))}</option>
-                      <option value="warm_oak" ${floorPreset === 'warm_oak' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.floorPresetOak'))}</option>
-                      <option value="herringbone_parquet" ${floorPreset === 'herringbone_parquet' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.floorPresetHerringbone'))}</option>
-                      <option value="mosaic_parquet" ${floorPreset === 'mosaic_parquet' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.floorPresetMosaicParquet'))}</option>
-                      <option value="terrazzo_dark" ${floorPreset === 'terrazzo_dark' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.floorPresetTerrazzoDark'))}</option>
-                      <option value="terrazzo_light" ${floorPreset === 'terrazzo_light' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.floorPresetTerrazzoLight'))}</option>
-                      <option value="slate_tiles" ${floorPreset === 'slate_tiles' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.floorPresetSlateTiles'))}</option>
-                      <option value="striped_stone" ${floorPreset === 'striped_stone' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.floorPresetStripedStone'))}</option>
-                      <option value="bleached_oak_runners" ${floorPreset === 'bleached_oak_runners' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.floorPresetBleachedOakRunners'))}</option>
-                      <option value="checkered_marble" ${floorPreset === 'checkered_marble' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.floorPresetCheckeredMarble'))}</option>
-                      <option value="custom" ${floorPreset === 'custom' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.floorPresetCustom'))}</option>
-                    </select>
+                    <div class="bo-wall-preset-picker">
+                      <select name="floorPreset" data-floor-preset-select>
+                        <option value="custom" ${selectedFloorPreset === 'custom' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.floorPresetCustom'))}</option>
+                        ${floorPresetOptions
+                          .map(
+                            (preset) =>
+                              `<option value="${escapeHtml(preset.id)}" ${selectedFloorPreset === preset.id ? 'selected' : ''}>${escapeHtml(preset.label)}</option>`,
+                          )
+                          .join('')}
+                      </select>
+                      <img
+                        class="bo-wall-preset-preview"
+                        data-floor-preset-preview
+                        alt=""
+                        ${
+                          selectedFloorPreset && selectedFloorPreset !== 'custom'
+                            ? `src="/api/assets/floor-textures/${encodeURIComponent(selectedFloorPreset)}"`
+                            : 'hidden'
+                        }
+                      />
+                    </div>
                   </div>
                 </div>`
               : ''
@@ -386,6 +411,21 @@ export function openPbrMaterialDialog(opts: PbrMaterialDialogOptions): void {
   bindColorControls(dialog);
   enhanceFormAccessibility(dialog);
   bindConditionalFieldGroups(dialog);
+
+  const floorPresetSelect = dialog.querySelector<HTMLSelectElement>('[data-floor-preset-select]');
+  const floorPresetPreview = dialog.querySelector<HTMLImageElement>('[data-floor-preset-preview]');
+  if (floorPresetSelect && floorPresetPreview) {
+    floorPresetSelect.addEventListener('change', () => {
+      const val = floorPresetSelect.value;
+      if (val && val !== 'custom') {
+        floorPresetPreview.src = `/api/assets/floor-textures/${encodeURIComponent(val)}`;
+        floorPresetPreview.hidden = false;
+      } else {
+        floorPresetPreview.removeAttribute('src');
+        floorPresetPreview.hidden = true;
+      }
+    });
+  }
 
   const wallPresetSelect = dialog.querySelector<HTMLSelectElement>('[data-wall-preset-select]');
   const wallPresetPreview = dialog.querySelector<HTMLImageElement>('[data-wall-preset-preview]');

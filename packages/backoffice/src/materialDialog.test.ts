@@ -52,9 +52,9 @@ describe('@art-gallery/backoffice materialDialog', () => {
   it('extracts floorPreset and wallPreset when enabled', () => {
     const floorFd = new FormData();
     floorFd.set('albedoColor', '#a87d50');
-    floorFd.set('floorPreset', 'herringbone_parquet');
+    floorFd.set('floorPreset', 'herringbone_parquet.webp');
     const floorMat = extractMaterialFromFormData(floorFd, true, false);
-    expect(floorMat.floorPreset).toBe('herringbone_parquet');
+    expect(floorMat.floorPreset).toBe('herringbone_parquet.webp');
     expect(floorMat.wallPreset).toBeUndefined();
 
     const wallFd = new FormData();
