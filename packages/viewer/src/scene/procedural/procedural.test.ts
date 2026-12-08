@@ -1,11 +1,24 @@
 import { NullEngine, PBRMaterial, RenderTargetTexture, Scene, Texture, UniversalCamera, Vector3, VertexBuffer } from '@babylonjs/core';
-import { GALLERY_ARCHITECTURAL_PRESETS, proceduralGalleryConfigSchema } from '@art-gallery/shared';
+import {
+  formatSkyboxFilenameToLabel,
+  GALLERY_ARCHITECTURAL_PRESETS,
+  isSkyboxModelFilename,
+  isSupportedSkyboxFilename,
+  proceduralGalleryConfigSchema,
+  skyboxPresetSchema,
+} from '@art-gallery/shared';
 import { describe, expect, it } from 'vitest';
 import { buildArchitecture } from './ArchitectureBuilder.js';
 import { generateFloorPlan } from './FloorPlanGenerator.js';
 import { buildLightingRig } from './LightingRig.js';
 import { createPbrMaterial, kelvinToColor3 } from './PbrMaterialFactory.js';
-import { getUnobstructedWallSpans, planWallWindows } from './WindowBuilder.js';
+import { detectSkyboxLayout, hasActiveSkybox, resolveSkyboxImageUrl, resolveSkyboxSource } from './SkyboxBuilder.js';
+import {
+  getUnobstructedWallSpans,
+  isExteriorWall,
+  planWallWindows,
+  resolveEffectiveWindowGlazing,
+} from './WindowBuilder.js';
 
 describe('@art-gallery/viewer procedural gallery V2', () => {
   function assertClosedLoopNoDeadEnds(
@@ -495,5 +508,190 @@ describe('@art-gallery/viewer procedural gallery V2', () => {
       0.12,
     );
     expect(raisedWindow).toEqual([[-5, 5]]);
+  });
+
+  it('supports dynamic skybox presets (4:3 cross, 2:1 equirectangular, and .glb models) and separates window glazing from window style', () => {
+    expect(detectSkyboxLayout(2048, 1536)).toBe('cross_4x3');
+    expect(detectSkyboxLayout(4096, 3072)).toBe('cross_4x3');
+    expect(detectSkyboxLayout(4096, 2048)).toBe('equirectangular');
+
+    expect(hasActiveSkybox({ skyboxPreset: 'none', skyboxAssetId: null })).toBe(false);
+    expect(hasActiveSkybox({ skyboxPreset: 'sunset_clouds.jpg', skyboxAssetId: null })).toBe(true);
+    expect(resolveSkyboxImageUrl({ skyboxPreset: 'sunset_clouds.jpg', skyboxAssetId: null }, 'https://cdn.example')).toBe(
+      'https://cdn.example/api/assets/skybox-presets/sunset_clouds.jpg',
+    );
+    expect(
+      resolveSkyboxImageUrl(
+        { skyboxPreset: 'sunset_clouds.jpg', skyboxAssetId: '11111111-1111-4111-8111-111111111111' },
+        '',
+      ),
+    ).toBe('/api/assets/11111111-1111-4111-8111-111111111111/file');
+
+    // Dynamic filename-to-label transformation & GLB detection
+    expect(formatSkyboxFilenameToLabel('clear_sunny_sky.jpg')).toBe('Clear Sunny Sky');
+    expect(formatSkyboxFilenameToLabel('clouds_over sea.jpg')).toBe('Clouds Over Sea');
+    expect(formatSkyboxFilenameToLabel('myCyberCityDome.glb')).toBe('My Cyber City Dome');
+    expect(formatSkyboxFilenameToLabel('HDRISunset-v2.png')).toBe('HDRI Sunset V2');
+    expect(isSkyboxModelFilename('spaceDome.glb')).toBe(true);
+    expect(isSkyboxModelFilename('spaceDome.gltf')).toBe(true);
+    expect(isSkyboxModelFilename('sunset.jpg')).toBe(false);
+    expect(isSupportedSkyboxFilename('spaceDome.glb')).toBe(true);
+    expect(isSupportedSkyboxFilename('.DS_Store')).toBe(false);
+    expect(() => skyboxPresetSchema.parse('custom_drop_in.glb')).not.toThrow();
+
+    // Source kind resolution for folder presets and uploaded assets (image vs gltf)
+    expect(resolveSkyboxSource({ skyboxPreset: 'cyberCity.glb', skyboxAssetId: null }, '')).toEqual({
+      url: '/api/assets/skybox-presets/cyberCity.glb',
+      kind: 'gltf',
+    });
+    expect(
+      resolveSkyboxSource(
+        {
+          skyboxPreset: 'none',
+          skyboxAssetId: '22222222-2222-4222-8222-222222222222',
+          skyboxAssetKind: 'gltf',
+        },
+        '',
+      ),
+    ).toEqual({
+      url: '/api/assets/22222222-2222-4222-8222-222222222222/file',
+      kind: 'gltf',
+    });
+
+    // Glazing resolution matrix
+    expect(resolveEffectiveWindowGlazing('industrial_end_window', 'auto', true)).toBe('clear_skybox');
+    expect(resolveEffectiveWindowGlazing('panoramic_landscape', 'auto', false)).toBe('motif_landscape');
+    expect(resolveEffectiveWindowGlazing('skyline_terrace', 'auto', false)).toBe('motif_skyline');
+    expect(resolveEffectiveWindowGlazing('arched_salon', 'clear_skybox', false)).toBe('motif_daylight');
+    expect(resolveEffectiveWindowGlazing('arched_salon', 'frosted_emissive', true)).toBe('frosted_emissive');
+    expect(resolveEffectiveWindowGlazing('arched_salon', 'motif_skyline', true)).toBe('motif_skyline');
+
+    // Exterior wall filter prevents windows from opening into adjacent rooms
+    const twoRooms = [
+      { id: 'room_0', centerX: 0, centerZ: 0, width: 10, depth: 10, height: 4.5, kind: 'hall' as const },
+      { id: 'room_1', centerX: 10.4, centerZ: 0, width: 10, depth: 10, height: 4.5, kind: 'hall' as const },
+    ];
+    expect(
+      isExteriorWall(
+        {
+          id: 'w_east',
+          roomId: 'room_0',
+          side: 'east',
+          centerX: 5.2,
+          centerY: 2.25,
+          centerZ: 0,
+          length: 10,
+          height: 4.5,
+          thickness: 0.4,
+          rotationY: -Math.PI / 2,
+          normalX: -1,
+          normalZ: 0,
+          isDisplayWall: true,
+          hasSkirting: true,
+        },
+        twoRooms,
+      ),
+    ).toBe(false);
+    expect(
+      isExteriorWall(
+        {
+          id: 'w_west',
+          roomId: 'room_0',
+          side: 'west',
+          centerX: -5.2,
+          centerY: 2.25,
+          centerZ: 0,
+          length: 10,
+          height: 4.5,
+          thickness: 0.4,
+          rotationY: Math.PI / 2,
+          normalX: 1,
+          normalZ: 0,
+          isDisplayWall: true,
+          hasSkirting: true,
+        },
+        twoRooms,
+      ),
+    ).toBe(true);
+
+    const engine = new NullEngine();
+
+    // 1. Active image skybox + auto glazing -> clear glossy glass looking onto unlit PBR skybox inside camera.maxZ
+    const skyScene = new Scene(engine);
+    const skyCfg = proceduralGalleryConfigSchema.parse({
+      layoutType: 'single_hall',
+      widthMeters: 12,
+      depthMeters: 16,
+      heightMeters: 4.8,
+      windowStyle: 'arched_salon',
+      windowGlazing: 'auto',
+      skyboxPreset: 'sunset_clouds.jpg',
+      skyboxRotationDeg: 90,
+    });
+    const skyBuilt = buildArchitecture(generateFloorPlan(skyCfg), skyCfg, skyScene);
+    const skyboxMesh = skyBuilt.allMeshes.find((m) => m.name === 'gallery_skybox');
+    expect(skyboxMesh).toBeDefined();
+    expect(skyboxMesh!.infiniteDistance).toBe(true);
+    expect(skyboxMesh!.rotation.y).toBeCloseTo(Math.PI / 2, 4);
+    expect(skyboxMesh!.material).toBeInstanceOf(PBRMaterial);
+    expect((skyboxMesh!.material as PBRMaterial).unlit).toBe(true);
+    expect(skyboxMesh!.getBoundingInfo().boundingSphere.radius).toBeLessThan(200);
+    expect(skyBuilt.allMeshes.some((m) => m.name.includes('_backdrop'))).toBe(false);
+    const clearGlass = skyBuilt.allMeshes.find((m) => m.name.startsWith('window_arched_glass_rect_'));
+    expect(clearGlass?.material?.name).toBe('pbr_window_glass_clear_skybox');
+    skyScene.dispose();
+
+    // 2. Frosted luminous glazing -> opaque frosted glass, no backdrop
+    const frostedScene = new Scene(engine);
+    const frostedCfg = proceduralGalleryConfigSchema.parse({
+      layoutType: 'single_hall',
+      widthMeters: 12,
+      depthMeters: 16,
+      heightMeters: 4.8,
+      windowStyle: 'industrial_end_window',
+      windowGlazing: 'frosted_emissive',
+    });
+    const frostedBuilt = buildArchitecture(generateFloorPlan(frostedCfg), frostedCfg, frostedScene);
+    expect(frostedBuilt.allMeshes.some((m) => m.name.includes('_backdrop'))).toBe(false);
+    const frostedGlass = frostedBuilt.allMeshes.find((m) => m.name.startsWith('window_ind_glass_'));
+    expect(frostedGlass?.material?.name).toBe('pbr_window_glass_frosted');
+    frostedScene.dispose();
+
+    // 3. Decoupled motif glazing: arched window with skyline motif
+    const motifScene = new Scene(engine);
+    const motifCfg = proceduralGalleryConfigSchema.parse({
+      layoutType: 'single_hall',
+      widthMeters: 12,
+      depthMeters: 16,
+      heightMeters: 4.8,
+      windowStyle: 'arched_salon',
+      windowGlazing: 'motif_skyline',
+    });
+    const motifBuilt = buildArchitecture(generateFloorPlan(motifCfg), motifCfg, motifScene);
+    const skylineBackdrop = motifBuilt.allMeshes.find((m) => m.name.startsWith('window_arched_backdrop_rect_'));
+    expect(skylineBackdrop?.material?.name).toContain('pbr_skyline_');
+    motifScene.dispose();
+
+    // 4. GLB skybox model creates infiniteDistance skybox root & enables clear window glazing
+    const glbScene = new Scene(engine);
+    const glbCfg = proceduralGalleryConfigSchema.parse({
+      layoutType: 'single_hall',
+      widthMeters: 12,
+      depthMeters: 16,
+      heightMeters: 4.8,
+      windowStyle: 'panoramic_landscape',
+      windowGlazing: 'auto',
+      skyboxPreset: 'spaceDome.glb',
+      skyboxRotationDeg: 45,
+    });
+    const glbBuilt = buildArchitecture(generateFloorPlan(glbCfg), glbCfg, glbScene);
+    const glbSkybox = glbBuilt.allMeshes.find((m) => m.name === 'gallery_skybox');
+    expect(glbSkybox).toBeDefined();
+    expect(glbSkybox!.infiniteDistance).toBe(true);
+    expect(glbSkybox!.rotation.y).toBeCloseTo(Math.PI / 4, 4);
+    expect(glbBuilt.allMeshes.some((m) => m.name.includes('_backdrop'))).toBe(false);
+    glbScene.dispose();
+
+    engine.dispose();
   });
 });

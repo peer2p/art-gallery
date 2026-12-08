@@ -15,6 +15,7 @@ import {
 import type { ProceduralGalleryConfig } from '@art-gallery/shared';
 import type { FloorPlan, RoomRect, WallSegment } from './FloorPlanGenerator.js';
 import { createPbrMaterial, kelvinToColor3 } from './PbrMaterialFactory.js';
+import { buildGallerySkybox, hasActiveSkybox } from './SkyboxBuilder.js';
 import {
   buildPerforatedWall,
   buildRecessedWindows,
@@ -461,7 +462,15 @@ export function buildArchitecture(
     buildInteriorColumns(plan.rooms, columnStyle, wallMat, scene, shadowCasters, allMeshes);
   }
 
-  // 4. Recessed Architectural Daylight Windows
+  // 4. Optional Exterior Skybox & Recessed Architectural Daylight Windows
+  const skyboxActive = hasActiveSkybox(config);
+  if (skyboxActive) {
+    const skyboxMesh = buildGallerySkybox(config, scene, apiBase);
+    if (skyboxMesh) {
+      allMeshes.push(skyboxMesh);
+    }
+  }
+
   if (windowPlans.size > 0) {
     buildRecessedWindows(windowPlans, {
       wallMat,
@@ -469,6 +478,8 @@ export function buildArchitecture(
       skyMat,
       skirtingH,
       upperCoveH,
+      windowGlazing: config.windowGlazing,
+      hasSkybox: skyboxActive,
       scene,
       wallMeshes,
       shadowCasters,

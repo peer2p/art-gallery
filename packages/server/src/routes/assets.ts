@@ -1,6 +1,16 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { desc, eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
-import { assetKindSchema, type AssetKind } from '@art-gallery/shared';
+import {
+  assetKindSchema,
+  formatSkyboxFilenameToLabel,
+  isSkyboxModelFilename,
+  isSupportedSkyboxFilename,
+  type AssetKind,
+  type SkyboxPresetItem,
+} from '@art-gallery/shared';
 import { requireAdmin } from '../auth.js';
 import type { AppConfig } from '../config.js';
 import type { Database } from '../db/index.js';
@@ -343,4 +353,105 @@ export function registerAssetRoutes(
         .send(data);
     },
   );
+
+  const resolveSkyboxDir = async (): Promise<string | null> => {
+    const currentDir = path.dirname(fileURLToPath(import.meta.url));
+    const candidates = [
+      path.resolve(currentDir, '../../../../assets/skybox'),
+      path.resolve(process.cwd(), 'assets/skybox'),
+      path.resolve(process.cwd(), '../../assets/skybox'),
+    ];
+    for (const dir of candidates) {
+      try {
+        const stat = await fs.stat(dir);
+        if (stat.isDirectory()) return dir;
+      } catch {
+        // Try next candidate
+      }
+    }
+    return null;
+  };
+
+  const getSkyboxMimeType = (filename: string): string => {
+    const lower = filename.toLowerCase();
+    if (lower.endsWith('.png')) return 'image/png';
+    if (lower.endsWith('.webp')) return 'image/webp';
+    if (lower.endsWith('.glb')) return 'model/gltf-binary';
+    if (lower.endsWith('.gltf')) return 'model/gltf+json';
+    return 'image/jpeg';
+  };
+
+  // Dynamically lists all supported skybox images & 3D .glb/.gltf files in assets/skybox/
+  app.get('/api/assets/skybox-presets', async (_request, reply) => {
+    const skyboxDir = await resolveSkyboxDir();
+    if (!skyboxDir) {
+      return reply.send({ items: [] as SkyboxPresetItem[] });
+    }
+    try {
+      const entries = await fs.readdir(skyboxDir, { withFileTypes: true });
+      const items: SkyboxPresetItem[] = entries
+        .filter((e) => e.isFile() && !e.name.startsWith('.') && isSupportedSkyboxFilename(e.name))
+        .map((e) => ({
+          id: e.name,
+          filename: e.name,
+          kind: isSkyboxModelFilename(e.name) ? ('gltf' as const) : ('image' as const),
+          label: formatSkyboxFilenameToLabel(e.name),
+        }))
+        .sort((a, b) => a.label.localeCompare(b.label, undefined, { sensitivity: 'base' }));
+      return reply.send({ items });
+    } catch {
+      return reply.send({ items: [] as SkyboxPresetItem[] });
+    }
+  });
+
+  // Serves a single skybox preset image or .glb/.gltf file from assets/skybox/ with strict path validation
+  app.get<{ Params: { id: string } }>('/api/assets/skybox-presets/:id', async (request, reply) => {
+    const rawParam = request.params.id;
+    const safeName = path.basename(rawParam);
+    if (!safeName || safeName !== rawParam || safeName.startsWith('.') || safeName.includes('..')) {
+      return reply.status(400).send({ error: 'Invalid skybox preset filename' });
+    }
+
+    const skyboxDir = await resolveSkyboxDir();
+    if (!skyboxDir) {
+      return reply.status(404).send({ error: 'Skybox directory not found' });
+    }
+
+    let resolvedFilename: string | null = isSupportedSkyboxFilename(safeName) ? safeName : null;
+    if (!resolvedFilename) {
+      // Optional stem fallback for legacy configs without file extension
+      try {
+        const entries = await fs.readdir(skyboxDir);
+        const match = entries.find(
+          (name) =>
+            !name.startsWith('.') &&
+            isSupportedSkyboxFilename(name) &&
+            name.replace(/\.[^.]+$/, '') === safeName,
+        );
+        if (match) resolvedFilename = match;
+      } catch {
+        // Ignore directory read error
+      }
+    }
+
+    if (!resolvedFilename) {
+      return reply.status(404).send({ error: 'Skybox preset not found' });
+    }
+
+    const fullPath = path.resolve(skyboxDir, resolvedFilename);
+    if (!fullPath.startsWith(skyboxDir + path.sep)) {
+      return reply.status(400).send({ error: 'Invalid skybox preset path' });
+    }
+
+    try {
+      const buffer = await fs.readFile(fullPath);
+      return reply
+        .header('Content-Type', getSkyboxMimeType(resolvedFilename))
+        .header('Content-Length', String(buffer.byteLength))
+        .header('Cache-Control', 'public, max-age=3600')
+        .send(buffer);
+    } catch {
+      return reply.status(404).send({ error: 'Skybox preset file missing' });
+    }
+  });
 }

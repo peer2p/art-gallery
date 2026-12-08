@@ -217,6 +217,16 @@ export const windowStyleSchema = z.enum([
   'arched_salon',
   'skyline_terrace',
 ]);
+export const windowGlazingSchema = z.enum([
+  'auto',
+  'clear_skybox',
+  'frosted_emissive',
+  'motif_daylight',
+  'motif_landscape',
+  'motif_skyline',
+]);
+export const skyboxPresetSchema = z.string().trim().min(1).max(200);
+export const skyboxAssetKindSchema = z.enum(['image', 'gltf']);
 export const trackStyleSchema = z.enum(['wall_wash', 'perimeter_loop', 'recessed_slot', 'suspended_cable']);
 export const shadowQualitySchema = z.enum(['low', 'medium', 'high', 'ultra']);
 
@@ -269,6 +279,11 @@ export const proceduralGalleryConfigSchema = z.object({
   columnStyle: columnStyleSchema.optional(),
   portalFrameStyle: portalFrameStyleSchema.optional(),
   windowStyle: windowStyleSchema.optional(),
+  windowGlazing: windowGlazingSchema.optional(),
+  skyboxPreset: skyboxPresetSchema.optional(),
+  skyboxAssetId: uuidSchema.nullable().optional(),
+  skyboxAssetKind: skyboxAssetKindSchema.nullable().optional(),
+  skyboxRotationDeg: z.number().min(0).max(360).optional(),
   accentWallColor: hexColorSchema.nullable().optional(),
   partitionEdgeColor: hexColorSchema.nullable().optional(),
   upperCoveHeightMeters: z.number().min(0).max(3).optional(),
@@ -804,6 +819,8 @@ export type ColumnStyle = z.infer<typeof columnStyleSchema>;
 export type SkirtingStyle = z.infer<typeof skirtingStyleSchema>;
 export type PortalFrameStyle = z.infer<typeof portalFrameStyleSchema>;
 export type WindowStyle = z.infer<typeof windowStyleSchema>;
+export type WindowGlazing = z.infer<typeof windowGlazingSchema>;
+export type SkyboxPreset = z.infer<typeof skyboxPresetSchema>;
 export type TrackStyle = z.infer<typeof trackStyleSchema>;
 export type ShadowQuality = z.infer<typeof shadowQualitySchema>;
 export type ProceduralGalleryConfig = z.infer<typeof proceduralGalleryConfigSchema>;

@@ -246,6 +246,19 @@ export interface TranslationDictionary {
   'backoffice.galleries.windowStylePanoramicLandscape': string;
   'backoffice.galleries.windowStyleArchedSalon': string;
   'backoffice.galleries.windowStyleSkylineTerrace': string;
+  'backoffice.galleries.windowGlazing': string;
+  'backoffice.galleries.windowGlazingAuto': string;
+  'backoffice.galleries.windowGlazingClearSkybox': string;
+  'backoffice.galleries.windowGlazingFrostedEmissive': string;
+  'backoffice.galleries.windowGlazingMotifDaylight': string;
+  'backoffice.galleries.windowGlazingMotifLandscape': string;
+  'backoffice.galleries.windowGlazingMotifSkyline': string;
+  'backoffice.galleries.skyboxSub': string;
+  'backoffice.galleries.skyboxPreset': string;
+  'backoffice.galleries.skyboxPresetNone': string;
+  'backoffice.galleries.skyboxCustomFile': string;
+  'backoffice.galleries.skyboxClearCustom': string;
+  'backoffice.galleries.skyboxRotationDeg': string;
   'backoffice.galleries.woodenSideDecks': string;
   'backoffice.galleries.accentWallColor': string;
   'backoffice.galleries.partitionEdgeColor': string;
@@ -1688,6 +1701,7 @@ export interface TranslationDictionary {
   'backoffice.meshEditor.contextSculpture': string;
   'backoffice.meshEditor.contextDecoration': string;
   'backoffice.meshEditor.contextGallery': string;
+  'backoffice.meshEditor.contextSkybox': string;
   'backoffice.meshEditor.titleEdit': string;
   'backoffice.meshEditor.titleCreate': string;
   'backoffice.meshEditor.modeEditHint': string;
@@ -1702,6 +1716,7 @@ export interface TranslationDictionary {
   'backoffice.meshEditor.defaultNameSculpture': string;
   'backoffice.meshEditor.defaultNameDecoration': string;
   'backoffice.meshEditor.defaultNameGallery': string;
+  'backoffice.meshEditor.defaultNameSkybox': string;
 }
 
 export type TranslationKey = keyof TranslationDictionary;

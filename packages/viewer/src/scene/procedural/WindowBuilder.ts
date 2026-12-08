@@ -11,11 +11,12 @@ import {
   VertexBuffer,
   VertexData,
 } from '@babylonjs/core';
-import type { WindowStyle } from '@art-gallery/shared';
+import type { WindowGlazing, WindowStyle } from '@art-gallery/shared';
 import earcut from 'earcut';
 import type { RoomRect, WallSegment } from './FloorPlanGenerator.js';
 
 export type ActiveWindowStyle = Exclude<WindowStyle, 'none'>;
+export type ResolvedWindowGlazing = Exclude<WindowGlazing, 'auto'>;
 
 export interface WindowOpeningRect {
   /** Local X center along wall (-wall.length/2 .. +wall.length/2) */
@@ -41,6 +42,8 @@ export interface WindowBuildContext {
   skyMat: PBRMaterial;
   skirtingH: number;
   upperCoveH: number;
+  windowGlazing?: WindowGlazing;
+  hasSkybox?: boolean;
   scene: Scene;
   wallMeshes: AbstractMesh[];
   shadowCasters: AbstractMesh[];
@@ -48,6 +51,56 @@ export interface WindowBuildContext {
 }
 
 const ARCH_SEGMENTS = 24;
+
+/**
+ * Resolves the effective glazing mode for a window from the configured glazing option,
+ * window architecture style, and whether a gallery skybox is currently active.
+ */
+export function resolveEffectiveWindowGlazing(
+  style: ActiveWindowStyle,
+  configuredGlazing: WindowGlazing | undefined,
+  hasSkybox: boolean,
+): ResolvedWindowGlazing {
+  if (configuredGlazing === 'clear_skybox') {
+    return hasSkybox ? 'clear_skybox' : 'motif_daylight';
+  }
+  if (
+    configuredGlazing === 'frosted_emissive' ||
+    configuredGlazing === 'motif_daylight' ||
+    configuredGlazing === 'motif_landscape' ||
+    configuredGlazing === 'motif_skyline'
+  ) {
+    return configuredGlazing;
+  }
+  // 'auto' or undefined: clear skybox view whenever a skybox is active, otherwise style-matched motif
+  if (hasSkybox) return 'clear_skybox';
+  if (style === 'panoramic_landscape') return 'motif_landscape';
+  if (style === 'skyline_terrace') return 'motif_skyline';
+  return 'motif_daylight';
+}
+
+/**
+ * Checks that the exterior side of a wall segment does not border another room or corridor,
+ * ensuring transparent windows always face the open exterior skybox.
+ */
+export function isExteriorWall(wall: WallSegment, rooms: RoomRect[]): boolean {
+  const probeDist = wall.thickness / 2 + 0.6;
+  const probeX = wall.centerX - wall.normalX * probeDist;
+  const probeZ = wall.centerZ - wall.normalZ * probeDist;
+  for (const r of rooms) {
+    if (r.id === wall.roomId) continue;
+    const margin = 0.25;
+    if (
+      probeX >= r.centerX - r.width / 2 - margin &&
+      probeX <= r.centerX + r.width / 2 + margin &&
+      probeZ >= r.centerZ - r.depth / 2 - margin &&
+      probeZ <= r.centerZ + r.depth / 2 + margin
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
 
 /**
  * Selects one solid non-portal exterior wall per hall and computes the exact
@@ -70,6 +123,7 @@ export function planWallWindows(
     if (wall.id.includes('_left') || wall.id.includes('_right') || wall.id.includes('_lintel')) continue;
     const room = rooms.find((r) => r.id === wall.roomId && r.kind === 'hall');
     if (!room || wall.length < 4) continue;
+    if (!isExteriorWall(wall, rooms)) continue;
 
     const openings = computeOpeningsForWall(wall, windowStyle, skirtingH, upperCoveH);
     if (openings.length === 0) continue;
@@ -594,13 +648,49 @@ export function buildRecessedWindows(
   glassMat.clearCoat.intensity = 0.85;
   glassMat.clearCoat.roughness = 0.04;
 
+  const clearSkyboxGlassMat = new PBRMaterial('pbr_window_glass_clear_skybox', scene);
+  clearSkyboxGlassMat.albedoColor = Color3.FromHexString('#e8f4fd');
+  clearSkyboxGlassMat.roughness = 0.06;
+  clearSkyboxGlassMat.metallic = 0.04;
+  clearSkyboxGlassMat.alpha = 0.08;
+  clearSkyboxGlassMat.transparencyMode = PBRMaterial.PBRMATERIAL_ALPHABLEND;
+  clearSkyboxGlassMat.backFaceCulling = false;
+  clearSkyboxGlassMat.clearCoat.isEnabled = true;
+  clearSkyboxGlassMat.clearCoat.intensity = 0.32;
+  clearSkyboxGlassMat.clearCoat.roughness = 0.06;
+
+  const frostedGlassMat = new PBRMaterial('pbr_window_glass_frosted', scene);
+  frostedGlassMat.albedoColor = Color3.FromHexString('#eef4fa');
+  frostedGlassMat.emissiveColor = Color3.FromHexString('#dce9f7').scale(0.72);
+  frostedGlassMat.roughness = 0.42;
+  frostedGlassMat.metallic = 0.02;
+  frostedGlassMat.clearCoat.isEnabled = true;
+  frostedGlassMat.clearCoat.intensity = 0.32;
+  frostedGlassMat.clearCoat.roughness = 0.25;
+
   const handrailMat = new PBRMaterial('pbr_window_handrail', scene);
   handrailMat.albedoColor = Color3.FromHexString('#a3a8b0');
   handrailMat.roughness = 0.26;
   handrailMat.metallic = 0.82;
 
+  const resolveBackdropMat = (glazing: ResolvedWindowGlazing, wallId: string): PBRMaterial | null => {
+    if (glazing === 'clear_skybox' || glazing === 'frosted_emissive') return null;
+    if (glazing === 'motif_landscape') return createPanoramicLandscapeMaterial(`pbr_panoramic_landscape_${wallId}`, scene);
+    if (glazing === 'motif_skyline') return createSkylineBackdropMaterial(`pbr_skyline_${wallId}`, scene);
+    return createDaylightSkyBackdropMaterial(`pbr_win_sky_${wallId}`, scene);
+  };
+
+  const resolvePaneGlassMat = (glazing: ResolvedWindowGlazing): PBRMaterial => {
+    if (glazing === 'clear_skybox') return clearSkyboxGlassMat;
+    if (glazing === 'frosted_emissive') return frostedGlassMat;
+    return glassMat;
+  };
+
   for (const plan of windowPlans.values()) {
     const { wall, style, openings } = plan;
+    const effectiveGlazing = resolveEffectiveWindowGlazing(style, ctx.windowGlazing, Boolean(ctx.hasSkybox));
+    const activeGlassMat = resolvePaneGlassMat(effectiveGlazing);
+    const activeBackdropMat = resolveBackdropMat(effectiveGlazing, wall.id);
     const halfT = wall.thickness / 2;
 
     // Consistent recess depth inside the wall thickness:
@@ -763,7 +853,6 @@ export function buildRecessedWindows(
     };
 
     if (style === 'industrial_end_window') {
-      const skyBackdropMat = createDaylightSkyBackdropMaterial(`pbr_win_sky_${wall.id}`, scene);
       const op = openings[0];
       const h = op.topY - op.bottomY;
       const cy = (op.bottomY + op.topY) / 2;
@@ -824,8 +913,10 @@ export function buildRecessedWindows(
         addLocalBox(frameParts, `window_ind_vent_r_${wall.id}_${vc}`, sashT, insetH - sashT * 2, 0.028, vx + insetW / 2 - sashT / 2, ventY, frameZ + 0.006);
       }
 
-      addInwardPlane(`window_ind_glass_${wall.id}`, innerW, innerH, op.centerX, cy, glassZ, glassMat, true);
-      addInwardPlane(`window_ind_backdrop_${wall.id}`, op.width + 0.02, h + 0.02, op.centerX, cy, backdropZ, skyBackdropMat);
+      addInwardPlane(`window_ind_glass_${wall.id}`, innerW, innerH, op.centerX, cy, glassZ, activeGlassMat, true);
+      if (activeBackdropMat) {
+        addInwardPlane(`window_ind_backdrop_${wall.id}`, op.width + 0.02, h + 0.02, op.centerX, cy, backdropZ, activeBackdropMat);
+      }
 
       mergeWindowParts(frameParts, `window_ind_frame_${wall.id}`, darkMetalMat, allMeshes, {
         castShadow: true,
@@ -836,7 +927,6 @@ export function buildRecessedWindows(
         receiveShadows: true,
       });
     } else if (style === 'corner_slit') {
-      const skyBackdropMat = createDaylightSkyBackdropMaterial(`pbr_win_slit_sky_${wall.id}`, scene);
       const op = openings[0];
       const h = op.topY - op.bottomY;
       const cy = (op.bottomY + op.topY) / 2;
@@ -873,8 +963,10 @@ export function buildRecessedWindows(
         );
       }
 
-      addInwardPlane(`window_slit_glass_${wall.id}`, innerW, innerH, op.centerX, op.bottomY + 0.04 + innerH / 2, glassZ, glassMat, true);
-      addInwardPlane(`window_slit_backdrop_${wall.id}`, op.width + 0.02, h + 0.02, op.centerX, cy, backdropZ, skyBackdropMat);
+      addInwardPlane(`window_slit_glass_${wall.id}`, innerW, innerH, op.centerX, op.bottomY + 0.04 + innerH / 2, glassZ, activeGlassMat, true);
+      if (activeBackdropMat) {
+        addInwardPlane(`window_slit_backdrop_${wall.id}`, op.width + 0.02, h + 0.02, op.centerX, cy, backdropZ, activeBackdropMat);
+      }
 
       mergeWindowParts(frameParts, `window_slit_frame_${wall.id}`, darkMetalMat, allMeshes, {
         castShadow: true,
@@ -885,7 +977,6 @@ export function buildRecessedWindows(
         receiveShadows: true,
       });
     } else if (style === 'low_ribbon') {
-      const skyBackdropMat = createDaylightSkyBackdropMaterial(`pbr_win_ribbon_sky_${wall.id}`, scene);
       const op = openings[0];
       const h = op.topY - op.bottomY;
       const cy = (op.bottomY + op.topY) / 2;
@@ -912,8 +1003,10 @@ export function buildRecessedWindows(
         );
       }
 
-      addInwardPlane(`window_ribbon_glass_${wall.id}`, innerW, innerH, op.centerX, cy, glassZ, glassMat, true);
-      addInwardPlane(`window_ribbon_backdrop_${wall.id}`, op.width + 0.02, h + 0.02, op.centerX, cy, backdropZ, skyBackdropMat);
+      addInwardPlane(`window_ribbon_glass_${wall.id}`, innerW, innerH, op.centerX, cy, glassZ, activeGlassMat, true);
+      if (activeBackdropMat) {
+        addInwardPlane(`window_ribbon_backdrop_${wall.id}`, op.width + 0.02, h + 0.02, op.centerX, cy, backdropZ, activeBackdropMat);
+      }
 
       mergeWindowParts(frameParts, `window_ribbon_frame_${wall.id}`, darkMetalMat, allMeshes, {
         castShadow: true,
@@ -924,7 +1017,6 @@ export function buildRecessedWindows(
         receiveShadows: true,
       });
     } else if (style === 'panoramic_landscape') {
-      const landscapeMat = createPanoramicLandscapeMaterial(`pbr_panoramic_landscape_${wall.id}`, scene);
       const op = openings[0];
       const h = op.topY - op.bottomY;
       const cy = (op.bottomY + op.topY) / 2;
@@ -952,8 +1044,10 @@ export function buildRecessedWindows(
         );
       }
 
-      addInwardPlane(`window_panoramic_glass_${wall.id}`, innerW, innerH, op.centerX, cy, glassZ, glassMat, true);
-      addInwardPlane(`window_panoramic_backdrop_${wall.id}`, op.width + 0.02, h + 0.02, op.centerX, cy, backdropZ, landscapeMat);
+      addInwardPlane(`window_panoramic_glass_${wall.id}`, innerW, innerH, op.centerX, cy, glassZ, activeGlassMat, true);
+      if (activeBackdropMat) {
+        addInwardPlane(`window_panoramic_backdrop_${wall.id}`, op.width + 0.02, h + 0.02, op.centerX, cy, backdropZ, activeBackdropMat);
+      }
 
       mergeWindowParts(frameParts, `window_panoramic_frame_${wall.id}`, bronzeMetalMat, allMeshes, {
         castShadow: true,
@@ -964,8 +1058,6 @@ export function buildRecessedWindows(
         receiveShadows: true,
       });
     } else if (style === 'arched_salon') {
-      const skyBackdropMat = createDaylightSkyBackdropMaterial(`pbr_arched_sky_${wall.id}`, scene);
-
       openings.forEach((op, idx) => {
         const r = op.width / 2;
         const rectH = op.topY - op.bottomY;
@@ -1093,7 +1185,7 @@ export function buildRecessedWindows(
           );
         }
 
-        // Front-facing (+Z) reflective glazing: rectangular lower pane + semicircular arch disc
+        // Front-facing (+Z) glazing: rectangular lower pane + semicircular arch disc
         addInwardPlane(
           `window_arched_glass_rect_${wall.id}_${idx}`,
           op.width - frameW,
@@ -1101,7 +1193,7 @@ export function buildRecessedWindows(
           op.centerX,
           op.bottomY + frameW / 2 + (rectH - frameW / 2) / 2,
           glassZ,
-          glassMat,
+          activeGlassMat,
           true,
         );
         addInwardArchDisc(
@@ -1110,28 +1202,30 @@ export function buildRecessedWindows(
           op.centerX,
           op.topY,
           glassZ,
-          glassMat,
+          activeGlassMat,
           false,
         );
 
-        // Front-facing (+Z) parallax-recessed daylight sky backdrop
-        addInwardPlane(
-          `window_arched_backdrop_rect_${wall.id}_${idx}`,
-          op.width + 0.02,
-          rectH + 0.02,
-          op.centerX,
-          op.bottomY + rectH / 2,
-          backdropZ,
-          skyBackdropMat,
-        );
-        addInwardArchDisc(
-          `window_arched_backdrop_arch_${wall.id}_${idx}`,
-          r + 0.015,
-          op.centerX,
-          op.topY,
-          backdropZ,
-          skyBackdropMat,
-        );
+        // Front-facing (+Z) parallax-recessed motif backdrop (omitted for clear_skybox & frosted_emissive)
+        if (activeBackdropMat) {
+          addInwardPlane(
+            `window_arched_backdrop_rect_${wall.id}_${idx}`,
+            op.width + 0.02,
+            rectH + 0.02,
+            op.centerX,
+            op.bottomY + rectH / 2,
+            backdropZ,
+            activeBackdropMat,
+          );
+          addInwardArchDisc(
+            `window_arched_backdrop_arch_${wall.id}_${idx}`,
+            r + 0.015,
+            op.centerX,
+            op.topY,
+            backdropZ,
+            activeBackdropMat,
+          );
+        }
       });
 
       mergeWindowParts(frameParts, `window_arched_frame_${wall.id}`, salonWoodMat, allMeshes, {
@@ -1143,7 +1237,6 @@ export function buildRecessedWindows(
         receiveShadows: true,
       });
     } else if (style === 'skyline_terrace') {
-      const skylineMat = createSkylineBackdropMaterial(`pbr_skyline_${wall.id}`, scene);
       const op = openings[0];
       const h = op.topY - op.bottomY;
       const cy = (op.bottomY + op.topY) / 2;
@@ -1231,8 +1324,10 @@ export function buildRecessedWindows(
         glassMat,
       );
 
-      addInwardPlane(`window_skyline_glass_${wall.id}`, innerW, innerH, op.centerX, cy, glassZ, glassMat, true);
-      addInwardPlane(`window_skyline_backdrop_${wall.id}`, op.width + 0.02, h + 0.02, op.centerX, cy, backdropZ, skylineMat);
+      addInwardPlane(`window_skyline_glass_${wall.id}`, innerW, innerH, op.centerX, cy, glassZ, activeGlassMat, true);
+      if (activeBackdropMat) {
+        addInwardPlane(`window_skyline_backdrop_${wall.id}`, op.width + 0.02, h + 0.02, op.centerX, cy, backdropZ, activeBackdropMat);
+      }
 
       mergeWindowParts(frameParts, `window_skyline_frame_${wall.id}`, darkMetalMat, allMeshes, {
         castShadow: true,

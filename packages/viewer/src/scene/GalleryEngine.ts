@@ -781,7 +781,9 @@ export class GalleryEngine {
       this.wallMeshes = built.wallMeshes;
       for (const mesh of built.allMeshes) {
         mesh.computeWorldMatrix(true);
-        mesh.freezeWorldMatrix();
+        if (!mesh.infiniteDistance) {
+          mesh.freezeWorldMatrix();
+        }
       }
       this.lightingRig = buildLightingRig(plan, roomConfig, built.shadowCasters, this.camera, this.scene);
       defaultSpawn = plan.spawnPosition;

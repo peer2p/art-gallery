@@ -2,7 +2,7 @@ import { renderIcon, type Translator } from '@art-gallery/shared';
 import type { MeshEditorElement } from 'mesheditor';
 import { showToast } from './toast.js';
 
-export type MeshEditorContextKind = 'sculpture' | 'decoration' | 'gallery';
+export type MeshEditorContextKind = 'sculpture' | 'decoration' | 'gallery' | 'skybox';
 export type MeshEditorMode = 'create' | 'edit';
 
 export interface OpenMeshEditorOverlayOptions {
@@ -118,12 +118,14 @@ export async function detectModelExtension(blob: Blob, contentType?: string | nu
 export function getMeshEditorContextLabel(contextKind: MeshEditorContextKind, t: Translator): string {
   if (contextKind === 'sculpture') return t('backoffice.meshEditor.contextSculpture');
   if (contextKind === 'decoration') return t('backoffice.meshEditor.contextDecoration');
+  if (contextKind === 'skybox') return t('backoffice.meshEditor.contextSkybox');
   return t('backoffice.meshEditor.contextGallery');
 }
 
 export function getMeshEditorDefaultName(contextKind: MeshEditorContextKind, t: Translator): string {
   if (contextKind === 'sculpture') return t('backoffice.meshEditor.defaultNameSculpture');
   if (contextKind === 'decoration') return t('backoffice.meshEditor.defaultNameDecoration');
+  if (contextKind === 'skybox') return t('backoffice.meshEditor.defaultNameSkybox');
   return t('backoffice.meshEditor.defaultNameGallery');
 }
 

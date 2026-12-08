@@ -7,6 +7,8 @@ import type {
   InstanceInspectResponse,
 } from '@art-gallery/shared';
 
+import type { SkyboxPresetItem } from '@art-gallery/shared';
+
 export interface ApiEntity {
   id: string;
   [key: string]: unknown;
@@ -110,6 +112,9 @@ export const api = {
       { method: 'POST', body: JSON.stringify(payload) },
     ),
   logout: () => request<{ authenticated: false }>('/api/auth/logout', { method: 'POST', body: '{}' }),
+
+  listSkyboxPresets: () =>
+    request<{ items: SkyboxPresetItem[] }>('/api/assets/skybox-presets').then((r) => r.items ?? []),
 
   listPage: <T = ApiEntity>(resource: string, opts: ListQueryOptions = {}) => {
     const params = new URLSearchParams();

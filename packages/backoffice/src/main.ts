@@ -4,9 +4,11 @@ import {
   createTranslator,
   detectBrowserLocale,
   formatRichTextHtml,
+  formatSkyboxFilenameToLabel,
   GALLERY_ARCHITECTURAL_PRESETS,
   getGalleryArchitecturalPreset,
   initGlobalTooltips,
+  isSkyboxModelFilename,
   renderAlert,
   renderEntityIcon,
   renderIcon,
@@ -15,6 +17,7 @@ import {
   type ArtistLink,
   type MaterialConfig,
   type ProceduralGalleryConfig,
+  type SkyboxPresetItem,
   type TourOrderMode,
   type TranslationKey,
   type UserRole,
@@ -400,6 +403,7 @@ async function mountSection(main: HTMLElement, route: BackofficeRoute, token: nu
         artworksList: [],
         decorationsList: [],
         texturesList: [],
+        skyboxPresets: [] as SkyboxPresetItem[],
       };
 
       const rerenderGallerist = () => {
@@ -463,6 +467,7 @@ async function mountSection(main: HTMLElement, route: BackofficeRoute, token: nu
       artworksList,
       decorationsList,
       texturesList,
+      skyboxPresets,
     ] = await activityTracker.track(t('backoffice.status.loading'), () =>
       Promise.all([
         controller.loadInitial(),
@@ -473,12 +478,13 @@ async function mountSection(main: HTMLElement, route: BackofficeRoute, token: nu
         section === 'exhibitions' ? api.listAll('artworks') : Promise.resolve([]),
         section === 'galleries' || section === 'exhibitions' ? api.listAll('decorations') : Promise.resolve([]),
         section === 'galleries' || section === 'frames' ? api.listAll('textures') : Promise.resolve([]),
+        section === 'galleries' ? api.listSkyboxPresets().catch(() => [] as SkyboxPresetItem[]) : Promise.resolve([] as SkyboxPresetItem[]),
       ]),
     );
 
     if (token !== navigationToken) return;
 
-    const refs = { galleriesList, artistsList, framesList, pedestalsList, artworksList, decorationsList, texturesList };
+    const refs = { galleriesList, artistsList, framesList, pedestalsList, artworksList, decorationsList, texturesList, skyboxPresets };
 
     const openExhibitionEditor = (ex: ApiEntity, gallery: ApiEntity) => {
       activeObserver?.disconnect();
@@ -902,6 +908,108 @@ async function mountSection(main: HTMLElement, route: BackofficeRoute, token: nu
             launchMeshEditor(hasExistingModel() ? 'edit' : 'create');
           });
         });
+
+        // Dedicated Mesh Editor slot for 3D .glb/.gltf skybox models on the galleries form
+        if (section === 'galleries') {
+          const skyboxActions = main.querySelector<HTMLElement>('[data-mesh-editor-actions="skybox"]');
+          const skyboxInput = main.querySelector<HTMLInputElement>('input[name="skyboxFile"]');
+          const skyboxPresetSelect = main.querySelector<HTMLSelectElement>('select[name="skyboxPreset"]');
+
+          const getSkyboxServerModelUrl = (): string | null => {
+            const procCfg = (selected?.proceduralConfig ?? {}) as Record<string, unknown>;
+            if (procCfg.skyboxAssetId && procCfg.skyboxAssetKind === 'gltf') {
+              return `/api/assets/${String(procCfg.skyboxAssetId)}/file`;
+            }
+            const presetVal = skyboxPresetSelect?.value || String(procCfg.skyboxPreset ?? 'none');
+            if (presetVal && presetVal !== 'none' && isSkyboxModelFilename(presetVal)) {
+              return `/api/assets/skybox-presets/${encodeURIComponent(presetVal)}`;
+            }
+            return null;
+          };
+
+          const getStagedSkyboxModelFile = (): File | null => {
+            const f = skyboxInput?.files?.[0] ?? null;
+            return f && isSkyboxModelFilename(f.name) ? f : null;
+          };
+
+          const hasExistingSkyboxModel = (): boolean =>
+            Boolean(getStagedSkyboxModelFile() || getSkyboxServerModelUrl());
+
+          const syncSkyboxActions = () => {
+            syncMeshEditorActionButtons(skyboxActions, hasExistingSkyboxModel(), t);
+          };
+
+          skyboxInput?.addEventListener('change', syncSkyboxActions);
+          skyboxPresetSelect?.addEventListener('change', syncSkyboxActions);
+
+          const launchSkyboxMeshEditor = (requestedMode: MeshEditorMode) => {
+            const nameInput = main.querySelector<HTMLInputElement>('input[name="name"]');
+            const entityName =
+              nameInput?.value.trim() || String(selected?.name ?? '').trim() || undefined;
+            const stagedFile = requestedMode === 'edit' ? getStagedSkyboxModelFile() : null;
+            const serverUrl = requestedMode === 'edit' && !stagedFile ? getSkyboxServerModelUrl() : null;
+            const effectiveMode: MeshEditorMode =
+              requestedMode === 'edit' && (stagedFile || serverUrl) ? 'edit' : 'create';
+
+            openMeshEditorOverlay({
+              contextKind: 'skybox',
+              mode: effectiveMode,
+              entityName,
+              sourceFile: stagedFile,
+              sourceUrl: serverUrl,
+              t,
+              onSave: async (file) => {
+                if (selected) {
+                  await activityTracker.track(
+                    t('backoffice.meshEditor.saving'),
+                    async () => {
+                      const uploaded = await api.uploadAsset(file, 'model_gltf');
+                      const existingProc = (selected.proceduralConfig ?? {}) as Record<string, unknown>;
+                      const updated = await api.update('galleries', selected.id, {
+                        proceduralConfig: {
+                          ...existingProc,
+                          skyboxAssetId: uploaded.id,
+                          skyboxAssetKind: 'gltf',
+                        },
+                      });
+                      Object.assign(selected, updated);
+                      const idx = controller.items.findIndex((item) => item.id === selected.id);
+                      if (idx !== -1) {
+                        controller.items[idx] = { ...controller.items[idx], ...updated };
+                      }
+                      if (skyboxInput) {
+                        skyboxInput.value = '';
+                        skyboxInput.dispatchEvent(new Event('change', { bubbles: true }));
+                      }
+                      syncSkyboxActions();
+                    },
+                    {
+                      successMessage: t('backoffice.meshEditor.savedPersisted'),
+                      formatError: (err) => t('backoffice.meshEditor.saveError', { details: String(err) }),
+                    },
+                  );
+                  return;
+                }
+
+                if (skyboxInput) {
+                  assignFileToDropzoneInput(skyboxInput, file);
+                }
+                syncSkyboxActions();
+                showToast({
+                  variant: 'success',
+                  message: t('backoffice.meshEditor.savedStaged', { filename: file.name }),
+                });
+              },
+            });
+          };
+
+          skyboxActions?.querySelectorAll<HTMLButtonElement>('[data-mesh-editor-open]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+              const mode = btn.dataset.meshEditorOpen === 'edit' ? 'edit' : 'create';
+              launchSkyboxMeshEditor(mode);
+            });
+          });
+        }
       }
 
       const handleCloseForm = () => {
@@ -1413,6 +1521,7 @@ function renderMasterForm(
     pedestalsList: ApiEntity[];
     decorationsList: ApiEntity[];
     texturesList: ApiEntity[];
+    skyboxPresets: SkyboxPresetItem[];
   },
 ): string {
   const isEdit = Boolean(selected);
@@ -1626,6 +1735,26 @@ function renderMasterForm(
     const columnStyle = String(proc.columnStyle ?? 'none');
     const portalFrameStyle = String(proc.portalFrameStyle ?? 'frameless');
     const windowStyle = String(proc.windowStyle ?? 'none');
+    const windowGlazing = String(proc.windowGlazing ?? 'auto');
+    const skyboxPreset = String(proc.skyboxPreset ?? 'none');
+    const skyboxAssetId = typeof proc.skyboxAssetId === 'string' && proc.skyboxAssetId ? proc.skyboxAssetId : null;
+    const skyboxAssetKind = proc.skyboxAssetKind === 'gltf' ? 'gltf' : 'image';
+    const skyboxRotationDeg = Number(proc.skyboxRotationDeg ?? 0);
+    const hasExistingSkyboxModel =
+      Boolean(skyboxAssetId && skyboxAssetKind === 'gltf') ||
+      (skyboxPreset !== 'none' && isSkyboxModelFilename(skyboxPreset));
+    const skyboxPresetOptions: SkyboxPresetItem[] = [...refs.skyboxPresets];
+    if (
+      skyboxPreset !== 'none' &&
+      !skyboxPresetOptions.some((item) => item.id === skyboxPreset)
+    ) {
+      skyboxPresetOptions.unshift({
+        id: skyboxPreset,
+        filename: skyboxPreset,
+        kind: isSkyboxModelFilename(skyboxPreset) ? 'gltf' : 'image',
+        label: formatSkyboxFilenameToLabel(skyboxPreset),
+      });
+    }
     const shadowQuality = String(proc.shadowQuality ?? 'high');
     const accentWallColor = typeof proc.accentWallColor === 'string' && proc.accentWallColor ? proc.accentWallColor : null;
     const partitionEdgeColor = typeof proc.partitionEdgeColor === 'string' && proc.partitionEdgeColor ? proc.partitionEdgeColor : null;
@@ -1748,6 +1877,16 @@ function renderMasterForm(
                 <option value="skyline_terrace" ${windowStyle === 'skyline_terrace' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.windowStyleSkylineTerrace'))}</option>
               </select>
             </div>
+            <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.windowGlazing'))}</label>
+              <select name="windowGlazing">
+                <option value="auto" ${windowGlazing === 'auto' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.windowGlazingAuto'))}</option>
+                <option value="clear_skybox" ${windowGlazing === 'clear_skybox' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.windowGlazingClearSkybox'))}</option>
+                <option value="frosted_emissive" ${windowGlazing === 'frosted_emissive' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.windowGlazingFrostedEmissive'))}</option>
+                <option value="motif_daylight" ${windowGlazing === 'motif_daylight' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.windowGlazingMotifDaylight'))}</option>
+                <option value="motif_landscape" ${windowGlazing === 'motif_landscape' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.windowGlazingMotifLandscape'))}</option>
+                <option value="motif_skyline" ${windowGlazing === 'motif_skyline' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.windowGlazingMotifSkyline'))}</option>
+              </select>
+            </div>
             <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.columnStyle'))}</label>
               <select name="columnStyle">
                 <option value="none" ${columnStyle === 'none' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.columnStyleNone'))}</option>
@@ -1762,6 +1901,40 @@ function renderMasterForm(
                 <option value="wood_trim" ${portalFrameStyle === 'wood_trim' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.portalFrameWoodTrim'))}</option>
               </select>
             </div>
+          </div>
+
+          <div class="bo-subgroup-title">${escapeHtml(t('backoffice.galleries.skyboxSub'))}</div>
+          <div class="bo-row bo-row--2">
+            <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.skyboxPreset'))}</label>
+              <select name="skyboxPreset">
+                <option value="none" ${skyboxPreset === 'none' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.skyboxPresetNone'))}</option>
+                ${skyboxPresetOptions
+                  .map(
+                    (preset) =>
+                      `<option value="${escapeHtml(preset.id)}" ${skyboxPreset === preset.id ? 'selected' : ''}>${escapeHtml(
+                        preset.kind === 'gltf' ? `${preset.label} (3D)` : preset.label,
+                      )}</option>`,
+                  )
+                  .join('')}
+              </select>
+            </div>
+            <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.skyboxRotationDeg'))}</label>
+              <input name="skyboxRotationDeg" type="number" min="0" max="360" step="1" value="${String(skyboxRotationDeg)}" />
+            </div>
+          </div>
+          <div class="bo-field" style="margin-top:8px;">
+            <label>${escapeHtml(t('backoffice.galleries.skyboxCustomFile'))}</label>
+            ${renderFileDropzone({ name: 'skyboxFile', accept: 'image/jpeg,image/png,image/webp,.glb,.gltf', t })}
+            ${renderMeshEditorActions({
+              slot: 'skybox',
+              hasExistingModel: hasExistingSkyboxModel,
+              t,
+            })}
+            ${
+              skyboxAssetId
+                ? `<label style="display:inline-flex;align-items:center;gap:6px;margin-top:6px;"><input name="clearSkyboxAsset" type="checkbox" /> ${escapeHtml(t('backoffice.galleries.skyboxClearCustom'))}</label>`
+                : ''
+            }
           </div>
 
           <div class="bo-subgroup-title">${escapeHtml(t('backoffice.galleries.skirtingCoveSub'))}</div>
@@ -3296,6 +3469,9 @@ function bindMasterFormEvents(
       setField('columnStyle', cfg.columnStyle ?? 'none');
       setField('portalFrameStyle', cfg.portalFrameStyle ?? 'frameless');
       setField('windowStyle', cfg.windowStyle ?? 'none');
+      setField('windowGlazing', cfg.windowGlazing ?? 'auto');
+      setField('skyboxPreset', cfg.skyboxPreset ?? 'none');
+      setField('skyboxRotationDeg', cfg.skyboxRotationDeg ?? 0);
       setField('skirtingStyle', cfg.skirtingStyle ?? 'flush');
       setField('skirtingHeightCm', cfg.skirtingHeightCm ?? 10);
       setColor('skirtingColor', cfg.skirtingColor ?? '#3f3f46');
@@ -3575,6 +3751,30 @@ async function buildFormPayload(
       modelAssetId = uploaded.id;
     }
 
+    const existingProc = (selected?.proceduralConfig ?? {}) as Record<string, unknown>;
+    const skyboxFile = fd.get('skyboxFile') as File | null;
+    const clearSkybox = fd.get('clearSkyboxAsset') === 'on';
+    let skyboxAssetId = clearSkybox
+      ? null
+      : typeof existingProc.skyboxAssetId === 'string' && existingProc.skyboxAssetId
+        ? existingProc.skyboxAssetId
+        : null;
+    let skyboxAssetKind: 'image' | 'gltf' | null = clearSkybox
+      ? null
+      : existingProc.skyboxAssetKind === 'gltf'
+        ? 'gltf'
+        : existingProc.skyboxAssetKind === 'image'
+          ? 'image'
+          : skyboxAssetId
+            ? 'image'
+            : null;
+    if (skyboxFile && skyboxFile.size > 0) {
+      const isGlb = isSkyboxModelFilename(skyboxFile.name);
+      const uploadedSkybox = await api.uploadAsset(skyboxFile, isGlb ? 'model_gltf' : 'texture');
+      skyboxAssetId = uploadedSkybox.id;
+      skyboxAssetKind = isGlb ? 'gltf' : 'image';
+    }
+
     const parseMatJson = (fieldName: string, fallback: MaterialConfig): MaterialConfig => {
       const raw = String(fd.get(fieldName) ?? '');
       try {
@@ -3637,6 +3837,11 @@ async function buildFormPayload(
         columnStyle: String(fd.get('columnStyle') || 'none'),
         portalFrameStyle: String(fd.get('portalFrameStyle') || 'frameless'),
         windowStyle: String(fd.get('windowStyle') || 'none'),
+        windowGlazing: String(fd.get('windowGlazing') || 'auto'),
+        skyboxPreset: String(fd.get('skyboxPreset') || 'none'),
+        skyboxAssetId,
+        skyboxAssetKind,
+        skyboxRotationDeg: Math.max(0, Math.min(360, Number(fd.get('skyboxRotationDeg') ?? 0))),
         skirtingStyle: String(fd.get('skirtingStyle') || 'flush'),
         skirtingHeightCm: Number(fd.get('skirtingHeightCm') ?? 10),
         skirtingColor: String(fd.get('skirtingColor') || '#3f3f46'),
@@ -3743,6 +3948,30 @@ async function buildFormPayload(
     if (file && file.size > 0) {
       const uploaded = await api.uploadAsset(file, 'model_gltf');
       modelAssetId = uploaded.id;
+    }
+
+    const existingProc = (selected?.proceduralConfig ?? {}) as Record<string, unknown>;
+    const skyboxFile = fd.get('skyboxFile') as File | null;
+    const clearSkybox = fd.get('clearSkyboxAsset') === 'on';
+    let skyboxAssetId = clearSkybox
+      ? null
+      : typeof existingProc.skyboxAssetId === 'string' && existingProc.skyboxAssetId
+        ? existingProc.skyboxAssetId
+        : null;
+    let skyboxAssetKind: 'image' | 'gltf' | null = clearSkybox
+      ? null
+      : existingProc.skyboxAssetKind === 'gltf'
+        ? 'gltf'
+        : existingProc.skyboxAssetKind === 'image'
+          ? 'image'
+          : skyboxAssetId
+            ? 'image'
+            : null;
+    if (skyboxFile && skyboxFile.size > 0) {
+      const isGlb = isSkyboxModelFilename(skyboxFile.name);
+      const uploadedSkybox = await api.uploadAsset(skyboxFile, isGlb ? 'model_gltf' : 'texture');
+      skyboxAssetId = uploadedSkybox.id;
+      skyboxAssetKind = isGlb ? 'gltf' : 'image';
     }
     const type = String(fd.get('type') || 'gltf');
     let textureAssetId = String(fd.get('textureAssetId') || '') || null;
