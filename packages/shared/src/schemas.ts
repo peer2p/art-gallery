@@ -35,12 +35,7 @@ export const floorPresetSchema = z.enum([
   'checkered_marble',
 ]);
 
-export const wallPresetSchema = z.enum([
-  'custom',
-  'plaster_matte',
-  'raw_concrete',
-  'painted_brick',
-]);
+export const wallPresetSchema = z.string().trim().min(1).max(200);
 
 export const materialConfigSchema = z.object({
   albedoColor: hexColorSchema.default('#ffffff'),
@@ -215,6 +210,9 @@ export const portalFrameStyleSchema = z.enum([
   'classical_cornice',
   'shadow_gap_reveal',
   'deep_portal_liner',
+  'altbau_ogee_miter',
+  'soft_curved_cove',
+  'fluted_pilaster_crown',
 ]);
 export const windowStyleSchema = z.enum([
   'none',
@@ -261,6 +259,7 @@ export const proceduralGalleryConfigSchema = z.object({
   ceilingStructureMaterial: materialConfigSchema.nullable().optional(),
   ceilingAccentMaterial: materialConfigSchema.nullable().optional(),
   portalFrameMaterial: materialConfigSchema.nullable().optional(),
+  columnMaterial: materialConfigSchema.nullable().optional(),
   lightingPreset: z
     .enum(['daylight', 'warm_museum', 'dramatic_spot', 'bright_white_cube'])
     .default('warm_museum'),

@@ -69,7 +69,7 @@ export const GALLERY_ARCHITECTURAL_PRESETS: readonly GalleryArchitecturalPreset[
         roughness: 0.88,
         metallic: 0,
         uvScale: 1,
-        wallPreset: 'plaster_matte',
+        wallPreset: 'plaster_matte.webp',
       },
       floorMaterial: {
         albedoColor: '#d8c9b4',
@@ -131,7 +131,7 @@ export const GALLERY_ARCHITECTURAL_PRESETS: readonly GalleryArchitecturalPreset[
         roughness: 0.86,
         metallic: 0,
         uvScale: 1,
-        wallPreset: 'plaster_matte',
+        wallPreset: 'plaster_matte.webp',
       },
       floorMaterial: {
         albedoColor: '#c4c7ca',
@@ -192,10 +192,10 @@ export const GALLERY_ARCHITECTURAL_PRESETS: readonly GalleryArchitecturalPreset[
         albedoColor: '#9c968d',
         roughness: 0.9,
         metallic: 0.02,
-        uvScale: 3,
-        uScale: 3,
-        vScale: 2,
-        wallPreset: 'raw_concrete',
+        uvScale: 1,
+        uScale: 1,
+        vScale: 1,
+        wallPreset: 'raw_concrete.webp',
       },
       floorMaterial: {
         albedoColor: '#a8a6a1',
@@ -257,7 +257,7 @@ export const GALLERY_ARCHITECTURAL_PRESETS: readonly GalleryArchitecturalPreset[
         roughness: 0.86,
         metallic: 0,
         uvScale: 1,
-        wallPreset: 'plaster_matte',
+        wallPreset: 'plaster_matte.webp',
       },
       floorMaterial: {
         albedoColor: '#b88c5e',
@@ -318,7 +318,7 @@ export const GALLERY_ARCHITECTURAL_PRESETS: readonly GalleryArchitecturalPreset[
         roughness: 0.82,
         metallic: 0,
         uvScale: 1,
-        wallPreset: 'plaster_matte',
+        wallPreset: 'plaster_matte.webp',
       },
       floorMaterial: {
         albedoColor: '#7a7064',
@@ -379,7 +379,7 @@ export const GALLERY_ARCHITECTURAL_PRESETS: readonly GalleryArchitecturalPreset[
         roughness: 0.88,
         metallic: 0,
         uvScale: 1,
-        wallPreset: 'plaster_matte',
+        wallPreset: 'plaster_matte.webp',
       },
       floorMaterial: {
         albedoColor: '#b89468',
@@ -447,7 +447,7 @@ export const GALLERY_ARCHITECTURAL_PRESETS: readonly GalleryArchitecturalPreset[
         roughness: 0.86,
         metallic: 0,
         uvScale: 1,
-        wallPreset: 'plaster_matte',
+        wallPreset: 'plaster_matte.webp',
       },
       floorMaterial: {
         albedoColor: '#56595e',
@@ -508,7 +508,7 @@ export const GALLERY_ARCHITECTURAL_PRESETS: readonly GalleryArchitecturalPreset[
         roughness: 0.85,
         metallic: 0,
         uvScale: 1,
-        wallPreset: 'plaster_matte',
+        wallPreset: 'plaster_matte.webp',
       },
       floorMaterial: {
         albedoColor: '#ccc8be',
@@ -571,7 +571,7 @@ export const GALLERY_ARCHITECTURAL_PRESETS: readonly GalleryArchitecturalPreset[
         roughness: 0.88,
         metallic: 0,
         uvScale: 1,
-        wallPreset: 'plaster_matte',
+        wallPreset: 'plaster_matte.webp',
       },
       floorMaterial: {
         albedoColor: '#dfddd8',
@@ -632,7 +632,7 @@ export const GALLERY_ARCHITECTURAL_PRESETS: readonly GalleryArchitecturalPreset[
         roughness: 0.86,
         metallic: 0,
         uvScale: 1,
-        wallPreset: 'plaster_matte',
+        wallPreset: 'plaster_matte.webp',
       },
       floorMaterial: {
         albedoColor: '#d6d0c4',
@@ -692,10 +692,10 @@ export const GALLERY_ARCHITECTURAL_PRESETS: readonly GalleryArchitecturalPreset[
         albedoColor: '#7a7d82',
         roughness: 0.82,
         metallic: 0.03,
-        uvScale: 3,
-        uScale: 3,
-        vScale: 2,
-        wallPreset: 'raw_concrete',
+        uvScale: 1,
+        uScale: 1,
+        vScale: 1,
+        wallPreset: 'raw_concrete.webp',
       },
       floorMaterial: {
         albedoColor: '#484c52',
@@ -818,7 +818,7 @@ export const GALLERY_ARCHITECTURAL_PRESETS: readonly GalleryArchitecturalPreset[
         roughness: 0.84,
         metallic: 0,
         uvScale: 1,
-        wallPreset: 'plaster_matte',
+        wallPreset: 'plaster_matte.webp',
       },
       floorMaterial: {
         albedoColor: '#c99e6e',
@@ -879,7 +879,7 @@ export const GALLERY_ARCHITECTURAL_PRESETS: readonly GalleryArchitecturalPreset[
         roughness: 0.84,
         metallic: 0,
         uvScale: 1,
-        wallPreset: 'plaster_matte',
+        wallPreset: 'plaster_matte.webp',
       },
       floorMaterial: {
         albedoColor: '#d4d2cd',
@@ -941,10 +941,10 @@ export const GALLERY_ARCHITECTURAL_PRESETS: readonly GalleryArchitecturalPreset[
         albedoColor: '#f4f3ef',
         roughness: 0.88,
         metallic: 0,
-        uvScale: 3,
-        uScale: 3,
-        vScale: 2,
-        wallPreset: 'painted_brick',
+        uvScale: 1,
+        uScale: 1,
+        vScale: 1,
+        wallPreset: 'painted_brick.webp',
       },
       floorMaterial: {
         albedoColor: '#be8f5e',

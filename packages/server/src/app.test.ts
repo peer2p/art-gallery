@@ -682,4 +682,44 @@ describe('@art-gallery/server auth & health', () => {
 
     await app.close();
   });
+
+  it('lists and serves built-in wall texture presets, supports legacy stem fallback, and includes them in Dockerfile', async () => {
+    const app = await buildApp(testConfig, { db: stubDb });
+
+    const listRes = await app.inject({ method: 'GET', url: '/api/assets/wall-textures' });
+    expect(listRes.statusCode).toBe(200);
+    const { items } = listRes.json() as {
+      items: Array<{ id: string; filename: string; label: string }>;
+    };
+    expect(items.length).toBeGreaterThanOrEqual(15);
+
+    const first = items[0]!;
+    const fileRes = await app.inject({
+      method: 'GET',
+      url: `/api/assets/wall-textures/${encodeURIComponent(first.filename)}`,
+    });
+    expect(fileRes.statusCode).toBe(200);
+    expect(fileRes.headers['content-type']).toBe('image/webp');
+    expect(fileRes.rawPayload.byteLength).toBeGreaterThan(0);
+
+    // Legacy stem fallback for existing DB records ("raw_concrete" -> "raw_concrete.webp")
+    const legacyRes = await app.inject({
+      method: 'GET',
+      url: '/api/assets/wall-textures/raw_concrete',
+    });
+    expect(legacyRes.statusCode).toBe(200);
+    expect(legacyRes.rawPayload.byteLength).toBeGreaterThan(0);
+
+    const invalidRes = await app.inject({
+      method: 'GET',
+      url: '/api/assets/wall-textures/..%2Fpackage.json',
+    });
+    expect(invalidRes.statusCode).toBe(400);
+
+    const dockerfilePath = path.resolve(process.cwd(), 'Dockerfile');
+    const dockerfileContent = await fs.readFile(dockerfilePath, 'utf8');
+    expect(dockerfileContent).toMatch(/COPY\s+assets\/wall-textures\s+\.\/assets\/wall-textures/);
+
+    await app.close();
+  });
 });

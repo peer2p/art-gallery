@@ -95,6 +95,7 @@ In production, terminate TLS/HTTPS with a reverse proxy (Nginx, Caddy, or Traefi
 | `packages/artist` | Self-service artist portal for portfolio management, open-call submissions, and telemetry/payout views. |
 | `packages/shared` | Shared TypeScript types, Zod schemas, i18n dictionaries (`en` / `de`), and UI utilities. |
 | `assets/skybox` | Optional skybox presets (`.jpg`, `.png`, `.webp` 4:3 cross / 2:1 360°, or `.glb`/`.gltf` 3D domes) auto-discovered by the server at `/api/assets/skybox-presets`. |
+| `assets/wall-textures` | Seamless photorealistic wall surface textures (`.webp`, `.jpg`, `.png`) auto-discovered by the server at `/api/assets/wall-textures`. |
 | `docs` | Static HTML marketing and full feature documentation site deployed to GitHub Pages. |
 
 ## Configuration
@@ -119,6 +120,10 @@ Key environment variables:
 ### Custom Skybox Presets (`assets/skybox/`)
 
 Drop, rename, or remove `.jpg`, `.jpeg`, `.png`, `.webp`, `.glb`, or `.gltf` files in `assets/skybox/` and restart the server — no code changes required. Display names are derived automatically from the filenames. See [Exterior Skyboxes & Window Glazing](https://peer2p.github.io/art-gallery/docs.html#skyboxes-windows) for format details.
+
+### Custom Wall Texture Presets (`assets/wall-textures/`)
+
+Drop, rename, or remove seamless `.webp`, `.jpg`, `.jpeg`, or `.png` wall textures in `assets/wall-textures/` — the server automatically discovers them via `/api/assets/wall-textures` and exposes them in the Backoffice Wall Material dialog with live previews. Display names are derived automatically from the filenames.
 
 ## Local Development
 

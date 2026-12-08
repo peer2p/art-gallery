@@ -1,4 +1,12 @@
-import type { FloorPreset, MaterialConfig, Translator, WallPreset } from '@art-gallery/shared';
+import {
+  findWallTexturePresetItem,
+  formatWallTextureFilenameToLabel,
+  type FloorPreset,
+  type MaterialConfig,
+  type Translator,
+  type WallPreset,
+  type WallTexturePresetItem,
+} from '@art-gallery/shared';
 import type { ApiEntity } from './api.js';
 import { bindConditionalFieldGroups, enhanceFormAccessibility } from './formUx.js';
 
@@ -67,6 +75,7 @@ export interface PbrMaterialDialogOptions {
   label: string;
   value: Partial<MaterialConfig>;
   textures: ApiEntity[];
+  wallTexturePresets?: WallTexturePresetItem[];
   showFloorPreset?: boolean;
   showWallPreset?: boolean;
   t: Translator;
@@ -167,7 +176,16 @@ export function extractMaterialFromFormData(
 }
 
 export function openPbrMaterialDialog(opts: PbrMaterialDialogOptions): void {
-  const { label, value, textures, showFloorPreset = false, showWallPreset = false, t, onSave } = opts;
+  const {
+    label,
+    value,
+    textures,
+    wallTexturePresets = [],
+    showFloorPreset = false,
+    showWallPreset = false,
+    t,
+    onSave,
+  } = opts;
   const dialog = document.createElement('dialog');
   dialog.className = 'bo-material-dialog';
   dialog.setAttribute('closedby', 'any');
@@ -175,7 +193,21 @@ export function openPbrMaterialDialog(opts: PbrMaterialDialogOptions): void {
   const noneLabel = t('backoffice.material.noTexture');
   const bumpId = value.bumpTextureAssetId ?? value.normalTextureAssetId ?? null;
   const floorPreset = value.floorPreset ?? 'custom';
-  const wallPreset = value.wallPreset ?? 'custom';
+  const rawWallPreset = value.wallPreset ?? 'custom';
+  const matchedWallPreset = findWallTexturePresetItem(rawWallPreset, wallTexturePresets);
+  const selectedWallPreset = matchedWallPreset ? matchedWallPreset.id : rawWallPreset;
+  const wallPresetOptions: WallTexturePresetItem[] = [...wallTexturePresets];
+  if (
+    selectedWallPreset &&
+    selectedWallPreset !== 'custom' &&
+    !wallPresetOptions.some((item) => item.id === selectedWallPreset)
+  ) {
+    wallPresetOptions.unshift({
+      id: selectedWallPreset,
+      filename: selectedWallPreset,
+      label: formatWallTextureFilenameToLabel(selectedWallPreset),
+    });
+  }
 
   dialog.innerHTML = `
     <form class="bo-material-form" method="dialog">
@@ -248,12 +280,27 @@ export function openPbrMaterialDialog(opts: PbrMaterialDialogOptions): void {
               ? `<div class="bo-row">
                   <div class="bo-field">
                     <label>${escapeHtml(t('backoffice.galleries.wallPreset'))}</label>
-                    <select name="wallPreset">
-                      <option value="custom" ${wallPreset === 'custom' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.wallPresetCustom'))}</option>
-                      <option value="plaster_matte" ${wallPreset === 'plaster_matte' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.wallPresetPlasterMatte'))}</option>
-                      <option value="raw_concrete" ${wallPreset === 'raw_concrete' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.wallPresetRawConcrete'))}</option>
-                      <option value="painted_brick" ${wallPreset === 'painted_brick' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.wallPresetPaintedBrick'))}</option>
-                    </select>
+                    <div class="bo-wall-preset-picker">
+                      <select name="wallPreset" data-wall-preset-select>
+                        <option value="custom" ${selectedWallPreset === 'custom' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.wallPresetCustom'))}</option>
+                        ${wallPresetOptions
+                          .map(
+                            (preset) =>
+                              `<option value="${escapeHtml(preset.id)}" ${selectedWallPreset === preset.id ? 'selected' : ''}>${escapeHtml(preset.label)}</option>`,
+                          )
+                          .join('')}
+                      </select>
+                      <img
+                        class="bo-wall-preset-preview"
+                        data-wall-preset-preview
+                        alt=""
+                        ${
+                          selectedWallPreset && selectedWallPreset !== 'custom'
+                            ? `src="/api/assets/wall-textures/${encodeURIComponent(selectedWallPreset)}"`
+                            : 'hidden'
+                        }
+                      />
+                    </div>
                   </div>
                 </div>`
               : ''
@@ -338,6 +385,21 @@ export function openPbrMaterialDialog(opts: PbrMaterialDialogOptions): void {
   bindColorControls(dialog);
   enhanceFormAccessibility(dialog);
   bindConditionalFieldGroups(dialog);
+
+  const wallPresetSelect = dialog.querySelector<HTMLSelectElement>('[data-wall-preset-select]');
+  const wallPresetPreview = dialog.querySelector<HTMLImageElement>('[data-wall-preset-preview]');
+  if (wallPresetSelect && wallPresetPreview) {
+    wallPresetSelect.addEventListener('change', () => {
+      const val = wallPresetSelect.value;
+      if (val && val !== 'custom') {
+        wallPresetPreview.src = `/api/assets/wall-textures/${encodeURIComponent(val)}`;
+        wallPresetPreview.hidden = false;
+      } else {
+        wallPresetPreview.removeAttribute('src');
+        wallPresetPreview.hidden = true;
+      }
+    });
+  }
 
   const cleanup = () => dialog.remove();
   dialog.addEventListener('close', cleanup);

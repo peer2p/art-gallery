@@ -21,6 +21,7 @@ import {
   type TourOrderMode,
   type TranslationKey,
   type UserRole,
+  type WallTexturePresetItem,
 } from '@art-gallery/shared';
 import { api, type ApiEntity } from './api.js';
 import { renderBackofficeAuthScreen } from './authViews.js';
@@ -404,6 +405,7 @@ async function mountSection(main: HTMLElement, route: BackofficeRoute, token: nu
         decorationsList: [],
         texturesList: [],
         skyboxPresets: [] as SkyboxPresetItem[],
+        wallTexturePresets: [] as WallTexturePresetItem[],
       };
 
       const rerenderGallerist = () => {
@@ -468,6 +470,7 @@ async function mountSection(main: HTMLElement, route: BackofficeRoute, token: nu
       decorationsList,
       texturesList,
       skyboxPresets,
+      wallTexturePresets,
     ] = await activityTracker.track(t('backoffice.status.loading'), () =>
       Promise.all([
         controller.loadInitial(),
@@ -479,12 +482,13 @@ async function mountSection(main: HTMLElement, route: BackofficeRoute, token: nu
         section === 'galleries' || section === 'exhibitions' ? api.listAll('decorations') : Promise.resolve([]),
         section === 'galleries' || section === 'frames' ? api.listAll('textures') : Promise.resolve([]),
         section === 'galleries' ? api.listSkyboxPresets().catch(() => [] as SkyboxPresetItem[]) : Promise.resolve([] as SkyboxPresetItem[]),
+        section === 'galleries' ? api.listWallTexturePresets().catch(() => [] as WallTexturePresetItem[]) : Promise.resolve([] as WallTexturePresetItem[]),
       ]),
     );
 
     if (token !== navigationToken) return;
 
-    const refs = { galleriesList, artistsList, framesList, pedestalsList, artworksList, decorationsList, texturesList, skyboxPresets };
+    const refs = { galleriesList, artistsList, framesList, pedestalsList, artworksList, decorationsList, texturesList, skyboxPresets, wallTexturePresets };
 
     const openExhibitionEditor = (ex: ApiEntity, gallery: ApiEntity) => {
       activeObserver?.disconnect();
@@ -1522,6 +1526,7 @@ function renderMasterForm(
     decorationsList: ApiEntity[];
     texturesList: ApiEntity[];
     skyboxPresets: SkyboxPresetItem[];
+    wallTexturePresets?: WallTexturePresetItem[];
   },
 ): string {
   const isEdit = Boolean(selected);
@@ -1726,9 +1731,18 @@ function renderMasterForm(
       uScale: 1,
       vScale: 1,
     };
+    const defaultColumn: MaterialConfig = {
+      albedoColor: '#9c968d',
+      roughness: 0.78,
+      metallic: 0.04,
+      uvScale: 1,
+      uScale: 1,
+      vScale: 1,
+    };
     const hasCeilingStructMat = Boolean(proc.ceilingStructureMaterial);
     const hasCeilingAccentMat = Boolean(proc.ceilingAccentMaterial);
     const hasPortalFrameMat = Boolean(proc.portalFrameMaterial);
+    const hasColumnMat = Boolean(proc.columnMaterial);
     const ceilingStructMat: MaterialConfig = {
       ...defaultCeilingStruct,
       ...((proc.ceilingStructureMaterial ?? {}) as Partial<MaterialConfig>),
@@ -1740,6 +1754,10 @@ function renderMasterForm(
     const portalFrameMat: MaterialConfig = {
       ...defaultPortalFrame,
       ...((proc.portalFrameMaterial ?? {}) as Partial<MaterialConfig>),
+    };
+    const columnMat: MaterialConfig = {
+      ...defaultColumn,
+      ...((proc.columnMaterial ?? {}) as Partial<MaterialConfig>),
     };
     const layoutType = String(proc.layoutType ?? 'angled_loop');
     const ceilingStyle = String(proc.ceilingStyle ?? 'skylight_beams');
@@ -1772,7 +1790,7 @@ function renderMasterForm(
     const accentWallColor = typeof proc.accentWallColor === 'string' && proc.accentWallColor ? proc.accentWallColor : null;
     const partitionEdgeColor = typeof proc.partitionEdgeColor === 'string' && proc.partitionEdgeColor ? proc.partitionEdgeColor : null;
 
-    type GalleryMatSlot = 'floor' | 'wall' | 'ceiling' | 'ceilingStructure' | 'ceilingAccent' | 'portalFrame';
+    type GalleryMatSlot = 'floor' | 'wall' | 'ceiling' | 'ceilingStructure' | 'ceilingAccent' | 'portalFrame' | 'column';
     const renderMatSummaryCard = (
       slot: GalleryMatSlot,
       labelKey: TranslationKey,
@@ -1917,6 +1935,9 @@ function renderMasterForm(
                 <option value="classical_cornice" ${portalFrameStyle === 'classical_cornice' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.portalFrameClassicalCornice'))}</option>
                 <option value="shadow_gap_reveal" ${portalFrameStyle === 'shadow_gap_reveal' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.portalFrameShadowGapReveal'))}</option>
                 <option value="deep_portal_liner" ${portalFrameStyle === 'deep_portal_liner' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.portalFrameDeepPortalLiner'))}</option>
+                <option value="altbau_ogee_miter" ${portalFrameStyle === 'altbau_ogee_miter' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.portalFrameAltbauOgeeMiter'))}</option>
+                <option value="soft_curved_cove" ${portalFrameStyle === 'soft_curved_cove' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.portalFrameSoftCurvedCove'))}</option>
+                <option value="fluted_pilaster_crown" ${portalFrameStyle === 'fluted_pilaster_crown' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.portalFrameFlutedPilasterCrown'))}</option>
               </select>
             </div>
           </div>
@@ -2004,6 +2025,7 @@ function renderMasterForm(
             ${renderMatSummaryCard('ceilingStructure', 'backoffice.galleries.ceilingStructureMaterial', ceilingStructMat, { name: 'enableCeilingStructureMaterial', checked: hasCeilingStructMat })}
             ${renderMatSummaryCard('ceilingAccent', 'backoffice.galleries.ceilingAccentMaterial', ceilingAccentMat, { name: 'enableCeilingAccentMaterial', checked: hasCeilingAccentMat })}
             ${renderMatSummaryCard('portalFrame', 'backoffice.galleries.portalFrameMaterial', portalFrameMat, { name: 'enablePortalFrameMaterial', checked: hasPortalFrameMat })}
+            ${renderMatSummaryCard('column', 'backoffice.galleries.columnMaterial', columnMat, { name: 'enableColumnMaterial', checked: hasColumnMat })}
           </div>
         </fieldset>
 
@@ -3347,7 +3369,7 @@ function bindMasterFormEvents(
   main: HTMLElement,
   section: SectionId,
   controller: ListController,
-  refs: { texturesList: ApiEntity[] },
+  refs: { texturesList: ApiEntity[]; wallTexturePresets?: WallTexturePresetItem[] },
   onCloseForm: () => void,
   onAfterFormSaved: (updatedId: string | null) => void,
 ): void {
@@ -3390,7 +3412,7 @@ function bindMasterFormEvents(
   const form = main.querySelector<HTMLFormElement>('[data-master-form]');
 
   if (section === 'galleries' && form) {
-    type GalleryMatSlot = 'floor' | 'wall' | 'ceiling' | 'ceilingStructure' | 'ceilingAccent' | 'portalFrame';
+    type GalleryMatSlot = 'floor' | 'wall' | 'ceiling' | 'ceilingStructure' | 'ceilingAccent' | 'portalFrame' | 'column';
     const labelMap: Record<GalleryMatSlot, TranslationKey> = {
       floor: 'backoffice.galleries.floorMaterial',
       wall: 'backoffice.galleries.wallMaterial',
@@ -3398,6 +3420,7 @@ function bindMasterFormEvents(
       ceilingStructure: 'backoffice.galleries.ceilingStructureMaterial',
       ceilingAccent: 'backoffice.galleries.ceilingAccentMaterial',
       portalFrame: 'backoffice.galleries.portalFrameMaterial',
+      column: 'backoffice.galleries.columnMaterial',
     };
     form.querySelectorAll<HTMLButtonElement>('[data-edit-material]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -3415,8 +3438,9 @@ function bindMasterFormEvents(
           label: t(labelMap[slot]),
           value: current,
           textures: refs.texturesList,
+          wallTexturePresets: slot === 'wall' || slot === 'column' ? refs.wallTexturePresets : undefined,
           showFloorPreset: slot === 'floor',
-          showWallPreset: slot === 'wall',
+          showWallPreset: slot === 'wall' || slot === 'column',
           t,
           onSave: (next) => {
             hiddenInput.value = JSON.stringify(next);
@@ -3428,6 +3452,9 @@ function bindMasterFormEvents(
               if (cb) cb.checked = true;
             } else if (slot === 'portalFrame') {
               const cb = form.querySelector<HTMLInputElement>('input[name="enablePortalFrameMaterial"]');
+              if (cb) cb.checked = true;
+            } else if (slot === 'column') {
+              const cb = form.querySelector<HTMLInputElement>('input[name="enableColumnMaterial"]');
               if (cb) cb.checked = true;
             }
             const chip = form.querySelector<HTMLElement>(`[data-mat-chip="${slot}"]`);
@@ -3517,6 +3544,8 @@ function bindMasterFormEvents(
       setMat('ceiling', cfg.ceilingMaterial);
       setCheck('enablePortalFrameMaterial', Boolean(cfg.portalFrameMaterial));
       if (cfg.portalFrameMaterial) setMat('portalFrame', cfg.portalFrameMaterial);
+      setCheck('enableColumnMaterial', Boolean(cfg.columnMaterial));
+      if (cfg.columnMaterial) setMat('column', cfg.columnMaterial);
       syncConditionalFieldGroups(form);
     });
   }
@@ -3926,6 +3955,17 @@ async function buildFormPayload(
             ? parseMatJson('portalFrameMaterialJson', {
                 albedoColor: '#b08659',
                 roughness: 0.52,
+                metallic: 0.04,
+                uvScale: 1,
+                uScale: 1,
+                vScale: 1,
+              })
+            : null,
+        columnMaterial:
+          fd.get('enableColumnMaterial') === 'on'
+            ? parseMatJson('columnMaterialJson', {
+                albedoColor: '#9c968d',
+                roughness: 0.78,
                 metallic: 0.04,
                 uvScale: 1,
                 uScale: 1,

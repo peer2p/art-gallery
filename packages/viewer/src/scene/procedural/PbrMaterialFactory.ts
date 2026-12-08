@@ -1,7 +1,20 @@
 import { Color3, DynamicTexture, PBRMaterial, Scene, Texture } from '@babylonjs/core';
-import type { FloorPreset, MaterialConfig, WallPreset } from '@art-gallery/shared';
+import type { FloorPreset, MaterialConfig } from '@art-gallery/shared';
 import { isMobileOrIosBrowser } from '../ArtworkStreamManager.js';
 import { computeSurfaceAnisotropy } from '../renderQuality.js';
+
+/**
+ * Resolves the server URL for a wall texture preset stored in assets/wall-textures/.
+ * Returns null for "custom" or empty presets.
+ */
+export function resolveWallTextureUrl(
+  wallPreset: string | null | undefined,
+  apiBase = '',
+): string | null {
+  const trimmed = wallPreset?.trim();
+  if (!trimmed || trimmed === 'custom') return null;
+  return `${apiBase}/api/assets/wall-textures/${encodeURIComponent(trimmed)}`;
+}
 
 /**
  * Converts a color temperature in Kelvin (2400K - 7000K) to a normalized Babylon Color3.
@@ -286,103 +299,6 @@ function createProceduralFloorTexture(
   return tex;
 }
 
-function createProceduralWallTexture(
-  name: string,
-  preset: WallPreset,
-  baseHex: string,
-  scene: Scene,
-): Texture | null {
-  if (typeof document === 'undefined' || preset === 'custom') return null;
-
-  const tex = new DynamicTexture(name, { width: 512, height: 512 }, scene, true);
-  const ctx = tex.getContext();
-
-  if (preset === 'raw_concrete') {
-    // Board-formed architectural concrete with panel seams and tie holes
-    ctx.fillStyle = baseHex || '#9c968d';
-    ctx.fillRect(0, 0, 512, 512);
-    for (let i = 0; i < 360; i++) {
-      const x = (i * 113) % 512;
-      const y = (i * 191) % 512;
-      const r = 6 + (i % 18);
-      ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.045)' : 'rgba(35,32,28,0.05)';
-      ctx.beginPath();
-      ctx.arc(x, y, r, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    // Formwork panel joints
-    ctx.strokeStyle = 'rgba(42, 38, 34, 0.24)';
-    ctx.lineWidth = 2;
-    for (let y = 0; y <= 512; y += 128) {
-      ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.lineTo(512, y);
-      ctx.stroke();
-    }
-    for (let x = 0; x <= 512; x += 256) {
-      ctx.beginPath();
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x, 512);
-      ctx.stroke();
-    }
-    // Recessed formwork tie-rod dimples
-    ctx.fillStyle = 'rgba(38, 35, 32, 0.32)';
-    for (const ty of [64, 192, 320, 448]) {
-      for (const tx of [64, 192, 320, 448]) {
-        ctx.beginPath();
-        ctx.arc(tx, ty, 3.5, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-  } else if (preset === 'plaster_matte') {
-    // Subtle hand-troweled museum plaster tinted with albedoColor
-    ctx.fillStyle = baseHex || '#f5f4f0';
-    ctx.fillRect(0, 0, 512, 512);
-    for (let i = 0; i < 220; i++) {
-      const x = (i * 97) % 512;
-      const y = (i * 157) % 512;
-      const r = 16 + (i % 28);
-      ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.035)' : 'rgba(0,0,0,0.025)';
-      ctx.beginPath();
-      ctx.arc(x, y, r, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  } else if (preset === 'painted_brick') {
-    // Running-bond painted masonry brick courses with subtle mortar joints
-    ctx.fillStyle = baseHex || '#f4f3ef';
-    ctx.fillRect(0, 0, 512, 512);
-    const brickH = 32;
-    const brickW = 96;
-    const rows = 512 / brickH;
-    for (let r = 0; r < rows; r++) {
-      const offset = r % 2 === 0 ? 0 : brickW / 2;
-      const y = r * brickH;
-      for (let c = -1; c < 7; c++) {
-        const x = c * brickW + offset;
-        const delta = ((r * 13 + c * 7 + 15) % 5) - 2;
-        ctx.fillStyle = delta > 0 ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.035)';
-        ctx.fillRect(x + 2, y + 2, brickW - 4, brickH - 4);
-      }
-      ctx.strokeStyle = 'rgba(0, 0, 0, 0.14)';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.lineTo(512, y);
-      ctx.stroke();
-      for (let c = -1; c < 7; c++) {
-        const x = c * brickW + offset;
-        ctx.beginPath();
-        ctx.moveTo(x, y);
-        ctx.lineTo(x, y + brickH);
-        ctx.stroke();
-      }
-    }
-  }
-
-  tex.update();
-  return tex;
-}
-
 /**
  * Builds a 100% PBRMaterial honoring custom uploaded textures, UV transform
  * (uScale, vScale, rotationDeg), clearcoat, and subsurface refraction/IOR.
@@ -433,11 +349,11 @@ export function createPbrMaterial(
       mat.albedoColor = Color3.White();
     }
   } else if (!isFloor && config.wallPreset && config.wallPreset !== 'custom') {
-    const procTex = createProceduralWallTexture(`${name}_wall_proc`, config.wallPreset, config.albedoColor, scene);
-    if (procTex) {
-      applyTextureTransform(procTex, config, scene);
-      mat.albedoTexture = procTex;
-      mat.albedoColor = Color3.White();
+    const wallTexUrl = resolveWallTextureUrl(config.wallPreset, apiBase);
+    if (wallTexUrl) {
+      const wallTex = new Texture(wallTexUrl, scene);
+      applyTextureTransform(wallTex, config, scene);
+      mat.albedoTexture = wallTex;
     }
   }
 

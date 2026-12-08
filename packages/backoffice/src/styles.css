@@ -640,6 +640,27 @@ hr {
   overflow-y: auto;
 }
 
+.bo-wall-preset-picker {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.bo-wall-preset-picker select {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.bo-wall-preset-preview {
+  width: 44px;
+  height: 44px;
+  border-radius: 6px;
+  object-fit: cover;
+  border: 1px solid #d4d4d8;
+  background: #f4f4f5;
+  flex-shrink: 0;
+}
+
 .bo-links-list {
   display: flex;
   flex-direction: column;

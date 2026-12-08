@@ -7,7 +7,7 @@ import type {
   InstanceInspectResponse,
 } from '@art-gallery/shared';
 
-import type { SkyboxPresetItem } from '@art-gallery/shared';
+import type { SkyboxPresetItem, WallTexturePresetItem } from '@art-gallery/shared';
 
 export interface ApiEntity {
   id: string;
@@ -115,6 +115,9 @@ export const api = {
 
   listSkyboxPresets: () =>
     request<{ items: SkyboxPresetItem[] }>('/api/assets/skybox-presets').then((r) => r.items ?? []),
+
+  listWallTexturePresets: () =>
+    request<{ items: WallTexturePresetItem[] }>('/api/assets/wall-textures').then((r) => r.items ?? []),
 
   listPage: <T = ApiEntity>(resource: string, opts: ListQueryOptions = {}) => {
     const params = new URLSearchParams();

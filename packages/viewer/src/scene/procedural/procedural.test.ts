@@ -8,10 +8,10 @@ import {
   skyboxPresetSchema,
 } from '@art-gallery/shared';
 import { describe, expect, it } from 'vitest';
-import { buildArchitecture } from './ArchitectureBuilder.js';
+import { buildArchitecture, WALL_UV_TILE_METERS } from './ArchitectureBuilder.js';
 import { generateFloorPlan } from './FloorPlanGenerator.js';
 import { buildLightingRig } from './LightingRig.js';
-import { createPbrMaterial, kelvinToColor3 } from './PbrMaterialFactory.js';
+import { createPbrMaterial, kelvinToColor3, resolveWallTextureUrl } from './PbrMaterialFactory.js';
 import { detectSkyboxLayout, hasActiveSkybox, resolveSkyboxImageUrl, resolveSkyboxSource } from './SkyboxBuilder.js';
 import {
   getUnobstructedWallSpans,
@@ -452,8 +452,8 @@ describe('@art-gallery/viewer procedural gallery V2', () => {
               const wz = sub.position.z - pos[i] * sinY + pos[i + 2] * cosY;
               const wnx = norm[i] * cosY + norm[i + 2] * sinY;
               const wnz = -norm[i] * sinY + norm[i + 2] * cosY;
-              const expectedU = (Math.abs(wnz) >= Math.abs(wnx) ? wx : wz) / config.widthMeters;
-              const expectedV = wy / config.heightMeters;
+              const expectedU = (Math.abs(wnz) >= Math.abs(wnx) ? wx : wz) / WALL_UV_TILE_METERS;
+              const expectedV = wy / WALL_UV_TILE_METERS;
               expect(uvs[j]).toBeCloseTo(expectedU, 4);
               expect(uvs[j + 1]).toBeCloseTo(expectedV, 4);
             }
@@ -798,17 +798,42 @@ describe('@art-gallery/viewer procedural gallery V2', () => {
         const wnz = -norm[i] * sinY + norm[i + 2] * cosY;
 
         if (Math.abs(wny) > 0.5) {
-          expect(uvs[j]).toBeCloseTo((runsAlongX ? wx : wz) / config.widthMeters, 4);
-          expect(uvs[j + 1]).toBeCloseTo((runsAlongX ? wz : wx) / config.heightMeters, 4);
+          expect(uvs[j]).toBeCloseTo((runsAlongX ? wx : wz) / WALL_UV_TILE_METERS, 4);
+          expect(uvs[j + 1]).toBeCloseTo((runsAlongX ? wz : wx) / WALL_UV_TILE_METERS, 4);
         } else if (Math.abs(wnz) >= Math.abs(wnx)) {
-          expect(uvs[j]).toBeCloseTo(wx / config.widthMeters, 4);
-          expect(uvs[j + 1]).toBeCloseTo(wy / config.heightMeters, 4);
+          expect(uvs[j]).toBeCloseTo(wx / WALL_UV_TILE_METERS, 4);
+          expect(uvs[j + 1]).toBeCloseTo(wy / WALL_UV_TILE_METERS, 4);
         } else {
-          expect(uvs[j]).toBeCloseTo(wz / config.widthMeters, 4);
-          expect(uvs[j + 1]).toBeCloseTo(wy / config.heightMeters, 4);
+          expect(uvs[j]).toBeCloseTo(wz / WALL_UV_TILE_METERS, 4);
+          expect(uvs[j + 1]).toBeCloseTo(wy / WALL_UV_TILE_METERS, 4);
         }
       }
     }
+
+    expect(resolveWallTextureUrl('custom', '')).toBeNull();
+    expect(resolveWallTextureUrl(undefined, '')).toBeNull();
+    expect(resolveWallTextureUrl('travertine_honed.webp', 'https://cdn.example')).toBe(
+      'https://cdn.example/api/assets/wall-textures/travertine_honed.webp',
+    );
+    expect(resolveWallTextureUrl('raw_concrete', '')).toBe('/api/assets/wall-textures/raw_concrete');
+
+    const wallMat = createPbrMaterial(
+      'test_wall_preset',
+      {
+        albedoColor: '#f5f4f0',
+        roughness: 0.85,
+        metallic: 0,
+        uvScale: 1,
+        wallPreset: 'travertine_honed.webp',
+      },
+      scene,
+      'https://cdn.example',
+      false,
+    );
+    expect(wallMat.albedoTexture).toBeInstanceOf(Texture);
+    expect((wallMat.albedoTexture as Texture).url).toBe(
+      'https://cdn.example/api/assets/wall-textures/travertine_honed.webp',
+    );
 
     scene.dispose();
     engine.dispose();
@@ -823,6 +848,9 @@ describe('@art-gallery/viewer procedural gallery V2', () => {
       'classical_cornice',
       'shadow_gap_reveal',
       'deep_portal_liner',
+      'altbau_ogee_miter',
+      'soft_curved_cove',
+      'fluted_pilaster_crown',
     ] as const;
 
     for (const portalFrameStyle of profiles) {
@@ -872,6 +900,105 @@ describe('@art-gallery/viewer procedural gallery V2', () => {
         expect(shadowStrip!.material?.name).toBe('pbr_portal_shadow_gap');
       } else if (portalFrameStyle === 'deep_portal_liner') {
         expect(built.allMeshes.some((m) => m.name.startsWith('portal_trim_collar_top_'))).toBe(true);
+      } else if (portalFrameStyle === 'altbau_ogee_miter') {
+        const ogee = built.allMeshes.find((m) => m.name.startsWith('portal_trim_ogee_'));
+        expect(ogee).toBeDefined();
+        expect(ogee!.getTotalVertices()).toBeGreaterThan(20);
+        expect(ogee!.material?.name).toBe('pbr_portal_frame');
+      } else if (portalFrameStyle === 'soft_curved_cove') {
+        const cove = built.allMeshes.find((m) => m.name.startsWith('portal_trim_cove_'));
+        expect(cove).toBeDefined();
+        expect(cove!.getTotalVertices()).toBeGreaterThan(20);
+        expect(cove!.material?.name).toBe('pbr_portal_frame');
+      } else if (portalFrameStyle === 'fluted_pilaster_crown') {
+        expect(built.allMeshes.some((m) => m.name.startsWith('portal_trim_flute_rib_'))).toBe(true);
+        expect(built.allMeshes.some((m) => m.name.startsWith('portal_trim_fluted_crown_3_'))).toBe(true);
+      }
+
+      scene.dispose();
+    }
+
+    engine.dispose();
+  });
+
+  it('applies uniform metric UVs and custom columnMaterial to square, round, and profiled interior columns', () => {
+    const engine = new NullEngine();
+
+    for (const columnStyle of ['square_concrete', 'round_concrete', 'cast_iron'] as const) {
+      const scene = new Scene(engine);
+      const config = proceduralGalleryConfigSchema.parse({
+        layoutType: 'single_hall',
+        roomCount: 1,
+        widthMeters: 14,
+        depthMeters: 16,
+        heightMeters: 4.5,
+        columnStyle,
+        columnMaterial: {
+          albedoColor: '#dcd5c9',
+          roughness: 0.72,
+          metallic: 0.05,
+          uvScale: 1,
+          wallPreset: 'travertine_honed.webp',
+        },
+      });
+
+      const plan = generateFloorPlan(config);
+      const built = buildArchitecture(plan, config, scene, 'https://cdn.example');
+
+      const colMeshes = built.allMeshes.filter((m) => m.name.startsWith('column_'));
+      expect(colMeshes.length).toBeGreaterThanOrEqual(4);
+
+      for (const mesh of colMeshes) {
+        expect(mesh.material).toBeInstanceOf(PBRMaterial);
+        expect(mesh.material!.name).toBe('pbr_column');
+        const pbr = mesh.material as PBRMaterial;
+        expect(pbr.albedoTexture).toBeInstanceOf(Texture);
+        expect((pbr.albedoTexture as Texture).url).toBe(
+          'https://cdn.example/api/assets/wall-textures/travertine_honed.webp',
+        );
+      }
+
+      if (columnStyle === 'square_concrete') {
+        const sq = colMeshes[0]!;
+        const pos = sq.getVerticesData(VertexBuffer.PositionKind)!;
+        const norm = sq.getVerticesData(VertexBuffer.NormalKind)!;
+        const uvs = sq.getVerticesData(VertexBuffer.UVKind)!;
+        for (let i = 0, j = 0; i < pos.length; i += 3, j += 2) {
+          if (Math.abs(norm[i + 1]) <= 0.5) {
+            const wx = sq.position.x + pos[i];
+            const wy = sq.position.y + pos[i + 1];
+            const wz = sq.position.z + pos[i + 2];
+            const expectedU = (Math.abs(norm[i + 2]) >= Math.abs(norm[i]) ? wx : wz) / WALL_UV_TILE_METERS;
+            const expectedV = wy / WALL_UV_TILE_METERS;
+            expect(uvs[j]).toBeCloseTo(expectedU, 4);
+            expect(uvs[j + 1]).toBeCloseTo(expectedV, 4);
+          }
+        }
+      } else if (columnStyle === 'round_concrete') {
+        const rnd = colMeshes[0]!;
+        const uvs = rnd.getVerticesData(VertexBuffer.UVKind)!;
+        let maxU = 0;
+        let maxV = 0;
+        for (let i = 0; i < uvs.length; i += 2) {
+          if (uvs[i] > maxU) maxU = uvs[i];
+          if (uvs[i + 1] > maxV) maxV = uvs[i + 1];
+        }
+        expect(maxU).toBeCloseTo((Math.PI * 0.48) / WALL_UV_TILE_METERS, 3);
+        expect(maxV).toBeCloseTo(4.5 / WALL_UV_TILE_METERS, 3);
+      } else {
+        const shaft = colMeshes.find(
+          (m) =>
+            m.name.startsWith('column_iron_') &&
+            !m.name.startsWith('column_iron_base_') &&
+            !m.name.startsWith('column_iron_cap_'),
+        );
+        expect(shaft).toBeDefined();
+        const uvs = shaft!.getVerticesData(VertexBuffer.UVKind)!;
+        let maxV = 0;
+        for (let i = 1; i < uvs.length; i += 2) {
+          if (uvs[i] > maxV) maxV = uvs[i];
+        }
+        expect(maxV).toBeCloseTo(4.5 / WALL_UV_TILE_METERS, 3);
       }
 
       scene.dispose();

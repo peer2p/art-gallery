@@ -35,6 +35,7 @@ COPY --from=builder /app/packages/viewer/dist ./packages/viewer/dist
 COPY --from=builder /app/packages/backoffice/dist ./packages/backoffice/dist
 COPY --from=builder /app/packages/artist/dist ./packages/artist/dist
 COPY assets/skybox ./assets/skybox
+COPY assets/wall-textures ./assets/wall-textures
 
 RUN mkdir -p /app/data/uploads
 

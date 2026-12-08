@@ -59,9 +59,9 @@ describe('@art-gallery/backoffice materialDialog', () => {
 
     const wallFd = new FormData();
     wallFd.set('albedoColor', '#9c968d');
-    wallFd.set('wallPreset', 'raw_concrete');
+    wallFd.set('wallPreset', 'travertine_honed.webp');
     const wallMat = extractMaterialFromFormData(wallFd, false, true);
-    expect(wallMat.wallPreset).toBe('raw_concrete');
+    expect(wallMat.wallPreset).toBe('travertine_honed.webp');
     expect(wallMat.floorPreset).toBeUndefined();
   });
 

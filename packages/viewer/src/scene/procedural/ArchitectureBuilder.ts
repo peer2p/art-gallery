@@ -101,10 +101,18 @@ export function applyWorldSpaceFloorUVs(
 }
 
 /**
+ * Uniform metric tile size (in meters) for world-space wall UV coordinates.
+ * Using the same horizontal and vertical reference size ensures square 1:1 wall textures
+ * (brick, concrete panels, stone, wood slats, plaster) never stretch horizontally
+ * regardless of room width or ceiling height, so UV Scale 1x1 renders at true 2.5m x 2.5m scale.
+ */
+export const WALL_UV_TILE_METERS = 2.5;
+
+/**
  * Rewrites a wall mesh's UV coordinates into continuous world-space triplanar coordinates
- * normalized by the reference hall width and height so every wall face, portal lintel,
- * partition side, jamb reveal, and corner pillar shares identical texel density and
- * seamless horizontal/vertical alignment without stretching or squashing.
+ * normalized by the reference horizontal and vertical tile dimensions so every wall face,
+ * portal lintel, partition side, jamb reveal, and corner pillar shares identical texel
+ * density and seamless horizontal/vertical alignment without stretching or squashing.
  */
 export function applyWorldSpaceWallUVs(
   mesh: Mesh,
@@ -249,6 +257,9 @@ export function buildArchitecture(
   const portalFrameMat = config.portalFrameMaterial
     ? createPbrMaterial('pbr_portal_frame', config.portalFrameMaterial, scene, apiBase, false)
     : woodTrimMat;
+  const customColumnMat = config.columnMaterial
+    ? createPbrMaterial('pbr_column', config.columnMaterial, scene, apiBase, false)
+    : null;
 
   const portalShadowGapMat =
     (config.portalFrameStyle ?? 'frameless') === 'shadow_gap_reveal'
@@ -353,8 +364,8 @@ export function buildArchitecture(
         scene,
         wallMeshes,
         allMeshes,
-        config.widthMeters,
-        config.heightMeters,
+        WALL_UV_TILE_METERS,
+        WALL_UV_TILE_METERS,
       );
     } else {
       const wall = MeshBuilder.CreateBox(
@@ -370,8 +381,8 @@ export function buildArchitecture(
         wallY,
         seg.centerZ,
         seg.rotationY,
-        config.widthMeters,
-        config.heightMeters,
+        WALL_UV_TILE_METERS,
+        WALL_UV_TILE_METERS,
       );
       wall.material = activeWallMat;
       wall.checkCollisions = true;
@@ -516,7 +527,7 @@ export function buildArchitecture(
   // 3. Structural Interior Columns
   const columnStyle = config.columnStyle ?? 'none';
   if (columnStyle !== 'none') {
-    buildInteriorColumns(plan.rooms, columnStyle, wallMat, scene, shadowCasters, allMeshes);
+    buildInteriorColumns(plan.rooms, columnStyle, wallMat, customColumnMat, scene, shadowCasters, allMeshes);
   }
 
   // 4. Optional Exterior Skybox & Recessed Architectural Daylight Windows
@@ -865,6 +876,278 @@ function buildPortalFrame(
           zGap,
           gapMat,
         );
+      }
+    }
+    return;
+  }
+
+  // Build a continuous 45-degree mitered 2D molding profile along the U-shaped doorway perimeter
+  const addMiteredProfileCasing = (
+    namePrefix: string,
+    profile: ReadonlyArray<readonly [u: number, z: number]>,
+    linerT: number,
+  ) => {
+    const innerHalfW = Math.max(0.1, halfOpenW - linerT);
+    const innerTopY = Math.max(0.2, portalHeight - linerT);
+    const nPts = profile.length;
+    if (nPts < 2) return;
+
+    // Precompute cumulative arc length along the cross-section for uniform V/U texture mapping
+    const arcLen: number[] = [0];
+    for (let k = 1; k < nPts; k++) {
+      const du = profile[k][0] - profile[k - 1][0];
+      const dz = profile[k][1] - profile[k - 1][1];
+      arcLen.push(arcLen[k - 1] + Math.hypot(du, dz));
+    }
+
+    for (const zSign of [-1, 1]) {
+      const faceTag = zSign > 0 ? 'f' : 'b';
+      const positions: number[] = [];
+      const uvs: number[] = [];
+      const indices: number[] = [];
+
+      const stationPoint = (station: 0 | 1 | 2 | 3, u: number, z: number): [number, number, number] => {
+        const pz = zSign * (halfWallT + z);
+        if (station === 0) return [-innerHalfW - u, 0, pz];
+        if (station === 1) return [-innerHalfW - u, innerTopY + u, pz];
+        if (station === 2) return [innerHalfW + u, innerTopY + u, pz];
+        return [innerHalfW + u, 0, pz];
+      };
+
+      // Emit 3 separate mitered legs (left jamb, top header, right jamb) for crisp 45° miter creases
+      const legs: ReadonlyArray<readonly [0 | 1 | 2 | 3, 0 | 1 | 2 | 3, number]> = [
+        [0, 1, innerTopY],
+        [1, 2, innerHalfW * 2],
+        [2, 3, innerTopY],
+      ];
+
+      for (const [s0, s1, legLen] of legs) {
+        const base = positions.length / 3;
+        for (let k = 0; k < nPts; k++) {
+          const [u, z] = profile[k];
+          const p0 = stationPoint(s0, u, z);
+          const p1 = stationPoint(s1, u, z);
+          positions.push(p0[0], p0[1], p0[2], p1[0], p1[1], p1[2]);
+          const uCoord = arcLen[k] / 2.0;
+          uvs.push(uCoord, 0, uCoord, legLen / 2.0);
+        }
+        for (let k = 0; k < nPts - 1; k++) {
+          const a = base + k * 2;
+          const b = base + k * 2 + 1;
+          const d = base + (k + 1) * 2;
+          const c = base + (k + 1) * 2 + 1;
+          if (zSign > 0) {
+            indices.push(a, d, c, a, c, b);
+          } else {
+            indices.push(a, c, d, a, b, c);
+          }
+        }
+      }
+
+      const normals: number[] = [];
+      VertexData.ComputeNormals(positions, indices, normals);
+      const mesh = new Mesh(`${namePrefix}_${seg.id}_${faceTag}`, scene);
+      const vd = new VertexData();
+      vd.positions = positions;
+      vd.indices = indices;
+      vd.normals = normals;
+      vd.uvs = uvs;
+      vd.applyToMesh(mesh);
+
+      mesh.position = new Vector3(seg.centerX, 0, seg.centerZ);
+      mesh.rotation.y = seg.rotationY;
+      mesh.material = frameMat;
+      mesh.isPickable = false;
+      mesh.receiveShadows = true;
+      allMeshes.push(mesh);
+    }
+  };
+
+  if (style === 'altbau_ogee_miter') {
+    // Classic European Altbau / Berliner Profil mitered casing with inner fillet, deep cove, ogee wave, and outer bead
+    const linerT = 0.036;
+    const linerDepth = seg.thickness + 0.008;
+    const jambH = portalHeight - linerT;
+    addPart(`portal_trim_top_${seg.id}`, seg.length, linerT, linerDepth, 0, portalHeight - linerT / 2, 0);
+    for (const sign of [-1, 1]) {
+      addPart(
+        `portal_trim_jamb_${seg.id}_${sign > 0 ? 'r' : 'l'}`,
+        linerT,
+        jambH,
+        linerDepth,
+        sign * (halfOpenW - linerT / 2),
+        jambH / 2,
+        0,
+      );
+    }
+
+    const ogeeProfile: ReadonlyArray<readonly [number, number]> = [
+      [0.0, 0.0],
+      [0.0, 0.015],
+      [0.015, 0.015],
+      [0.018, 0.018],
+      [0.024, 0.014],
+      [0.032, 0.012],
+      [0.041, 0.014],
+      [0.050, 0.020],
+      [0.059, 0.027],
+      [0.068, 0.030],
+      [0.076, 0.028],
+      [0.083, 0.023],
+      [0.089, 0.025],
+      [0.095, 0.021],
+      [0.101, 0.016],
+      [0.105, 0.0],
+    ];
+    addMiteredProfileCasing('portal_trim_ogee', ogeeProfile, linerT);
+    return;
+  }
+
+  if (style === 'soft_curved_cove') {
+    // Sculptural broad curved cove casing with rounded inner lip, gentle wide scoop, and full outer bullnose
+    const linerT = 0.036;
+    const linerDepth = seg.thickness + 0.008;
+    const jambH = portalHeight - linerT;
+    addPart(`portal_trim_top_${seg.id}`, seg.length, linerT, linerDepth, 0, portalHeight - linerT / 2, 0);
+    for (const sign of [-1, 1]) {
+      addPart(
+        `portal_trim_jamb_${seg.id}_${sign > 0 ? 'r' : 'l'}`,
+        linerT,
+        jambH,
+        linerDepth,
+        sign * (halfOpenW - linerT / 2),
+        jambH / 2,
+        0,
+      );
+    }
+
+    const coveProfile: ReadonlyArray<readonly [number, number]> = [
+      [0.0, 0.0],
+      [0.0, 0.011],
+      [0.004, 0.015],
+      [0.011, 0.017],
+      [0.022, 0.016],
+      [0.036, 0.014],
+      [0.050, 0.015],
+      [0.064, 0.019],
+      [0.076, 0.025],
+      [0.086, 0.028],
+      [0.095, 0.025],
+      [0.101, 0.017],
+      [0.106, 0.012],
+      [0.109, 0.006],
+      [0.111, 0.0],
+    ];
+    addMiteredProfileCasing('portal_trim_cove', coveProfile, linerT);
+    return;
+  }
+
+  if (style === 'fluted_pilaster_crown') {
+    // Neoclassical fluted pilaster jambs (Kanneluren) crowned by a multi-tiered flared entablature
+    const linerT = 0.04;
+    const linerDepth = seg.thickness + 0.012;
+    const jambH = portalHeight - linerT;
+    addPart(`portal_trim_top_${seg.id}`, seg.length, linerT, linerDepth, 0, portalHeight - linerT / 2, 0);
+    for (const sign of [-1, 1]) {
+      addPart(
+        `portal_trim_jamb_${seg.id}_${sign > 0 ? 'r' : 'l'}`,
+        linerT,
+        jambH,
+        linerDepth,
+        sign * (halfOpenW - linerT / 2),
+        jambH / 2,
+        0,
+      );
+    }
+
+    const innerBandW = 0.034;
+    const innerBandProj = 0.015;
+    const pilW = 0.105;
+    const pilBaseProj = 0.017;
+    const ribProj = 0.008;
+    const ribCount = 5;
+    const ribW = 0.011;
+    const pilOverWall = pilW - linerT;
+    const fullSpanW = seg.length + pilOverWall * 2;
+
+    const headerArchH = 0.056;
+    const headerArchProj = 0.022;
+    const tiers: ReadonlyArray<{ h: number; proj: number; over: number }> = [
+      { h: 0.018, proj: 0.029, over: 0.012 },
+      { h: 0.024, proj: 0.038, over: 0.026 },
+      { h: 0.024, proj: 0.048, over: 0.042 },
+      { h: 0.022, proj: 0.060, over: 0.060 },
+    ];
+
+    for (const zSign of [-1, 1]) {
+      const faceTag = zSign > 0 ? 'f' : 'b';
+
+      // Inner reveal stepped frame band
+      addPart(
+        `portal_trim_fluted_inner_top_${seg.id}_${faceTag}`,
+        seg.length + (innerBandW - linerT) * 2,
+        innerBandW,
+        innerBandProj,
+        0,
+        jambH + innerBandW / 2,
+        zSign * (halfWallT + innerBandProj / 2),
+      );
+
+      // Left & right fluted pilasters (backing board + 5 vertical reeds creating 4 crisp flutes)
+      for (const sign of [-1, 1]) {
+        const sTag = sign > 0 ? 'r' : 'l';
+        const pilCenterX = sign * (halfOpenW - linerT + pilW / 2);
+        addPart(
+          `portal_trim_fluted_pilaster_${seg.id}_${faceTag}_${sTag}`,
+          pilW,
+          jambH + headerArchH,
+          pilBaseProj,
+          pilCenterX,
+          (jambH + headerArchH) / 2,
+          zSign * (halfWallT + pilBaseProj / 2),
+        );
+
+        const pilInnerX = sign * (halfOpenW - linerT);
+        for (let r = 0; r < ribCount; r++) {
+          const frac = (r + 0.5) / ribCount;
+          const rx = pilInnerX + sign * (frac * pilW);
+          addPart(
+            `portal_trim_flute_rib_${seg.id}_${faceTag}_${sTag}_${r}`,
+            ribW,
+            jambH + headerArchH - 0.012,
+            ribProj,
+            rx,
+            (jambH + headerArchH - 0.012) / 2,
+            zSign * (halfWallT + pilBaseProj + ribProj / 2),
+          );
+        }
+      }
+
+      // Horizontal architrave header between pilasters
+      addPart(
+        `portal_trim_fluted_architrave_${seg.id}_${faceTag}`,
+        Math.max(0.1, seg.length - linerT * 2),
+        headerArchH,
+        headerArchProj,
+        0,
+        jambH + headerArchH / 2,
+        zSign * (halfWallT + headerArchProj / 2),
+      );
+
+      // Multi-tiered flared crown entablature (Bekrönung)
+      let curY = jambH + headerArchH;
+      for (let ti = 0; ti < tiers.length; ti++) {
+        const tier = tiers[ti];
+        addPart(
+          `portal_trim_fluted_crown_${ti}_${seg.id}_${faceTag}`,
+          fullSpanW + tier.over * 2,
+          tier.h,
+          tier.proj,
+          0,
+          curY + tier.h / 2,
+          zSign * (halfWallT + tier.proj / 2),
+        );
+        curY += tier.h;
       }
     }
     return;
@@ -1718,16 +2001,42 @@ function buildCofferedCeiling(
   }
 }
 
+/**
+ * Rewrites a cylindrical column mesh's UVs into uniform metric coordinates
+ * (circumference / tileMeters horizontally, height / tileMeters vertically)
+ * so seamless architectural textures wrap around round and profiled columns
+ * at exact 1:1 physical scale without stretching.
+ */
+export function applyCylindricalMetricUVs(
+  mesh: Mesh,
+  diameter: number,
+  height: number,
+  tileMeters = WALL_UV_TILE_METERS,
+): void {
+  const uvs = mesh.getVerticesData(VertexBuffer.UVKind);
+  if (!uvs) return;
+  const safeTile = Math.max(tileMeters, 0.1);
+  const scaleU = (Math.PI * Math.max(diameter, 0.05)) / safeTile;
+  const scaleV = Math.max(height, 0.05) / safeTile;
+  const scaled = new Float32Array(uvs.length);
+  for (let i = 0; i < uvs.length; i += 2) {
+    scaled[i] = uvs[i] * scaleU;
+    scaled[i + 1] = uvs[i + 1] * scaleV;
+  }
+  mesh.setVerticesData(VertexBuffer.UVKind, scaled);
+}
+
 function buildInteriorColumns(
   rooms: RoomRect[],
   columnStyle: 'square_concrete' | 'round_concrete' | 'cast_iron',
   wallMat: PBRMaterial,
+  customColumnMat: PBRMaterial | null,
   scene: Scene,
   shadowCasters: AbstractMesh[],
   allMeshes: AbstractMesh[],
 ): void {
-  const ironMat =
-    columnStyle === 'cast_iron'
+  const defaultIronMat =
+    columnStyle === 'cast_iron' && !customColumnMat
       ? (() => {
           const m = new PBRMaterial('pbr_cast_iron_column', scene);
           m.albedoColor = Color3.FromHexString('#2c2a29');
@@ -1736,6 +2045,8 @@ function buildInteriorColumns(
           return m;
         })()
       : null;
+
+  const activeColumnMat = customColumnMat ?? (columnStyle === 'cast_iron' ? defaultIronMat : wallMat);
 
   for (const room of rooms) {
     if (room.kind !== 'hall' || room.width < 9 || room.depth < 10) continue;
@@ -1758,7 +2069,8 @@ function buildInteriorColumns(
           scene,
         );
         col.position = new Vector3(cx, room.height / 2, cz);
-        col.material = wallMat;
+        applyWorldSpaceWallUVs(col, cx, room.height / 2, cz, 0, WALL_UV_TILE_METERS, WALL_UV_TILE_METERS);
+        col.material = activeColumnMat;
         col.checkCollisions = true;
         col.receiveShadows = true;
         shadowCasters.push(col);
@@ -1770,20 +2082,22 @@ function buildInteriorColumns(
           scene,
         );
         col.position = new Vector3(cx, room.height / 2, cz);
-        col.material = wallMat;
+        applyCylindricalMetricUVs(col, 0.48, room.height, WALL_UV_TILE_METERS);
+        col.material = activeColumnMat;
         col.checkCollisions = true;
         col.receiveShadows = true;
         shadowCasters.push(col);
         allMeshes.push(col);
       } else {
-        // Historic cast-iron column with plinth base and decorative capital
+        // Profiled slender column with plinth base and decorative capital
         const shaft = MeshBuilder.CreateCylinder(
           `column_iron_${room.id}_${i}`,
           { diameterTop: 0.2, diameterBottom: 0.24, height: room.height, tessellation: 20 },
           scene,
         );
         shaft.position = new Vector3(cx, room.height / 2, cz);
-        shaft.material = ironMat;
+        applyCylindricalMetricUVs(shaft, 0.22, room.height, WALL_UV_TILE_METERS);
+        shaft.material = activeColumnMat;
         shaft.checkCollisions = true;
         shaft.receiveShadows = true;
         shadowCasters.push(shaft);
@@ -1795,7 +2109,8 @@ function buildInteriorColumns(
           scene,
         );
         base.position = new Vector3(cx, 0.16, cz);
-        base.material = ironMat;
+        applyCylindricalMetricUVs(base, 0.34, 0.32, WALL_UV_TILE_METERS);
+        base.material = activeColumnMat;
         base.isPickable = false;
         allMeshes.push(base);
 
@@ -1805,7 +2120,8 @@ function buildInteriorColumns(
           scene,
         );
         cap.position = new Vector3(cx, room.height - 0.12, cz);
-        cap.material = ironMat;
+        applyCylindricalMetricUVs(cap, 0.29, 0.24, WALL_UV_TILE_METERS);
+        cap.material = activeColumnMat;
         cap.isPickable = false;
         allMeshes.push(cap);
       }

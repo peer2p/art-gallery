@@ -5,6 +5,7 @@ export * from './analytics.js';
 export * from './alert.js';
 export * from './galleryPresets.js';
 export * from './skyboxPresets.js';
+export * from './wallTexturePresets.js';
 export * from './html.js';
 export * from './icons.js';
 export * from './tooltips.js';

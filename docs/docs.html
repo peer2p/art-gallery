@@ -343,9 +343,9 @@ NODE_ENV=production node packages/server/dist/index.js</code></pre>
               <td><code>none</code>, <code>industrial_end_window</code>, <code>corner_slit</code>, <code>low_ribbon</code>, <code>panoramic_landscape</code>, <code>arched_salon</code>, <code>skyline_terrace</code> &mdash; carved as real recessed wall openings with deep reveals, continuous wall UVs, profiled sills, and decoupled glazing modes.</td>
             </tr>
             <tr>
-              <td><strong>Structural Columns</strong></td>
-              <td><strong>4</strong></td>
-              <td><code>none</code>, <code>square_concrete</code>, <code>round_concrete</code>, <code>cast_iron</code>.</td>
+              <td><strong>Interior Column Shapes</strong></td>
+              <td><strong>4</strong> (+ custom material)</td>
+              <td><code>none</code>, <code>square_concrete</code> (square pillars), <code>round_concrete</code> (round columns), <code>cast_iron</code> (slender profiled columns with base &amp; capital) &mdash; with uniform metric UVs and an optional dedicated <code>columnMaterial</code> supporting all wall texture presets or custom PBR maps.</td>
             </tr>
             <tr>
               <td><strong>Skirting &amp; Baseboards</strong></td>
@@ -358,9 +358,9 @@ NODE_ENV=production node packages/server/dist/index.js</code></pre>
               <td><code>wall_wash</code>, <code>perimeter_loop</code>, <code>recessed_slot</code>, <code>suspended_cable</code> (ThinInstance rails + spotlights).</td>
             </tr>
             <tr>
-              <td><strong>Portal Frame Trims</strong></td>
-              <td><strong>2</strong></td>
-              <td><code>frameless</code>, <code>wood_trim</code>.</td>
+              <td><strong>Portal Frame Profiles</strong></td>
+              <td><strong>10</strong> (+ custom material)</td>
+              <td><code>frameless</code>, <code>wood_trim</code>, <code>slim_casing</code>, <code>stepped_architrave</code>, <code>classical_cornice</code>, <code>shadow_gap_reveal</code>, <code>deep_portal_liner</code>, <code>altbau_ogee_miter</code> (45&deg; mitered ogee casing), <code>soft_curved_cove</code> (45&deg; mitered curved cove), <code>fluted_pilaster_crown</code> (fluted pilasters with tiered crown entablature) &mdash; configurable via optional <code>portalFrameMaterial</code>.</td>
             </tr>
             <tr>
               <td><strong>Procedural PBR Floors</strong></td>
@@ -368,9 +368,9 @@ NODE_ENV=production node packages/server/dist/index.js</code></pre>
               <td><code>white_resin</code>, <code>charcoal_tiles</code>, <code>polished_concrete</code>, <code>warm_oak</code>, <code>herringbone_parquet</code>, <code>mosaic_parquet</code>, <code>terrazzo_dark</code>, <code>terrazzo_light</code>, <code>slate_tiles</code>, <code>striped_stone</code>, <code>bleached_oak_runners</code>, <code>checkered_marble</code>.</td>
             </tr>
             <tr>
-              <td><strong>Procedural PBR Walls</strong></td>
-              <td><strong>3</strong> (+ custom)</td>
-              <td><code>plaster_matte</code>, <code>raw_concrete</code>, <code>painted_brick</code> (+ accent walls, upper clerestory coves, partition edge colors).</td>
+              <td><strong>Photorealistic Wall Textures</strong></td>
+              <td><strong>23+</strong> (auto-discovered)</td>
+              <td>Seamless 1024&times;1024 PBR wall textures in <code>assets/wall-textures/</code> (matte &amp; clay plaster, stucco, raw/precast/brushed/ribbed/board-formed concrete, painted/heritage/loft brick, honed travertine, limestone, sandstone, dark basalt &amp; slate, oak/walnut/whitewood, gallery linen) auto-discovered via <code>GET /api/assets/wall-textures</code> with uniform metric world-space UVs (2.5&nbsp;m &times; 2.5&nbsp;m per tile), live Backoffice previews, accent walls, and drop-in extensibility.</td>
             </tr>
             <tr>
               <td><strong>Lighting &amp; Post-Processing</strong></td>

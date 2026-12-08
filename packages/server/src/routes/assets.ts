@@ -6,10 +6,13 @@ import type { FastifyInstance } from 'fastify';
 import {
   assetKindSchema,
   formatSkyboxFilenameToLabel,
+  formatWallTextureFilenameToLabel,
   isSkyboxModelFilename,
   isSupportedSkyboxFilename,
+  isSupportedWallTextureFilename,
   type AssetKind,
   type SkyboxPresetItem,
+  type WallTexturePresetItem,
 } from '@art-gallery/shared';
 import { requireAdmin } from '../auth.js';
 import type { AppConfig } from '../config.js';
@@ -452,6 +455,104 @@ export function registerAssetRoutes(
         .send(buffer);
     } catch {
       return reply.status(404).send({ error: 'Skybox preset file missing' });
+    }
+  });
+
+  const resolveWallTexturesDir = async (): Promise<string | null> => {
+    const currentDir = path.dirname(fileURLToPath(import.meta.url));
+    const candidates = [
+      path.resolve(currentDir, '../../../../assets/wall-textures'),
+      path.resolve(process.cwd(), 'assets/wall-textures'),
+      path.resolve(process.cwd(), '../../assets/wall-textures'),
+    ];
+    for (const dir of candidates) {
+      try {
+        const stat = await fs.stat(dir);
+        if (stat.isDirectory()) return dir;
+      } catch {
+        // Try next candidate
+      }
+    }
+    return null;
+  };
+
+  const getWallTextureMimeType = (filename: string): string => {
+    const lower = filename.toLowerCase();
+    if (lower.endsWith('.png')) return 'image/png';
+    if (lower.endsWith('.webp')) return 'image/webp';
+    return 'image/jpeg';
+  };
+
+  // Dynamically lists all supported wall texture images in assets/wall-textures/
+  app.get('/api/assets/wall-textures', async (_request, reply) => {
+    const wallTexturesDir = await resolveWallTexturesDir();
+    if (!wallTexturesDir) {
+      return reply.send({ items: [] as WallTexturePresetItem[] });
+    }
+    try {
+      const entries = await fs.readdir(wallTexturesDir, { withFileTypes: true });
+      const items: WallTexturePresetItem[] = entries
+        .filter((e) => e.isFile() && !e.name.startsWith('.') && isSupportedWallTextureFilename(e.name))
+        .map((e) => ({
+          id: e.name,
+          filename: e.name,
+          label: formatWallTextureFilenameToLabel(e.name),
+        }))
+        .sort((a, b) => a.label.localeCompare(b.label, undefined, { sensitivity: 'base' }));
+      return reply.send({ items });
+    } catch {
+      return reply.send({ items: [] as WallTexturePresetItem[] });
+    }
+  });
+
+  // Serves a single wall texture preset image from assets/wall-textures/ with strict path validation
+  app.get<{ Params: { id: string } }>('/api/assets/wall-textures/:id', async (request, reply) => {
+    const rawParam = request.params.id;
+    const safeName = path.basename(rawParam);
+    if (!safeName || safeName !== rawParam || safeName.startsWith('.') || safeName.includes('..')) {
+      return reply.status(400).send({ error: 'Invalid wall texture preset filename' });
+    }
+
+    const wallTexturesDir = await resolveWallTexturesDir();
+    if (!wallTexturesDir) {
+      return reply.status(404).send({ error: 'Wall textures directory not found' });
+    }
+
+    let resolvedFilename: string | null = isSupportedWallTextureFilename(safeName) ? safeName : null;
+    if (!resolvedFilename) {
+      // Optional stem fallback for legacy configs without file extension (e.g. "plaster_matte", "raw_concrete", "painted_brick")
+      try {
+        const entries = await fs.readdir(wallTexturesDir);
+        const match = entries.find(
+          (name) =>
+            !name.startsWith('.') &&
+            isSupportedWallTextureFilename(name) &&
+            name.replace(/\.[^.]+$/, '') === safeName,
+        );
+        if (match) resolvedFilename = match;
+      } catch {
+        // Ignore directory read error
+      }
+    }
+
+    if (!resolvedFilename) {
+      return reply.status(404).send({ error: 'Wall texture preset not found' });
+    }
+
+    const fullPath = path.resolve(wallTexturesDir, resolvedFilename);
+    if (!fullPath.startsWith(wallTexturesDir + path.sep)) {
+      return reply.status(400).send({ error: 'Invalid wall texture preset path' });
+    }
+
+    try {
+      const buffer = await fs.readFile(fullPath);
+      return reply
+        .header('Content-Type', getWallTextureMimeType(resolvedFilename))
+        .header('Content-Length', String(buffer.byteLength))
+        .header('Cache-Control', 'public, max-age=3600')
+        .send(buffer);
+    } catch {
+      return reply.status(404).send({ error: 'Wall texture preset file missing' });
     }
   });
 }

@@ -243,6 +243,9 @@ export interface TranslationDictionary {
   'backoffice.galleries.portalFrameClassicalCornice': string;
   'backoffice.galleries.portalFrameShadowGapReveal': string;
   'backoffice.galleries.portalFrameDeepPortalLiner': string;
+  'backoffice.galleries.portalFrameAltbauOgeeMiter': string;
+  'backoffice.galleries.portalFrameSoftCurvedCove': string;
+  'backoffice.galleries.portalFrameFlutedPilasterCrown': string;
   'backoffice.galleries.windowStyle': string;
   'backoffice.galleries.windowStyleNone': string;
   'backoffice.galleries.windowStyleIndustrialEnd': string;
@@ -345,6 +348,7 @@ export interface TranslationDictionary {
   'backoffice.galleries.ceilingStructureMaterial': string;
   'backoffice.galleries.ceilingAccentMaterial': string;
   'backoffice.galleries.portalFrameMaterial': string;
+  'backoffice.galleries.columnMaterial': string;
   'backoffice.galleries.editMaterial': string;
 
   'backoffice.textures.formCreate': string;
