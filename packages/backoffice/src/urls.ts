@@ -27,3 +27,16 @@ export function getArtistPortalUrl(loc: LocationLike): string {
   }
   return '/artist/';
 }
+
+export const ARTIST_PORTAL_WINDOW_NAME = 'art-gallery-artist-portal';
+export const GALLERY_WINDOW_NAME = 'art-gallery-viewer';
+export const EXHIBITION_VISIT_WINDOW_NAME = 'art-gallery-exhibition';
+
+/**
+ * Resolves the public Viewer URL for an exhibition by its slug.
+ */
+export function getExhibitionVisitUrl(loc: LocationLike, slug: string): string {
+  const base = getGalleryUrl(loc);
+  const trimmed = slug.trim();
+  return trimmed ? `${base}${encodeURIComponent(trimmed)}` : base;
+}

@@ -1,6 +1,7 @@
 import {
   findWallTexturePresetItem,
   formatWallTextureFilenameToLabel,
+  renderIcon,
   type FloorPreset,
   type MaterialConfig,
   type Translator,
@@ -376,7 +377,7 @@ export function openPbrMaterialDialog(opts: PbrMaterialDialogOptions): void {
 
       <div class="bo-material-footer">
         <button type="button" class="bo-btn bo-btn--secondary" data-close-mat>${escapeHtml(t('common.cancel'))}</button>
-        <button type="submit" class="bo-btn bo-btn--primary">${escapeHtml(t('backoffice.material.apply'))}</button>
+        <button type="submit" class="bo-btn bo-btn--primary">${renderIcon('check', { size: 15 })} ${escapeHtml(t('backoffice.material.apply'))}</button>
       </div>
     </form>
   `;

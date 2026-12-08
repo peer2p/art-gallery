@@ -12,6 +12,7 @@ import {
   openClearAllConfirmDialog,
   partitionArtworksByPlacement,
   pickInitialArtistId,
+  resolveEditorBackLabelKey,
   resolveNextArtworkSelection,
   sortArtistsByName,
 } from './editor3d.js';
@@ -278,5 +279,23 @@ describe('@art-gallery/backoffice PlacementEditor3D helpers', () => {
     expect(onConfirm).toHaveBeenCalledTimes(1);
     expect(confirmDialog.isConnected).toBe(false);
     expect(confirmDialog.returnValue).toBe('');
+  });
+
+  it('resolves the editor back button label key for exhibition and gallery list/form flows', () => {
+    expect(resolveEditorBackLabelKey(false, false)).toBe('backoffice.editor.back');
+    expect(resolveEditorBackLabelKey(false, true)).toBe('backoffice.editor.backToExhibitionForm');
+    expect(resolveEditorBackLabelKey(true, false)).toBe('backoffice.editor.backToGalleries');
+    expect(resolveEditorBackLabelKey(true, true)).toBe('backoffice.editor.backToGalleryForm');
+
+    const tDe = createTranslator('de');
+    const tEn = createTranslator('en');
+    expect(tDe('backoffice.galleries.saveAndDecorate')).toBe('Speichern & Dekorieren');
+    expect(tEn('backoffice.galleries.saveAndDecorate')).toBe('Save & Decorate');
+    expect(tDe('backoffice.exhibitions.saveAndHang')).toBe('Speichern & Hängen');
+    expect(tEn('backoffice.exhibitions.saveAndHang')).toBe('Save & Hang');
+    expect(tDe(resolveEditorBackLabelKey(true, true))).toBe('← Zurück zur Galerie');
+    expect(tEn(resolveEditorBackLabelKey(true, true))).toBe('← Back to Gallery');
+    expect(tDe(resolveEditorBackLabelKey(false, true))).toBe('← Zurück zur Exhibition');
+    expect(tEn(resolveEditorBackLabelKey(false, true))).toBe('← Back to Exhibition');
   });
 });

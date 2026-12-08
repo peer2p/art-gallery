@@ -8,6 +8,7 @@ import {
   isModifiedNavigationClick,
   normalizeBasePath,
   parseBackofficeRoute,
+  resolveEditorBackRoute,
   routesEqual,
   SECTION_IDS,
 } from './router.js';
@@ -95,6 +96,63 @@ describe('@art-gallery/backoffice HTML5 router', () => {
     });
   });
 
+  it('parses and builds gallery and exhibition 3D editor routes with returnToForm flag', () => {
+    for (const [section, id] of [
+      ['galleries', 'gal-99'],
+      ['exhibitions', 'ex-42'],
+    ] as const) {
+      const url = buildBackofficeUrl({
+        section,
+        entityId: id,
+        view: 'editor3d',
+        returnToForm: true,
+      });
+      expect(url).toBe(`/backoffice/${section}/${id}/editor?returnTo=form`);
+
+      const [pathname, query] = url.split('?');
+      const parsed = parseBackofficeRoute(pathname, `?${query}`);
+      expect(parsed.canonical).toBe(true);
+      expect(parsed.route).toEqual({
+        section,
+        entityId: id,
+        view: 'editor3d',
+        returnToForm: true,
+      });
+    }
+
+    // Ignores returnTo=form on list routes
+    const listParsed = parseBackofficeRoute('/backoffice/galleries/gal-99', '?returnTo=form');
+    expect(listParsed.canonical).toBe(false);
+    expect(listParsed.route).toEqual({
+      section: 'galleries',
+      entityId: 'gal-99',
+      view: 'list',
+    });
+  });
+
+  it('resolves editor back route to the entity form when returnToForm is true and list otherwise', () => {
+    expect(resolveEditorBackRoute('galleries', 'gal-42', true)).toEqual({
+      section: 'galleries',
+      entityId: 'gal-42',
+      view: 'list',
+    });
+    expect(resolveEditorBackRoute('galleries', 'gal-42', false)).toEqual({
+      section: 'galleries',
+      entityId: null,
+      view: 'list',
+    });
+    expect(resolveEditorBackRoute('exhibitions', 'ex-7', true)).toEqual({
+      section: 'exhibitions',
+      entityId: 'ex-7',
+      view: 'list',
+    });
+    expect(resolveEditorBackRoute('exhibitions', 'ex-7', false)).toEqual({
+      section: 'exhibitions',
+      entityId: null,
+      view: 'list',
+    });
+  });
+
   it('rejects /editor subroute on unsupported sections and falls back cleanly', () => {
     const parsed = parseBackofficeRoute('/backoffice/artworks/art-1/editor');
     expect(parsed.canonical).toBe(false);
@@ -157,6 +215,18 @@ describe('@art-gallery/backoffice HTML5 router', () => {
         { section: 'exhibitions', entityId: '1', view: 'editor3d' },
       ),
     ).toBe(false);
+    expect(
+      routesEqual(
+        { section: 'galleries', entityId: 'gal-1', view: 'editor3d' },
+        { section: 'galleries', entityId: 'gal-1', view: 'editor3d', returnToForm: true },
+      ),
+    ).toBe(false);
+    expect(
+      routesEqual(
+        { section: 'galleries', entityId: 'gal-1', view: 'editor3d', returnToForm: false },
+        { section: 'galleries', entityId: 'gal-1', view: 'editor3d' },
+      ),
+    ).toBe(true);
   });
 
   it('detects modified clicks so opening links in a new tab works natively', () => {

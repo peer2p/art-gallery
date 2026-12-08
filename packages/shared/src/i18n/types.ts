@@ -179,6 +179,7 @@ export interface TranslationDictionary {
   'backoffice.galleries.formEdit': string;
   'backoffice.galleries.listTitle': string;
   'backoffice.galleries.decorateIn3d': string;
+  'backoffice.galleries.saveAndDecorate': string;
   'backoffice.galleries.widthMeters': string;
   'backoffice.galleries.depthMeters': string;
   'backoffice.galleries.heightMeters': string;
@@ -592,6 +593,8 @@ export interface TranslationDictionary {
   'backoffice.exhibitions.formCreate': string;
   'backoffice.exhibitions.formEdit': string;
   'backoffice.exhibitions.listTitle': string;
+  'backoffice.exhibitions.saveAndHang': string;
+  'backoffice.exhibitions.visit': string;
   'backoffice.exhibitions.gallery': string;
   'backoffice.exhibitions.status': string;
   'backoffice.exhibitions.primaryColor': string;
@@ -660,9 +663,15 @@ export interface TranslationDictionary {
   'backoffice.inquiries.internalNotes': string;
   'backoffice.subscribers.listTitle': string;
 
+  'backoffice.confirmDelete.title': string;
+  'backoffice.confirmDelete.body': string;
+  'backoffice.confirmDelete.bodyGeneric': string;
+
   // Backoffice 3D Placement Editor
   'backoffice.editor.back': string;
+  'backoffice.editor.backToExhibitionForm': string;
   'backoffice.editor.backToGalleries': string;
+  'backoffice.editor.backToGalleryForm': string;
   'backoffice.editor.heading': string;
   'backoffice.editor.headingGallery': string;
   'backoffice.editor.inheritedDecorationStatus': string;
@@ -925,6 +934,7 @@ export interface TranslationDictionary {
   'backoffice.users.artistPortalStatus': string;
   'backoffice.users.disable': string;
   'backoffice.users.enable': string;
+  'backoffice.users.deleteConfirmTitle': string;
   'backoffice.users.deleteConfirm': string;
   'backoffice.users.columns.role': string;
   'backoffice.users.columns.lastLogin': string;

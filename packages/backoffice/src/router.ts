@@ -29,6 +29,7 @@ export interface BackofficeRoute {
   section: SectionId;
   entityId: string | null;
   view: 'list' | 'editor3d';
+  returnToForm?: boolean;
   artistId?: string;
   sortBy?: string;
   sortDir?: SortDirection;
@@ -83,6 +84,12 @@ export function buildBackofficeUrl(route: BackofficeRoute, basePath = '/backoffi
       params.set('sortBy', sortBy);
       params.set('sortDir', sortDir);
     }
+  } else if (
+    (route.section === 'galleries' || route.section === 'exhibitions') &&
+    route.entityId &&
+    route.returnToForm
+  ) {
+    params.set('returnTo', 'form');
   }
 
   const qs = params.toString();
@@ -162,6 +169,16 @@ export function parseBackofficeRoute(
         route.sortDir = sortDir;
       }
     }
+  } else if (
+    view === 'editor3d' &&
+    (section === 'galleries' || section === 'exhibitions') &&
+    entityId &&
+    search
+  ) {
+    const params = new URLSearchParams(search);
+    if (params.get('returnTo')?.trim() === 'form') {
+      route.returnToForm = true;
+    }
   }
 
   const normalizedSearch = search && search !== '?' ? (search.startsWith('?') ? search : `?${search}`) : '';
@@ -176,10 +193,28 @@ export function routesEqual(a: BackofficeRoute, b: BackofficeRoute): boolean {
     a.section === b.section &&
     a.entityId === b.entityId &&
     a.view === b.view &&
+    Boolean(a.returnToForm) === Boolean(b.returnToForm) &&
     (a.artistId ?? '') === (b.artistId ?? '') &&
     (a.sortBy ?? DEFAULT_SORT_BY) === (b.sortBy ?? DEFAULT_SORT_BY) &&
     (a.sortDir ?? DEFAULT_SORT_DIR) === (b.sortDir ?? DEFAULT_SORT_DIR)
   );
+}
+
+/**
+ * Resolves the backoffice route navigated to when leaving the 3D editor.
+ * Returns directly to the entity edit form when opened via "Save & Decorate" / "Save & Hang",
+ * otherwise returns to the section list.
+ */
+export function resolveEditorBackRoute(
+  section: 'galleries' | 'exhibitions',
+  entityId: string,
+  returnToForm: boolean,
+): BackofficeRoute {
+  return {
+    section,
+    entityId: returnToForm ? entityId : null,
+    view: 'list',
+  };
 }
 
 export function isModifiedNavigationClick(

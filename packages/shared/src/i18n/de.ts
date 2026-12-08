@@ -171,6 +171,7 @@ export const de: TranslationDictionary = {
   'backoffice.galleries.formEdit': 'Galerie bearbeiten',
   'backoffice.galleries.listTitle': 'Galerien',
   'backoffice.galleries.decorateIn3d': 'Galerie dekorieren',
+  'backoffice.galleries.saveAndDecorate': 'Speichern & Dekorieren',
   'backoffice.galleries.widthMeters': 'Breite (m)',
   'backoffice.galleries.depthMeters': 'Tiefe (m)',
   'backoffice.galleries.heightMeters': 'Höhe (m)',
@@ -586,6 +587,8 @@ export const de: TranslationDictionary = {
   'backoffice.exhibitions.formCreate': 'Neue Exhibition',
   'backoffice.exhibitions.formEdit': 'Exhibition bearbeiten',
   'backoffice.exhibitions.listTitle': 'Exhibitions',
+  'backoffice.exhibitions.saveAndHang': 'Speichern & Hängen',
+  'backoffice.exhibitions.visit': 'Exhibition besuchen',
   'backoffice.exhibitions.gallery': 'Galerie (3D-Raum)',
   'backoffice.exhibitions.status': 'Status',
   'backoffice.exhibitions.primaryColor': 'Primärfarbe',
@@ -654,8 +657,16 @@ export const de: TranslationDictionary = {
   'backoffice.inquiries.internalNotes': 'Interne Notizen',
   'backoffice.subscribers.listTitle': 'Newsletter-Abonnenten',
 
+  'backoffice.confirmDelete.title': 'Eintrag löschen?',
+  'backoffice.confirmDelete.body':
+    'Möchten Sie „{{label}}“ wirklich unwiderruflich löschen? Diese Aktion kann nicht rückgängig gemacht werden.',
+  'backoffice.confirmDelete.bodyGeneric':
+    'Möchten Sie diesen Eintrag wirklich unwiderruflich löschen? Diese Aktion kann nicht rückgängig gemacht werden.',
+
   'backoffice.editor.back': '← Zurück zu Exhibitions',
+  'backoffice.editor.backToExhibitionForm': '← Zurück zur Exhibition',
   'backoffice.editor.backToGalleries': '← Zurück zu Galerien',
+  'backoffice.editor.backToGalleryForm': '← Zurück zur Galerie',
   'backoffice.editor.heading': 'Ausstellung hängen: {{title}}',
   'backoffice.editor.headingGallery': 'Galerie dekorieren: {{name}}',
   'backoffice.editor.inheritedDecorationStatus':
@@ -912,6 +923,7 @@ export const de: TranslationDictionary = {
   'backoffice.users.artistPortalStatus': 'Künstlerportal-Zugang',
   'backoffice.users.disable': 'Deaktivieren',
   'backoffice.users.enable': 'Aktivieren',
+  'backoffice.users.deleteConfirmTitle': 'Benutzer entfernen?',
   'backoffice.users.deleteConfirm': 'Benutzer {{email}} entfernen? Der Zugang wird sofort entzogen.',
   'backoffice.users.columns.role': 'Rolle',
   'backoffice.users.columns.lastLogin': 'Letzter Login',

@@ -3,6 +3,7 @@ import { api } from './api.js';
 import { enhanceFormAccessibility } from './formUx.js';
 import { renderPrimaryCell } from './listController.js';
 import { showToast } from './toast.js';
+import { confirmDelete } from './confirmDialog.js';
 
 function escapeHtml(input: string): string {
   return String(input ?? '')
@@ -103,7 +104,7 @@ export async function mountExhibitionCallsPanel(
                           }
                         </td>
                         <td>
-                          <button type="button" class="bo-btn bo-btn--danger bo-btn--sm" data-delete-call="${escapeHtml(call.id)}">${escapeHtml(t('common.delete'))}</button>
+                          <button type="button" class="bo-btn bo-btn--danger bo-btn--sm" data-delete-call="${escapeHtml(call.id)}" data-call-label="${escapeHtml(call.artistName)}">${escapeHtml(t('common.delete'))}</button>
                         </td>
                       </tr>
                     `,
@@ -146,6 +147,11 @@ export async function mountExhibitionCallsPanel(
 
     container.querySelectorAll<HTMLButtonElement>('[data-delete-call]').forEach((btn) => {
       btn.addEventListener('click', async () => {
+        const confirmed = await confirmDelete({
+          label: btn.dataset.callLabel ?? '',
+          t,
+        });
+        if (!confirmed) return;
         await api.deleteExhibitionCall(exhibitionId, btn.dataset.deleteCall!);
         await render();
       });

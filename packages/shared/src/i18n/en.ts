@@ -171,6 +171,7 @@ export const en: TranslationDictionary = {
   'backoffice.galleries.formEdit': 'Edit Gallery',
   'backoffice.galleries.listTitle': 'Galleries',
   'backoffice.galleries.decorateIn3d': 'Decorate Gallery',
+  'backoffice.galleries.saveAndDecorate': 'Save & Decorate',
   'backoffice.galleries.widthMeters': 'Width (m)',
   'backoffice.galleries.depthMeters': 'Depth (m)',
   'backoffice.galleries.heightMeters': 'Height (m)',
@@ -586,6 +587,8 @@ export const en: TranslationDictionary = {
   'backoffice.exhibitions.formCreate': 'New Exhibition (incl. GUI Theme)',
   'backoffice.exhibitions.formEdit': 'Edit Exhibition',
   'backoffice.exhibitions.listTitle': 'Exhibitions',
+  'backoffice.exhibitions.saveAndHang': 'Save & Hang',
+  'backoffice.exhibitions.visit': 'Visit Exhibition',
   'backoffice.exhibitions.gallery': 'Gallery (3D Room)',
   'backoffice.exhibitions.status': 'Status',
   'backoffice.exhibitions.primaryColor': 'Primary Color',
@@ -654,8 +657,16 @@ export const en: TranslationDictionary = {
   'backoffice.inquiries.internalNotes': 'Internal Notes',
   'backoffice.subscribers.listTitle': 'Newsletter Subscribers',
 
+  'backoffice.confirmDelete.title': 'Delete entry?',
+  'backoffice.confirmDelete.body':
+    'Do you really want to permanently delete “{{label}}”? This action cannot be undone.',
+  'backoffice.confirmDelete.bodyGeneric':
+    'Do you really want to permanently delete this entry? This action cannot be undone.',
+
   'backoffice.editor.back': '← Back to Exhibitions',
+  'backoffice.editor.backToExhibitionForm': '← Back to Exhibition',
   'backoffice.editor.backToGalleries': '← Back to Galleries',
+  'backoffice.editor.backToGalleryForm': '← Back to Gallery',
   'backoffice.editor.heading': 'Hang Exhibition: {{title}}',
   'backoffice.editor.headingGallery': 'Decorate Gallery: {{name}}',
   'backoffice.editor.inheritedDecorationStatus':
@@ -912,6 +923,7 @@ export const en: TranslationDictionary = {
   'backoffice.users.artistPortalStatus': 'Artist Portal Access',
   'backoffice.users.disable': 'Disable',
   'backoffice.users.enable': 'Enable',
+  'backoffice.users.deleteConfirmTitle': 'Remove user?',
   'backoffice.users.deleteConfirm': 'Remove user {{email}}? This revokes their access immediately.',
   'backoffice.users.columns.role': 'Role',
   'backoffice.users.columns.lastLogin': 'Last Login',

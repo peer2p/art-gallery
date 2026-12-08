@@ -27,7 +27,8 @@ import { renderIcon, type Translator } from '@art-gallery/shared';
 import { api, type ApiEntity } from './api.js';
 import { openPlacementHotspotDialog } from './hotspotDialog.js';
 import { openHangingAssistantDialog } from './hangingAssistantDialog.js';
-import { attachLightDismissFallback, bindHelpTriggers, renderHelpButton } from './helpDialog.js';
+import { bindHelpTriggers, renderHelpButton } from './helpDialog.js';
+import { openConfirmDialog } from './confirmDialog.js';
 
 export function sortArtistsByName(artists: ApiEntity[]): ApiEntity[] {
   return [...artists].sort((a, b) =>
@@ -197,53 +198,30 @@ export interface ClearAllConfirmDialogOptions {
 
 export function openClearAllConfirmDialog(opts: ClearAllConfirmDialogOptions): HTMLDialogElement {
   const { placedCount, t, onConfirm } = opts;
-
-  const dialog = document.createElement('dialog');
-  dialog.className = 'bo-confirm-dialog';
-  dialog.setAttribute('closedby', 'any');
-  dialog.setAttribute('aria-labelledby', 'bo-confirm-clear-all-title');
-  dialog.setAttribute('aria-describedby', 'bo-confirm-clear-all-body');
-
-  dialog.innerHTML = `
-    <form class="bo-confirm-form" method="dialog">
-      <header class="bo-confirm-header">
-        <h1 id="bo-confirm-clear-all-title" class="bo-heading-icon">
-          ${renderIcon('trash', { size: 17 })}
-          <span>${escapeHtml(t('backoffice.editor.clearAllConfirmTitle'))}</span>
-        </h1>
-      </header>
-      <div class="bo-confirm-body">
-        <p id="bo-confirm-clear-all-body">${escapeHtml(t('backoffice.editor.clearAllConfirmBody', { count: placedCount }))}</p>
-      </div>
-      <footer class="bo-confirm-footer">
-        <button type="submit" class="bo-btn bo-btn--secondary" value="cancel" autofocus data-confirm-cancel>
-          ${escapeHtml(t('common.cancel'))}
-        </button>
-        <button type="submit" class="bo-btn bo-btn--danger" value="confirm" data-confirm-accept>
-          ${escapeHtml(t('backoffice.editor.clearAllConfirmAction'))}
-        </button>
-      </footer>
-    </form>
-  `;
-
-  attachLightDismissFallback(dialog);
-  dialog.addEventListener('close', () => {
-    const returnVal = dialog.returnValue;
-    dialog.returnValue = '';
-    dialog.remove();
-    if (returnVal === 'confirm') {
-      onConfirm();
-    }
+  return openConfirmDialog({
+    title: t('backoffice.editor.clearAllConfirmTitle'),
+    body: t('backoffice.editor.clearAllConfirmBody', { count: placedCount }),
+    confirmLabel: t('backoffice.editor.clearAllConfirmAction'),
+    cancelLabel: t('common.cancel'),
+    variant: 'danger',
+    icon: 'trash',
+    idPrefix: 'bo-confirm-clear-all',
+    onConfirm,
   });
+}
 
-  document.body.appendChild(dialog);
-  if (typeof dialog.showModal === 'function') {
-    dialog.showModal();
-  } else {
-    dialog.setAttribute('open', '');
+export function resolveEditorBackLabelKey(
+  isGalleryMode: boolean,
+  returnToForm = false,
+):
+  | 'backoffice.editor.back'
+  | 'backoffice.editor.backToExhibitionForm'
+  | 'backoffice.editor.backToGalleries'
+  | 'backoffice.editor.backToGalleryForm' {
+  if (isGalleryMode) {
+    return returnToForm ? 'backoffice.editor.backToGalleryForm' : 'backoffice.editor.backToGalleries';
   }
-
-  return dialog;
+  return returnToForm ? 'backoffice.editor.backToExhibitionForm' : 'backoffice.editor.back';
 }
 
 export class PlacementEditor3D {
@@ -284,6 +262,7 @@ export class PlacementEditor3D {
     private readonly decorations: ApiEntity[],
     private readonly t: Translator,
     private readonly onBack: () => void,
+    private readonly options?: { returnToForm?: boolean },
   ) {}
 
   private get isGalleryMode(): boolean {
@@ -298,9 +277,9 @@ export class PlacementEditor3D {
     this.selectedDecorationId = this.decorations[0]?.id ?? '';
     this.decorationRotationDeg = stepRotationDeg(Number(this.decorations[0]?.rotationYDeg ?? 0), 0);
 
-    const backLabel = this.isGalleryMode
-      ? this.t('backoffice.editor.backToGalleries')
-      : this.t('backoffice.editor.back');
+    const backLabel = this.t(
+      resolveEditorBackLabelKey(this.isGalleryMode, Boolean(this.options?.returnToForm)),
+    );
     const headingText = this.isGalleryMode
       ? this.t('backoffice.editor.headingGallery', { name: String(this.gallery.name ?? '') })
       : this.t('backoffice.editor.heading', { title: String(this.exhibition?.title ?? '') });

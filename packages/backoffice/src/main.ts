@@ -46,7 +46,14 @@ import { openQrCodeDialog } from './qrDialog.js';
 import { bindDecorationFormControls } from './decorationForm.js';
 import { PlacementEditor3D, sortArtistsByName } from './editor3d.js';
 import { ListController, renderPrimaryCell } from './listController.js';
-import { getArtistPortalUrl, getGalleryUrl } from './urls.js';
+import {
+  ARTIST_PORTAL_WINDOW_NAME,
+  EXHIBITION_VISIT_WINDOW_NAME,
+  GALLERY_WINDOW_NAME,
+  getArtistPortalUrl,
+  getExhibitionVisitUrl,
+  getGalleryUrl,
+} from './urls.js';
 import { stripFileExtension } from './filenameUtils.js';
 import {
   bindArtworkFormControls,
@@ -69,6 +76,7 @@ import {
   extractImageOptimizationFromFormData,
 } from './artworkSizing.js';
 import { openBatchImportDialog } from './batchImportDialog.js';
+import { confirmDelete } from './confirmDialog.js';
 import { bindColorControls, getTextureDisplayName, openPbrMaterialDialog, renderColorInput } from './materialDialog.js';
 import { bindConditionalFieldGroups, enhanceFormAccessibility, syncConditionalFieldGroups } from './formUx.js';
 import { configureToastLabels, showToast } from './toast.js';
@@ -100,6 +108,7 @@ import {
   isModifiedNavigationClick,
   normalizeBasePath,
   parseBackofficeRoute,
+  resolveEditorBackRoute,
   type BackofficeRoute,
   type SectionId,
 } from './router.js';
@@ -304,8 +313,8 @@ async function renderShell(): Promise<void> {
             .join('')}
         </nav>
         <div class="bo-sidebar-footer">
-          <a class="bo-nav-btn" href="${escapeHtml(getArtistPortalUrl(window.location))}" title="${escapeHtml(t('backoffice.navTooltip.openArtistPortal'))}" data-tippy-placement="right">${renderIcon('user', { size: 16 })}<span>${escapeHtml(t('backoffice.openArtistPortal'))}</span></a>
-          <a class="bo-nav-btn" href="${escapeHtml(getGalleryUrl(window.location))}" title="${escapeHtml(t('backoffice.navTooltip.openGallery'))}" data-tippy-placement="right">${renderIcon('external-link', { size: 16 })}<span>${escapeHtml(t('backoffice.openGallery'))}</span></a>
+          <a class="bo-nav-btn" href="${escapeHtml(getArtistPortalUrl(window.location))}" target="${ARTIST_PORTAL_WINDOW_NAME}" data-reusable-tab="${ARTIST_PORTAL_WINDOW_NAME}" title="${escapeHtml(t('backoffice.navTooltip.openArtistPortal'))}" data-tippy-placement="right">${renderIcon('user', { size: 16 })}<span>${escapeHtml(t('backoffice.openArtistPortal'))}</span></a>
+          <a class="bo-nav-btn" href="${escapeHtml(getGalleryUrl(window.location))}" target="${GALLERY_WINDOW_NAME}" data-reusable-tab="${GALLERY_WINDOW_NAME}" title="${escapeHtml(t('backoffice.navTooltip.openGallery'))}" data-tippy-placement="right">${renderIcon('external-link', { size: 16 })}<span>${escapeHtml(t('backoffice.openGallery'))}</span></a>
           <button type="button" class="bo-nav-btn" data-logout title="${escapeHtml(t('backoffice.navTooltip.logout'))}" data-tippy-placement="right">${renderIcon('log-out', { size: 16 })}<span>${escapeHtml(t('backoffice.logout'))}</span></button>
         </div>
       </aside>
@@ -331,6 +340,17 @@ async function renderShell(): Promise<void> {
       e.preventDefault();
       const section = link.dataset.section as SectionId;
       void navigate({ section, entityId: null, view: 'list' }, 'push');
+    });
+  });
+
+  root.querySelectorAll<HTMLAnchorElement>('a[data-reusable-tab]').forEach((link) => {
+    link.addEventListener('click', (e) => {
+      if (isModifiedNavigationClick(e)) return;
+      const targetName = link.dataset.reusableTab;
+      if (!targetName) return;
+      e.preventDefault();
+      const win = window.open(link.href, targetName);
+      win?.focus();
     });
   });
 
@@ -490,7 +510,8 @@ async function mountSection(main: HTMLElement, route: BackofficeRoute, token: nu
 
     const refs = { galleriesList, artistsList, framesList, pedestalsList, artworksList, decorationsList, texturesList, skyboxPresets, wallTexturePresets };
 
-    const openExhibitionEditor = (ex: ApiEntity, gallery: ApiEntity) => {
+    const openExhibitionEditor = (ex: ApiEntity, gallery: ApiEntity, options?: { returnToForm?: boolean }) => {
+      const returnToForm = Boolean(options?.returnToForm);
       activeObserver?.disconnect();
       activeObserver = null;
       activeDecorationPreview?.dispose();
@@ -506,12 +527,14 @@ async function mountSection(main: HTMLElement, route: BackofficeRoute, token: nu
         refs.pedestalsList,
         refs.decorationsList,
         t,
-        () => void navigate({ section: 'exhibitions', entityId: null, view: 'list' }, 'push'),
+        () => void navigate(resolveEditorBackRoute('exhibitions', ex.id, returnToForm), 'push'),
+        { returnToForm },
       );
       void activeEditor.mount();
     };
 
-    const openGalleryEditor = (gallery: ApiEntity) => {
+    const openGalleryEditor = (gallery: ApiEntity, options?: { returnToForm?: boolean }) => {
+      const returnToForm = Boolean(options?.returnToForm);
       activeObserver?.disconnect();
       activeObserver = null;
       activeDecorationPreview?.dispose();
@@ -527,7 +550,8 @@ async function mountSection(main: HTMLElement, route: BackofficeRoute, token: nu
         [],
         refs.decorationsList,
         t,
-        () => void navigate({ section: 'galleries', entityId: null, view: 'list' }, 'push'),
+        () => void navigate(resolveEditorBackRoute('galleries', gallery.id, returnToForm), 'push'),
+        { returnToForm },
       );
       void activeEditor.mount();
     };
@@ -554,7 +578,7 @@ async function mountSection(main: HTMLElement, route: BackofficeRoute, token: nu
       if (token !== navigationToken) return;
 
       if (ex && gallery) {
-        openExhibitionEditor(ex, gallery);
+        openExhibitionEditor(ex, gallery, { returnToForm: Boolean(route.returnToForm) });
         return;
       }
 
@@ -572,7 +596,7 @@ async function mountSection(main: HTMLElement, route: BackofficeRoute, token: nu
       if (token !== navigationToken) return;
 
       if (gallery) {
-        openGalleryEditor(gallery);
+        openGalleryEditor(gallery, { returnToForm: Boolean(route.returnToForm) });
         return;
       }
 
@@ -1053,7 +1077,35 @@ async function mountSection(main: HTMLElement, route: BackofficeRoute, token: nu
         scrollToTopFast();
       };
 
-      const handleAfterFormSaved = (updatedId: string | null) => {
+      const handleAfterFormSaved = (
+        updatedId: string | null,
+        options?: { savedEntity?: ApiEntity; openEditorAfterSave?: boolean },
+      ) => {
+        if (options?.openEditorAfterSave && options.savedEntity) {
+          if (section === 'galleries') {
+            isCreateFormOpen = false;
+            syncUrl(buildCurrentListRoute(options.savedEntity.id), 'replace');
+            syncUrl(
+              { section: 'galleries', entityId: options.savedEntity.id, view: 'editor3d', returnToForm: true },
+              'push',
+            );
+            openGalleryEditor(options.savedEntity, { returnToForm: true });
+            return;
+          }
+          if (section === 'exhibitions') {
+            const gallery = refs.galleriesList.find((g) => g.id === options.savedEntity?.galleryId) ?? null;
+            if (gallery) {
+              isCreateFormOpen = false;
+              syncUrl(buildCurrentListRoute(options.savedEntity.id), 'replace');
+              syncUrl(
+                { section: 'exhibitions', entityId: options.savedEntity.id, view: 'editor3d', returnToForm: true },
+                'push',
+              );
+              openExhibitionEditor(options.savedEntity, gallery, { returnToForm: true });
+              return;
+            }
+          }
+        }
         const next = afterMasterFormSaved(updatedId);
         isCreateFormOpen = next.isCreateOpen;
         rerender();
@@ -1531,6 +1583,7 @@ function renderMasterForm(
 ): string {
   const isEdit = Boolean(selected);
   const submitLabel = isEdit ? t('common.update') : t('common.create');
+  const submitIcon = renderIcon(isEdit ? 'save' : 'plus', { size: 15 });
   const closeBtnHtml =
     !isEdit && section !== 'gallerists'
       ? `<button type="button" class="bo-btn bo-btn--secondary bo-btn--sm bo-btn--icon" data-cancel-edit aria-label="${escapeHtml(t('common.close'))}" title="${escapeHtml(t('common.close'))}">${renderIcon('x', { size: 15 })}</button>`
@@ -1563,7 +1616,7 @@ function renderMasterForm(
             </div>
           </div>
           <div class="bo-form-actions">
-            <button type="submit" class="bo-btn bo-btn--primary">${escapeHtml(submitLabel)}</button>
+            <button type="submit" class="bo-btn bo-btn--primary">${submitIcon} ${escapeHtml(submitLabel)}</button>
           </div>
         </form>
       `;
@@ -1609,7 +1662,7 @@ function renderMasterForm(
           </div>
         </fieldset>
         <div class="bo-form-actions">
-          <button type="submit" class="bo-btn bo-btn--primary">${escapeHtml(t('backoffice.textures.uploadButton'))}</button>
+          <button type="submit" class="bo-btn bo-btn--primary">${renderIcon('upload', { size: 15 })} ${escapeHtml(t('backoffice.textures.uploadButton'))}</button>
         </div>
       </form>
     `;
@@ -1663,7 +1716,7 @@ function renderMasterForm(
           <div class="bo-field"><label>${escapeHtml(t('backoffice.inquiries.internalNotes'))}</label><textarea name="internalNotes" rows="3">${escapeHtml(String(selected.internalNotes ?? ''))}</textarea></div>
         </fieldset>
         <div class="bo-form-actions">
-          <button type="submit" class="bo-btn bo-btn--primary">${escapeHtml(submitLabel)}</button>
+          <button type="submit" class="bo-btn bo-btn--primary">${submitIcon} ${escapeHtml(submitLabel)}</button>
           <button type="button" class="bo-btn bo-btn--secondary" data-record-sale-from-inquiry>
             ${renderIcon('euro', { size: 15 })} ${escapeHtml(t('backoffice.inquiries.recordSale'))}
           </button>
@@ -2126,7 +2179,8 @@ function renderMasterForm(
         </details>
 
         <div class="bo-form-actions">
-          <button type="submit" class="bo-btn bo-btn--primary">${escapeHtml(submitLabel)}</button>
+          <button type="submit" class="bo-btn bo-btn--primary">${submitIcon} ${escapeHtml(submitLabel)}</button>
+          <button type="submit" class="bo-btn bo-btn--secondary" data-save-and-open-editor>${renderIcon('armchair', { size: 15 })} ${escapeHtml(t('backoffice.galleries.saveAndDecorate'))}</button>
         </div>
       </form>
     `;
@@ -2194,7 +2248,7 @@ function renderMasterForm(
         </fieldset>
 
         <div class="bo-form-actions">
-          <button type="submit" class="bo-btn bo-btn--primary">${escapeHtml(submitLabel)}</button>
+          <button type="submit" class="bo-btn bo-btn--primary">${submitIcon} ${escapeHtml(submitLabel)}</button>
         </div>
       </form>
     `;
@@ -2225,7 +2279,7 @@ function renderMasterForm(
           </div>
         </fieldset>
         <div class="bo-form-actions">
-          <button type="submit" class="bo-btn bo-btn--primary">${escapeHtml(submitLabel)}</button>
+          <button type="submit" class="bo-btn bo-btn--primary">${submitIcon} ${escapeHtml(submitLabel)}</button>
         </div>
       </form>
     `;
@@ -2382,7 +2436,7 @@ function renderMasterForm(
         </fieldset>
 
         <div class="bo-form-actions" data-dec-for="any">
-          <button type="submit" class="bo-btn bo-btn--primary">${escapeHtml(submitLabel)}</button>
+          <button type="submit" class="bo-btn bo-btn--primary">${submitIcon} ${escapeHtml(submitLabel)}</button>
         </div>
       </form>
     `;
@@ -2516,7 +2570,7 @@ function renderMasterForm(
         </fieldset>
 
         <div class="bo-form-actions">
-          <button type="submit" class="bo-btn bo-btn--primary">${escapeHtml(submitLabel)}</button>
+          <button type="submit" class="bo-btn bo-btn--primary">${submitIcon} ${escapeHtml(submitLabel)}</button>
         </div>
       </form>
     `;
@@ -2616,7 +2670,7 @@ function renderMasterForm(
         </fieldset>
 
         <div class="bo-form-actions">
-          <button type="submit" class="bo-btn bo-btn--primary">${escapeHtml(submitLabel)}</button>
+          <button type="submit" class="bo-btn bo-btn--primary">${submitIcon} ${escapeHtml(submitLabel)}</button>
         </div>
       </form>
     `;
@@ -2804,7 +2858,7 @@ function renderMasterForm(
         </fieldset>
 
         <div class="bo-form-actions" data-artwork-for="any">
-          <button type="submit" class="bo-btn bo-btn--primary">${escapeHtml(submitLabel)}</button>
+          <button type="submit" class="bo-btn bo-btn--primary">${submitIcon} ${escapeHtml(submitLabel)}</button>
         </div>
       </form>
     `;
@@ -3178,7 +3232,8 @@ function renderMasterForm(
       })()}
 
       <div class="bo-form-actions">
-        <button type="submit" class="bo-btn bo-btn--primary">${escapeHtml(submitLabel)}</button>
+        <button type="submit" class="bo-btn bo-btn--primary">${submitIcon} ${escapeHtml(submitLabel)}</button>
+        <button type="submit" class="bo-btn bo-btn--secondary" data-save-and-open-editor>${renderIcon('compass', { size: 15 })} ${escapeHtml(t('backoffice.exhibitions.saveAndHang'))}</button>
       </div>
     </form>
   `;
@@ -3326,7 +3381,7 @@ function renderPaginatedTable(
                     ? `<td class="bo-table-actions">
                         ${
                           section === 'exhibitions'
-                            ? `<a class="bo-btn bo-btn--primary bo-btn--sm bo-btn--icon" href="${escapeHtml(buildBackofficeUrl({ section: 'exhibitions', entityId: row.id, view: 'editor3d' }, BASE_PATH))}" data-open-editor="${row.id}" aria-label="${escapeHtml(t('backoffice.exhibitions.placeIn3d'))}" title="${escapeHtml(t('backoffice.exhibitions.placeIn3d'))}">${renderIcon('compass', { size: 15 })}</a><button type="button" class="bo-btn bo-btn--secondary bo-btn--sm bo-btn--icon" data-qr-exhibition-slug="${escapeHtml(String(row.slug ?? ''))}" data-qr-exhibition-title="${escapeHtml(String(row.title ?? ''))}" aria-label="${escapeHtml(t('backoffice.qr.button'))}" title="${escapeHtml(t('backoffice.qr.button'))}">${renderIcon('qr-code', { size: 15 })}</button><button type="button" class="bo-btn bo-btn--secondary bo-btn--sm bo-btn--icon" data-guestbook-exhibition-id="${row.id}" data-guestbook-exhibition-title="${escapeHtml(String(row.title ?? ''))}" aria-label="${escapeHtml(t('backoffice.guestbook.button'))}" title="${escapeHtml(t('backoffice.guestbook.button'))}">${renderIcon('book-open', { size: 15 })}</button><button type="button" class="bo-btn bo-btn--secondary bo-btn--sm bo-btn--icon" data-pdf-exhibition-id="${row.id}" data-pdf-exhibition-title="${escapeHtml(String(row.title ?? ''))}" aria-label="${escapeHtml(t('backoffice.pdf.button'))}" title="${escapeHtml(t('backoffice.pdf.button'))}">${renderIcon('file-down', { size: 15 })}</button>`
+                            ? `<a class="bo-btn bo-btn--primary bo-btn--sm bo-btn--icon" href="${escapeHtml(buildBackofficeUrl({ section: 'exhibitions', entityId: row.id, view: 'editor3d' }, BASE_PATH))}" data-open-editor="${row.id}" aria-label="${escapeHtml(t('backoffice.exhibitions.placeIn3d'))}" title="${escapeHtml(t('backoffice.exhibitions.placeIn3d'))}">${renderIcon('compass', { size: 15 })}</a><a class="bo-btn bo-btn--secondary bo-btn--sm bo-btn--icon" href="${escapeHtml(getExhibitionVisitUrl(window.location, String(row.slug ?? '')))}" target="${EXHIBITION_VISIT_WINDOW_NAME}" data-visit-exhibition aria-label="${escapeHtml(t('backoffice.exhibitions.visit'))}" title="${escapeHtml(t('backoffice.exhibitions.visit'))}">${renderIcon('external-link', { size: 15 })}</a><button type="button" class="bo-btn bo-btn--secondary bo-btn--sm bo-btn--icon" data-qr-exhibition-slug="${escapeHtml(String(row.slug ?? ''))}" data-qr-exhibition-title="${escapeHtml(String(row.title ?? ''))}" aria-label="${escapeHtml(t('backoffice.qr.button'))}" title="${escapeHtml(t('backoffice.qr.button'))}">${renderIcon('qr-code', { size: 15 })}</button><button type="button" class="bo-btn bo-btn--secondary bo-btn--sm bo-btn--icon" data-guestbook-exhibition-id="${row.id}" data-guestbook-exhibition-title="${escapeHtml(String(row.title ?? ''))}" aria-label="${escapeHtml(t('backoffice.guestbook.button'))}" title="${escapeHtml(t('backoffice.guestbook.button'))}">${renderIcon('book-open', { size: 15 })}</button><button type="button" class="bo-btn bo-btn--secondary bo-btn--sm bo-btn--icon" data-pdf-exhibition-id="${row.id}" data-pdf-exhibition-title="${escapeHtml(String(row.title ?? ''))}" aria-label="${escapeHtml(t('backoffice.pdf.button'))}" title="${escapeHtml(t('backoffice.pdf.button'))}">${renderIcon('file-down', { size: 15 })}</button>`
                             : section === 'galleries'
                               ? `<a class="bo-btn bo-btn--primary bo-btn--sm bo-btn--icon" href="${escapeHtml(buildBackofficeUrl({ section: 'galleries', entityId: row.id, view: 'editor3d' }, BASE_PATH))}" data-open-gallery-editor="${row.id}" aria-label="${escapeHtml(t('backoffice.galleries.decorateIn3d'))}" title="${escapeHtml(t('backoffice.galleries.decorateIn3d'))}">${renderIcon('armchair', { size: 15 })}</a>`
                               : ''
@@ -3371,7 +3426,10 @@ function bindMasterFormEvents(
   controller: ListController,
   refs: { texturesList: ApiEntity[]; wallTexturePresets?: WallTexturePresetItem[] },
   onCloseForm: () => void,
-  onAfterFormSaved: (updatedId: string | null) => void,
+  onAfterFormSaved: (
+    updatedId: string | null,
+    options?: { savedEntity?: ApiEntity; openEditorAfterSave?: boolean },
+  ) => void,
 ): void {
   bindColorControls(main);
   decorateFormLabelsWithPropertyIcons(main);
@@ -3708,15 +3766,40 @@ function bindMasterFormEvents(
     });
   }
 
+  let lastClickedSubmitter: HTMLButtonElement | null = null;
+  form?.querySelectorAll<HTMLButtonElement>('button[type="submit"]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      lastClickedSubmitter = btn;
+    });
+  });
+
   form?.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const submitBtn = form.querySelector<HTMLButtonElement>('button[type="submit"]');
-    if (submitBtn?.disabled) return;
+    const allSubmitBtns = Array.from(form.querySelectorAll<HTMLButtonElement>('button[type="submit"]'));
+    if (allSubmitBtns.some((btn) => btn.disabled)) return;
+    const eventSubmitter = (e as SubmitEvent).submitter;
+    const activeSubmitBtn =
+      eventSubmitter instanceof HTMLButtonElement ? eventSubmitter : (lastClickedSubmitter ?? allSubmitBtns[0] ?? null);
+    lastClickedSubmitter = null;
+    const openEditorAfterSave =
+      (section === 'galleries' || section === 'exhibitions') &&
+      Boolean(activeSubmitBtn?.hasAttribute('data-save-and-open-editor'));
     const fd = new FormData(form);
-    const restoreBtn = setButtonBusy(submitBtn, t('backoffice.status.saving'));
+    const restoreBtn = setButtonBusy(activeSubmitBtn, t('backoffice.status.saving'));
+    const otherSubmitBtns = allSubmitBtns.filter((btn) => btn !== activeSubmitBtn);
+    otherSubmitBtns.forEach((btn) => {
+      btn.disabled = true;
+    });
+    const restoreAllBtns = () => {
+      restoreBtn();
+      otherSubmitBtns.forEach((btn) => {
+        btn.disabled = false;
+      });
+    };
 
     try {
       let savedUpdatedId: string | null = null;
+      let savedEntity: ApiEntity | null = null;
       await activityTracker.track(
         t('backoffice.status.saving'),
         async () => {
@@ -3728,6 +3811,7 @@ function bindMasterFormEvents(
               await controller.loadInitial();
               controller.selectRow(updated.id, updated);
               savedUpdatedId = updated.id;
+              savedEntity = updated;
               return;
             }
             const texFile = fd.get('textureFile') as File | null;
@@ -3764,9 +3848,14 @@ function bindMasterFormEvents(
             await controller.loadInitial();
             controller.selectRow(updated.id, updated);
             savedUpdatedId = updated.id;
+            savedEntity = updated;
           } else {
-            await api.create(section, payload);
+            const created = await api.create(section, payload);
             await controller.loadInitial();
+            savedEntity = created;
+            if (openEditorAfterSave) {
+              controller.selectRow(created.id, created);
+            }
           }
         },
         {
@@ -3774,9 +3863,12 @@ function bindMasterFormEvents(
           formatError: (err) => t('backoffice.status.actionError', { details: String(err) }),
         },
       );
-      onAfterFormSaved(savedUpdatedId);
+      onAfterFormSaved(savedUpdatedId, {
+        savedEntity: savedEntity ?? undefined,
+        openEditorAfterSave,
+      });
     } catch {
-      restoreBtn();
+      restoreAllBtns();
     }
   });
 }
@@ -4503,6 +4595,12 @@ function bindTableEvents(
       e.stopPropagation();
       const id = btn.dataset.deleteId;
       if (!id || btn.disabled) return;
+      const row = controller.items.find((item) => item.id === id);
+      const label = row
+        ? String(row.title ?? row.name ?? row.originalFilename ?? row.visitorName ?? '').trim()
+        : '';
+      const confirmed = await confirmDelete({ label, t });
+      if (!confirmed) return;
       const restoreBtn = setButtonBusy(btn, t('backoffice.status.deleting'));
       try {
         await activityTracker.track(
@@ -4558,6 +4656,17 @@ function bindTableEvents(
       if (!slug) return;
       const url = `${window.location.origin}/${encodeURIComponent(slug)}`;
       void openQrCodeDialog({ url, title, filenameBase: slug, t });
+    });
+  });
+
+  // "Visit Exhibition" link (reuse named viewer tab and focus it; stopPropagation so row-click does not open edit form)
+  main.querySelectorAll<HTMLAnchorElement>('[data-visit-exhibition]').forEach((link) => {
+    link.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (isModifiedNavigationClick(e)) return;
+      e.preventDefault();
+      const win = window.open(link.href, EXHIBITION_VISIT_WINDOW_NAME);
+      win?.focus();
     });
   });
 

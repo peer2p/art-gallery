@@ -84,7 +84,7 @@ export function openPlacementHotspotDialog(options: PlacementHotspotDialogOption
       </div>
       <div class="bo-material-footer">
         <button type="button" class="bo-btn bo-btn--secondary" data-hs-close>${escapeHtml(t('common.cancel'))}</button>
-        <button type="submit" class="bo-btn bo-btn--primary" data-hs-save>${escapeHtml(t('common.save'))}</button>
+        <button type="submit" class="bo-btn bo-btn--primary" data-hs-save>${renderIcon('save', { size: 15 })} ${escapeHtml(t('common.save'))}</button>
       </div>
     </form>
   `;

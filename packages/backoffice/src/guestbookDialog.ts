@@ -1,4 +1,5 @@
 import { renderIcon, type Translator } from '@art-gallery/shared';
+import { confirmDelete } from './confirmDialog.js';
 
 interface AdminGuestbookEntry {
   id: string;
@@ -77,7 +78,7 @@ export async function openGuestbookModerationDialog(options: {
                       ? `<button type="button" class="bo-btn bo-btn--secondary bo-btn--sm" data-gb-status="hidden" data-gb-id="${item.id}">${escapeHtml(t('backoffice.guestbook.hide'))}</button>`
                       : ''
                   }
-                  <button type="button" class="bo-btn bo-btn--danger bo-btn--sm" data-gb-delete="${item.id}">${escapeHtml(t('common.delete'))}</button>
+                  <button type="button" class="bo-btn bo-btn--danger bo-btn--sm" data-gb-delete="${item.id}" data-gb-author="${escapeHtml(item.authorName)}">${escapeHtml(t('common.delete'))}</button>
                 </div>
               </div>
             `,
@@ -107,6 +108,11 @@ export async function openGuestbookModerationDialog(options: {
       btn.addEventListener('click', async () => {
         const id = btn.dataset.gbDelete;
         if (!id) return;
+        const confirmed = await confirmDelete({
+          label: btn.dataset.gbAuthor ?? '',
+          t,
+        });
+        if (!confirmed) return;
         await fetch(`/api/admin/guestbook/${encodeURIComponent(id)}`, {
           method: 'DELETE',
           credentials: 'include',

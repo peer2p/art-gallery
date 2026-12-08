@@ -11,6 +11,7 @@ import { renderPrimaryCell } from './listController.js';
 import { bindHelpTriggers, renderHelpButton } from './helpDialog.js';
 import { enhanceFormAccessibility } from './formUx.js';
 import { showToast } from './toast.js';
+import { confirmDelete } from './confirmDialog.js';
 
 function escapeHtml(input: string): string {
   return String(input ?? '')
@@ -314,7 +315,12 @@ export async function mountUsersPanel(
     container.querySelectorAll<HTMLButtonElement>('[data-delete-user]').forEach((btn) => {
       btn.addEventListener('click', async () => {
         const email = btn.dataset.userEmail ?? '';
-        if (!window.confirm(t('backoffice.users.deleteConfirm', { email }))) return;
+        const confirmed = await confirmDelete({
+          title: t('backoffice.users.deleteConfirmTitle'),
+          body: t('backoffice.users.deleteConfirm', { email }),
+          t,
+        });
+        if (!confirmed) return;
         try {
           await api.deleteUser(btn.dataset.deleteUser!);
           statusMsg = '';
