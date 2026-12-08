@@ -106,11 +106,15 @@ jobs:
             echo "::error::Missing required secrets: DEMO_SSH_HOST and DEMO_SSH_KEY must be configured."
             exit 1
           fi
-          mkdir -p ~/.ssh
-          chmod 700 ~/.ssh
-          printf '%s\n' "$SSH_KEY" > ~/.ssh/demo_deploy_key
-          chmod 600 ~/.ssh/demo_deploy_key
-          ssh-keyscan -p "$SSH_PORT" -H "$SSH_HOST" >> ~/.ssh/known_hosts 2>/dev/null
+          mkdir -p "$HOME/.ssh"
+          chmod 700 "$HOME/.ssh"
+          printf '%s\n' "$SSH_KEY" | tr -d '\r' > "$HOME/.ssh/demo_deploy_key"
+          chmod 600 "$HOME/.ssh/demo_deploy_key"
+          if ! ssh-keygen -y -P "" -f "$HOME/.ssh/demo_deploy_key" >/dev/null 2>&1; then
+            echo "::error::DEMO_SSH_KEY is not a valid passphrase-less SSH private key."
+            exit 1
+          fi
+          ssh-keyscan -p "$SSH_PORT" -H "$SSH_HOST" >> "$HOME/.ssh/known_hosts" 2>/dev/null
 
       - name: Upload docker-compose.demo.yml and deploy
         env:
@@ -124,13 +128,19 @@ jobs:
           RESET_DEMO_DATA: ${{ github.event_name == 'workflow_dispatch' && inputs.reset_demo_data == true }}
         run: |
           IMAGE_LOWER="$(echo "$DEMO_IMAGE" | tr '[:upper:]' '[:lower:]')"
-          SSH_OPTS="-i ~/.ssh/demo_deploy_key -p ${SSH_PORT} -o StrictHostKeyChecking=yes -o BatchMode=yes"
+          SSH_OPTS=(
+            -i "$HOME/.ssh/demo_deploy_key"
+            -p "${SSH_PORT}"
+            -o StrictHostKeyChecking=yes
+            -o BatchMode=yes
+            -o IdentitiesOnly=yes
+          )
 
-          ssh $SSH_OPTS "${SSH_USER}@${SSH_HOST}" "mkdir -p '${DEPLOY_DIR}'"
-          scp -i ~/.ssh/demo_deploy_key -P "${SSH_PORT}" -o StrictHostKeyChecking=yes -o BatchMode=yes \
+          ssh "${SSH_OPTS[@]}" "${SSH_USER}@${SSH_HOST}" "mkdir -p '${DEPLOY_DIR}'"
+          scp -i "$HOME/.ssh/demo_deploy_key" -P "${SSH_PORT}" -o StrictHostKeyChecking=yes -o BatchMode=yes -o IdentitiesOnly=yes \
             docker-compose.demo.yml "${SSH_USER}@${SSH_HOST}:${DEPLOY_DIR}/docker-compose.yml"
 
-          ssh $SSH_OPTS "${SSH_USER}@${SSH_HOST}" \
+          ssh "${SSH_OPTS[@]}" "${SSH_USER}@${SSH_HOST}" \
             "DEPLOY_DIR=$(printf '%q' "$DEPLOY_DIR") \
             DEMO_IMAGE=$(printf '%q' "$IMAGE_LOWER") \
             GHCR_READ_TOKEN=$(printf '%q' "$GHCR_READ_TOKEN") \
