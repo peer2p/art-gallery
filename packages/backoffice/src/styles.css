@@ -1565,6 +1565,16 @@ hr {
   border-radius: 4px;
 }
 
+.bo-artwork-item-video {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #7c3aed;
+  background: #f3e8ff;
+  padding: 4px 6px;
+  border-radius: 4px;
+}
+
 .bo-artwork-item-placeholder {
   font-size: 12px;
   color: #71717a;

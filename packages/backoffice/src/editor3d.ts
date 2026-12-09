@@ -150,7 +150,7 @@ export interface PartitionedArtworks {
 }
 
 export function getArtworkThumbnailUrl(artwork: ApiEntity): string | null {
-  if (artwork.kind === 'sculpture') return null;
+  if (artwork.kind === 'sculpture' || artwork.kind === 'video') return null;
   if (typeof artwork.thumbnailUrl === 'string' && artwork.thumbnailUrl) {
     return artwork.thumbnailUrl;
   }
@@ -376,13 +376,14 @@ export class PlacementEditor3D {
             <div class="bo-toolbar-group">
               <button
                 type="button"
-                class="bo-btn bo-btn--secondary bo-btn--sm"
+                class="bo-btn bo-btn--secondary bo-btn--sm bo-btn--icon"
                 data-artwork-drawer-toggle
                 aria-expanded="true"
                 aria-controls="bo-editor-artwork-sidebar"
+                aria-label="${escapeHtml(this.t('backoffice.editor.toggleArtworkList'))}"
+                title="${escapeHtml(this.t('backoffice.editor.toggleArtworkList'))}"
               >
-                ${renderIcon('list', { size: 14 })}
-                <span>${escapeHtml(this.t('backoffice.editor.toggleArtworkList'))}</span>
+                ${renderIcon('list', { size: 15 })}
               </button>
               <label class="bo-inline-label" for="bo-editor-artist-select">
                 ${escapeHtml(this.t('backoffice.editor.selectArtist'))}
@@ -401,26 +402,50 @@ export class PlacementEditor3D {
                 <input type="checkbox" data-unplaced-only />
                 <span>${escapeHtml(this.t('backoffice.editor.filterUnplacedOnly'))}</span>
               </label>
-              <button type="button" class="bo-btn bo-btn--primary bo-btn--sm" data-hanging-assistant disabled>
-                ${renderIcon('sparkles', { size: 14 })}
-                <span>${escapeHtml(this.t('backoffice.editor.assistantButton'))}</span>
+              <button
+                type="button"
+                class="bo-btn bo-btn--primary bo-btn--sm bo-btn--icon"
+                data-hanging-assistant
+                disabled
+                aria-label="${escapeHtml(this.t('backoffice.editor.assistantButton'))}"
+                title="${escapeHtml(this.t('backoffice.editor.assistantButton'))}"
+              >
+                ${renderIcon('sparkles', { size: 15 })}
               </button>
-              <button type="button" class="bo-btn bo-btn--danger bo-btn--sm" data-clear-artwork disabled>
-                ${renderIcon('x', { size: 14 })}
-                <span>${escapeHtml(this.t('backoffice.editor.clearArtwork'))}</span>
+              <button
+                type="button"
+                class="bo-btn bo-btn--danger bo-btn--sm bo-btn--icon"
+                data-clear-artwork
+                disabled
+                aria-label="${escapeHtml(this.t('backoffice.editor.clearArtwork'))}"
+                title="${escapeHtml(this.t('backoffice.editor.clearArtwork'))}"
+              >
+                ${renderIcon('x', { size: 15 })}
               </button>
-              <button type="button" class="bo-btn bo-btn--danger bo-btn--sm" data-clear-all-artworks disabled>
-                ${renderIcon('trash', { size: 14 })}
-                <span>${escapeHtml(this.t('backoffice.editor.clearAllArtworks'))}</span>
+              <button
+                type="button"
+                class="bo-btn bo-btn--danger bo-btn--sm bo-btn--icon"
+                data-clear-all-artworks
+                disabled
+                aria-label="${escapeHtml(this.t('backoffice.editor.clearAllArtworks'))}"
+                title="${escapeHtml(this.t('backoffice.editor.clearAllArtworks'))}"
+              >
+                ${renderIcon('trash', { size: 15 })}
               </button>
             </div>
 
             <div class="bo-toolbar-divider" aria-hidden="true"></div>
 
             <div class="bo-toolbar-group bo-toolbar-group--grid">
-              <button type="button" class="bo-btn bo-btn--secondary bo-btn--sm" data-grid-toggle aria-pressed="false">
-                ${renderIcon('grid', { size: 14 })}
-                <span>${escapeHtml(this.t('backoffice.editor.guideGrid'))}</span>
+              <button
+                type="button"
+                class="bo-btn bo-btn--secondary bo-btn--sm bo-btn--icon"
+                data-grid-toggle
+                aria-pressed="false"
+                aria-label="${escapeHtml(this.t('backoffice.editor.guideGrid'))}"
+                title="${escapeHtml(this.t('backoffice.editor.guideGrid'))}"
+              >
+                ${renderIcon('grid', { size: 15 })}
               </button>
               <label class="bo-inline-label" data-grid-controls hidden>
                 ${escapeHtml(this.t('backoffice.editor.alignMode'))}
@@ -499,7 +524,7 @@ export class PlacementEditor3D {
                 <button type="button" class="bo-btn bo-btn--secondary bo-btn--sm bo-btn--icon" data-sel-rot-right aria-label="${escapeHtml(this.t('backoffice.editor.rotateRight'))}" title="${escapeHtml(this.t('backoffice.editor.rotateRight'))}">${renderIcon('rotate-cw', { size: 14 })}</button>
               </div>
               <div class="bo-toolbar-divider" aria-hidden="true"></div>
-              <button type="button" class="bo-btn bo-btn--secondary bo-btn--sm" data-sel-hotspot aria-label="${escapeHtml(this.t('backoffice.editor.configureHotspot'))}" title="${escapeHtml(this.t('backoffice.editor.configureHotspot'))}">${renderIcon('pin', { size: 14 })} ${escapeHtml(this.t('backoffice.editor.configureHotspot'))}</button>
+              <button type="button" class="bo-btn bo-btn--secondary bo-btn--sm bo-btn--icon" data-sel-hotspot aria-label="${escapeHtml(this.t('backoffice.editor.configureHotspot'))}" title="${escapeHtml(this.t('backoffice.editor.configureHotspot'))}">${renderIcon('pin', { size: 15 })}</button>
               <button type="button" class="bo-btn bo-btn--danger bo-btn--sm bo-btn--icon" data-sel-remove aria-label="${escapeHtml(this.t('backoffice.editor.removeDecoration'))}" title="${escapeHtml(this.t('backoffice.editor.removeDecoration'))}">${renderIcon('trash', { size: 15 })}</button>
               <button type="button" class="bo-btn bo-btn--secondary bo-btn--sm bo-btn--icon" data-sel-done aria-label="${escapeHtml(this.t('backoffice.editor.deselectDecoration'))}" title="${escapeHtml(this.t('backoffice.editor.deselectDecoration'))}">${renderIcon('x', { size: 15 })}</button>
             </div>
@@ -1341,7 +1366,9 @@ export class PlacementEditor3D {
       ? `<img class="bo-artwork-item-img" src="${escapeHtml(thumbUrl)}" alt="" loading="lazy" decoding="async" />`
       : artwork.kind === 'sculpture'
         ? `<span class="bo-artwork-item-3d" aria-hidden="true">${escapeHtml(this.t('backoffice.editor.sculptureThumbBadge'))}</span>`
-        : `<span class="bo-artwork-item-placeholder" aria-hidden="true">—</span>`;
+        : artwork.kind === 'video'
+          ? `<span class="bo-artwork-item-video" aria-hidden="true">${renderIcon('video', { size: 15 })}</span>`
+          : `<span class="bo-artwork-item-placeholder" aria-hidden="true">—</span>`;
     const badgeClass =
       count >= editionSize
         ? 'bo-artwork-item-badge bo-artwork-item-badge--full'

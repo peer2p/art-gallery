@@ -147,6 +147,15 @@ describe('@art-gallery/backoffice PlacementEditor3D helpers', () => {
       }),
     ).toBeNull();
 
+    expect(
+      getArtworkThumbnailUrl({
+        id: 'w-6',
+        kind: 'video',
+        primaryAssetId: 'a6',
+        primaryAssetUrl: '/api/assets/a6/file',
+      }),
+    ).toBeNull();
+
     expect(getArtworkThumbnailUrl({ id: 'w-5', kind: 'painting' })).toBeNull();
   });
 
