@@ -4,8 +4,11 @@ import { createTranslator } from '@art-gallery/shared';
 import {
   buildArtworkPreviewSpec,
   buildAutoHangCandidates,
+  clampPlacementScale,
   collectAllPlacementIds,
+  computeOtherExhibitionPlacedCounts,
   filterArtworksByArtist,
+  filterEditorArtworks,
   formatAngleDeg,
   getArtworkThumbnailUrl,
   isInheritedDecorationPlacement,
@@ -297,5 +300,87 @@ describe('@art-gallery/backoffice PlacementEditor3D helpers', () => {
     expect(tEn(resolveEditorBackLabelKey(true, true))).toBe('← Back to Gallery');
     expect(tDe(resolveEditorBackLabelKey(false, true))).toBe('← Zurück zur Exhibition');
     expect(tEn(resolveEditorBackLabelKey(false, true))).toBe('← Back to Exhibition');
+  });
+
+  it('clamps sculpture placement scale overrides safely to [0.05, 20]', () => {
+    expect(clampPlacementScale(1.5)).toBe(1.5);
+    expect(clampPlacementScale(0.01)).toBe(0.05);
+    expect(clampPlacementScale(42)).toBe(20);
+    expect(clampPlacementScale(0)).toBe(1);
+    expect(clampPlacementScale(-3)).toBe(1);
+    expect(clampPlacementScale(Number.NaN)).toBe(1);
+  });
+
+  it('filters editor artworks by optional artist, kind, and global unplaced status across exhibitions', () => {
+    const richArtworks = [
+      { id: 'w-1', artistId: 'a-1', kind: 'painting', title: 'Canvas A', placementCount: 0 },
+      { id: 'w-2', artistId: 'a-1', kind: 'sculpture', title: 'Bronze B', placementCount: 1 }, // placed in another exhibition
+      { id: 'w-3', artistId: 'a-2', kind: 'sculpture', title: 'Marble C', placementCount: 0 },
+      { id: 'w-4', artistId: 'a-2', kind: 'video', title: 'Loop D', placementCount: 2 }, // 1 here + 1 elsewhere
+      { id: 'w-5', artistId: 'a-1', kind: 'painting', title: 'Canvas E', placementCount: 1 }, // 1 in current exhibition only
+    ];
+    const currentCounts = new Map<string, number>([
+      ['w-4', 1],
+      ['w-5', 1],
+    ]);
+    const otherCounts = computeOtherExhibitionPlacedCounts(richArtworks, (id) => currentCounts.get(id) ?? 0);
+    expect(otherCounts.get('w-1')).toBe(0);
+    expect(otherCounts.get('w-2')).toBe(1);
+    expect(otherCounts.get('w-3')).toBe(0);
+    expect(otherCounts.get('w-4')).toBe(1);
+    expect(otherCounts.get('w-5')).toBe(0);
+
+    const getGlobal = (id: string) => (otherCounts.get(id) ?? 0) + (currentCounts.get(id) ?? 0);
+
+    // No filters -> all artworks
+    expect(
+      filterEditorArtworks(richArtworks, {
+        artistId: '',
+        kind: '',
+        unplacedOnly: false,
+        getGlobalPlacedCount: getGlobal,
+      }).map((a) => a.id),
+    ).toEqual(['w-1', 'w-2', 'w-3', 'w-4', 'w-5']);
+
+    // Unplaced globally (excludes w-2 in other exhibition, w-4, and w-5 in current exhibition)
+    expect(
+      filterEditorArtworks(richArtworks, {
+        artistId: '',
+        kind: '',
+        unplacedOnly: true,
+        getGlobalPlacedCount: getGlobal,
+      }).map((a) => a.id),
+    ).toEqual(['w-1', 'w-3']);
+
+    // Unhanging w-5 in current exhibition makes it immediately eligible for unplacedOnly
+    currentCounts.delete('w-5');
+    expect(
+      filterEditorArtworks(richArtworks, {
+        artistId: 'a-1',
+        kind: 'painting',
+        unplacedOnly: true,
+        getGlobalPlacedCount: getGlobal,
+      }).map((a) => a.id),
+    ).toEqual(['w-1', 'w-5']);
+
+    // Type filter only (sculptures across all artists)
+    expect(
+      filterEditorArtworks(richArtworks, {
+        artistId: '',
+        kind: 'sculpture',
+        unplacedOnly: false,
+        getGlobalPlacedCount: getGlobal,
+      }).map((a) => a.id),
+    ).toEqual(['w-2', 'w-3']);
+
+    // Combined type + global unplaced filter
+    expect(
+      filterEditorArtworks(richArtworks, {
+        artistId: '',
+        kind: 'sculpture',
+        unplacedOnly: true,
+        getGlobalPlacedCount: getGlobal,
+      }).map((a) => a.id),
+    ).toEqual(['w-3']);
   });
 });

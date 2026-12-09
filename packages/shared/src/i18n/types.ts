@@ -1671,6 +1671,15 @@ export interface TranslationDictionary {
   'backoffice.editor.gizmoRotation': string;
   'backoffice.editor.gizmoScale': string;
   'backoffice.editor.decorationTransformedStatus': string;
+  'backoffice.editor.placementTransformedStatus': string;
+  'backoffice.editor.placementScaleLabel': string;
+  'backoffice.editor.selectedPlacement': string;
+  'backoffice.editor.allArtists': string;
+  'backoffice.editor.filterKind': string;
+  'backoffice.editor.filterAllKinds': string;
+  'backoffice.editor.filterUnplacedOnly': string;
+  'backoffice.editor.filterUnplacedOnlyTitle': string;
+  'backoffice.editor.noArtworksMatchingFilter': string;
   'backoffice.decorations.hotspotHighlightColor': string;
   'backoffice.decorations.hotspotHighlightHint': string;
   'viewer.viewInRoom': string;

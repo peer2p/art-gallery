@@ -1,4 +1,5 @@
 import {
+  AbstractMesh,
   Color3,
   DynamicTexture,
   Mesh,
@@ -381,11 +382,12 @@ export async function renderPlacementInScene(
   const root = new TransformNode(`placement_${placement.id}`, scene);
   root.position = new Vector3(placement.position.x, placement.position.y, placement.position.z);
   root.rotation = new Vector3(placement.rotation.x, placement.rotation.y, placement.rotation.z);
-  root.scaling.setAll(placement.scaleOverride || 1);
 
   const { artwork } = placement;
+  const scaleOverride = placement.scaleOverride || 1;
 
   if (artwork.kind === 'painting' || artwork.kind === 'video') {
+    root.scaling.setAll(scaleOverride);
     const w = artwork.widthCm / 100;
     const h = artwork.heightCm / 100;
     const d = Math.max(artwork.depthCm / 100, 0.015);
@@ -565,25 +567,44 @@ export async function renderPlacementInScene(
       baseOffsetY = placement.pedestal.heightCm / 100;
     }
 
+    // Pivot anchored on floor or pedestal top so scaleOverride scales ONLY the sculpture, never the pedestal
+    const sculpturePivot = new TransformNode(`sculpture_pivot_${placement.id}`, scene);
+    sculpturePivot.position.y = baseOffsetY;
+    sculpturePivot.scaling.setAll(scaleOverride);
+    sculpturePivot.parent = root;
+
+    const targetWidth = artwork.widthCm / 100;
     const targetHeight = artwork.heightCm / 100;
+    const targetDepth = artwork.depthCm / 100;
 
     if (artwork.primaryAssetUrl) {
       try {
         const result = await SceneLoader.ImportMeshAsync('', '', artwork.primaryAssetUrl, scene);
         const container = new TransformNode(`sculpture_${artwork.id}`, scene);
-        container.position.y = baseOffsetY;
-        container.parent = root;
         for (const m of result.meshes) {
           if (!m.parent) m.parent = container;
         }
+        container.computeWorldMatrix(true);
+
+        const bounds = measureImportedSculptureBounds(result.meshes);
+        if (bounds) {
+          const norm = computeSculptureNormalization(
+            bounds,
+            { width: targetWidth, height: targetHeight, depth: targetDepth },
+            0,
+          );
+          container.scaling.setAll(norm.scale);
+          container.position.set(norm.offsetX, norm.offsetY, norm.offsetZ);
+        }
+        container.parent = sculpturePivot;
       } catch {
         // Fallback sculpture mesh if asset fails to load
-        const fallback = createDemoSculptureMesh(`sculpture_${artwork.id}`, targetHeight, baseOffsetY, scene);
-        fallback.parent = root;
+        const fallback = createDemoSculptureMesh(`sculpture_${artwork.id}`, targetHeight, 0, scene);
+        fallback.parent = sculpturePivot;
       }
     } else {
-      const demoMesh = createDemoSculptureMesh(`sculpture_${artwork.id}`, targetHeight, baseOffsetY, scene);
-      demoMesh.parent = root;
+      const demoMesh = createDemoSculptureMesh(`sculpture_${artwork.id}`, targetHeight, 0, scene);
+      demoMesh.parent = sculpturePivot;
     }
 
     // Optional 3D title text on pedestal front face OR flat on the floor in front of the sculpture
@@ -609,8 +630,8 @@ export async function renderPlacementInScene(
         );
         titleNode.parent = root;
       } else {
-        const scW = Math.max(0.3, artwork.widthCm / 100);
-        const scD = Math.max(0.3, artwork.depthCm / 100);
+        const scW = Math.max(0.3, (artwork.widthCm / 100) * scaleOverride);
+        const scD = Math.max(0.3, (artwork.depthCm / 100) * scaleOverride);
         const titleNode = buildArtworkTitleTextMesh(
           `artwork_title_text_${placement.id}`,
           {
@@ -659,6 +680,94 @@ export async function renderPlacementInScene(
   }
 
   return root;
+}
+
+export interface SculptureBounds {
+  minX: number;
+  minY: number;
+  minZ: number;
+  maxX: number;
+  maxY: number;
+  maxZ: number;
+}
+
+export interface SculptureNormalization {
+  scale: number;
+  offsetX: number;
+  offsetY: number;
+  offsetZ: number;
+}
+
+/**
+ * Computes a uniform scale factor and grounding/centering offsets so an imported
+ * 3D sculpture matches its configured height (or fallback width/depth) and rests
+ * centered at `baseOffsetY` (floor or pedestal top).
+ */
+export function computeSculptureNormalization(
+  bounds: SculptureBounds,
+  targetDimsMeters: { width: number; height: number; depth: number },
+  baseOffsetY: number,
+): SculptureNormalization {
+  const rawW = bounds.maxX - bounds.minX;
+  const rawH = bounds.maxY - bounds.minY;
+  const rawD = bounds.maxZ - bounds.minZ;
+
+  let scale = 1;
+  if (Number.isFinite(targetDimsMeters.height) && targetDimsMeters.height > 0 && rawH > 1e-4) {
+    scale = targetDimsMeters.height / rawH;
+  } else if (Number.isFinite(targetDimsMeters.width) && targetDimsMeters.width > 0 && rawW > 1e-4) {
+    scale = targetDimsMeters.width / rawW;
+  } else if (Number.isFinite(targetDimsMeters.depth) && targetDimsMeters.depth > 0 && rawD > 1e-4) {
+    scale = targetDimsMeters.depth / rawD;
+  }
+
+  const centerX = (bounds.minX + bounds.maxX) / 2;
+  const centerZ = (bounds.minZ + bounds.maxZ) / 2;
+
+  return {
+    scale,
+    offsetX: -centerX * scale,
+    offsetY: baseOffsetY - bounds.minY * scale,
+    offsetZ: -centerZ * scale,
+  };
+}
+
+function measureImportedSculptureBounds(meshes: AbstractMesh[]): SculptureBounds | null {
+  let minX = Infinity;
+  let minY = Infinity;
+  let minZ = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  let maxZ = -Infinity;
+  let found = false;
+
+  for (const m of meshes) {
+    if (m.getTotalVertices() <= 0) continue;
+    m.computeWorldMatrix(true);
+    const bb = m.getBoundingInfo()?.boundingBox;
+    if (!bb) continue;
+    const min = bb.minimumWorld;
+    const max = bb.maximumWorld;
+    if (
+      !Number.isFinite(min.x) ||
+      !Number.isFinite(min.y) ||
+      !Number.isFinite(min.z) ||
+      !Number.isFinite(max.x) ||
+      !Number.isFinite(max.y) ||
+      !Number.isFinite(max.z)
+    ) {
+      continue;
+    }
+    minX = Math.min(minX, min.x);
+    minY = Math.min(minY, min.y);
+    minZ = Math.min(minZ, min.z);
+    maxX = Math.max(maxX, max.x);
+    maxY = Math.max(maxY, max.y);
+    maxZ = Math.max(maxZ, max.z);
+    found = true;
+  }
+
+  return found ? { minX, minY, minZ, maxX, maxY, maxZ } : null;
 }
 
 function createDemoSculptureMesh(name: string, targetHeight: number, baseOffsetY: number, scene: Scene) {

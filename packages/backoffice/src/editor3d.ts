@@ -15,6 +15,7 @@ import {
   type EditCategory,
   type GizmoMode,
   type GuideGridOptions,
+  type PlacementTransformUpdate,
   type SurfacePickResult,
 } from '@art-gallery/viewer/engine';
 import type {
@@ -41,6 +42,56 @@ export function filterArtworksByArtist(artworks: ApiEntity[], artistId: string):
   return artworks.filter((a) => String(a.artistId ?? '') === artistId);
 }
 
+export type EditorArtworkKindFilter = '' | 'painting' | 'sculpture' | 'video';
+
+export interface EditorArtworkFilterOptions {
+  artistId: string;
+  kind: EditorArtworkKindFilter;
+  unplacedOnly: boolean;
+  getGlobalPlacedCount: (artworkId: string) => number;
+}
+
+/**
+ * Filters artworks for the 3D exhibition editor by optional artist, optional artwork kind,
+ * and optional global unplaced status (not placed in this or any other exhibition).
+ */
+export function filterEditorArtworks(
+  artworks: ApiEntity[],
+  options: EditorArtworkFilterOptions,
+): ApiEntity[] {
+  return filterArtworksByArtist(artworks, options.artistId).filter((artwork) => {
+    if (options.kind && String(artwork.kind ?? '') !== options.kind) {
+      return false;
+    }
+    if (options.unplacedOnly && options.getGlobalPlacedCount(artwork.id) > 0) {
+      return false;
+    }
+    return true;
+  });
+}
+
+/**
+ * Computes how many times each artwork is placed in exhibitions OTHER than the currently opened one,
+ * based on the total `placementCount` (or `isPlaced` boolean) returned by `/api/admin/artworks`.
+ */
+export function computeOtherExhibitionPlacedCounts(
+  artworks: ApiEntity[],
+  getCurrentExhibitionPlacedCount: (artworkId: string) => number,
+): Map<string, number> {
+  const result = new Map<string, number>();
+  for (const artwork of artworks) {
+    const totalCount =
+      typeof artwork.placementCount === 'number' && Number.isFinite(artwork.placementCount)
+        ? Math.max(0, artwork.placementCount)
+        : artwork.isPlaced
+          ? 1
+          : 0;
+    const inCurrent = Math.max(0, getCurrentExhibitionPlacedCount(artwork.id));
+    result.set(artwork.id, Math.max(0, totalCount - inCurrent));
+  }
+  return result;
+}
+
 export function pickInitialArtistId(artists: ApiEntity[], artworks: ApiEntity[]): string {
   const sorted = sortArtistsByName(artists);
   const firstWithWorks = sorted.find((artist) => artworks.some((a) => String(a.artistId ?? '') === artist.id));
@@ -49,6 +100,11 @@ export function pickInitialArtistId(artists: ApiEntity[], artworks: ApiEntity[])
 
 export function formatAngleDeg(deg: number): string {
   return `${stepRotationDeg(deg, 0)}°`;
+}
+
+export function clampPlacementScale(value: number): number {
+  if (!Number.isFinite(value) || value <= 0) return 1;
+  return Number(Math.max(0.05, Math.min(20, value)).toFixed(4));
 }
 
 export function buildArtworkPreviewSpec(
@@ -229,11 +285,15 @@ export class PlacementEditor3D {
   private dialog: HTMLDialogElement | null = null;
   private mode: EditCategory = 'artworks';
   private selectedArtistId = '';
+  private selectedKindFilter: EditorArtworkKindFilter = '';
+  private unplacedOnlyFilter = false;
+  private otherExhibitionPlacedCount = new Map<string, number>();
   private selectedArtworkId = '';
   private artworkDrawerOpen = true;
   private selectedDecorationId = '';
   private decorationRotationDeg = 0;
   private selectedDecorationPlacement: ResolvedDecorationPlacement | null = null;
+  private selectedPlacement: ResolvedPlacement | null = null;
   private decorationToolMode: DecorationToolMode = 'select';
   private gizmoMode: GizmoMode = 'position';
   private placementsByArtwork = new Map<string, string[]>();
@@ -321,17 +381,34 @@ export class PlacementEditor3D {
                 aria-expanded="true"
                 aria-controls="bo-editor-artwork-sidebar"
               >
-                ${escapeHtml(this.t('backoffice.editor.toggleArtworkList'))}
+                ${renderIcon('list', { size: 14 })}
+                <span>${escapeHtml(this.t('backoffice.editor.toggleArtworkList'))}</span>
               </button>
               <label class="bo-inline-label" for="bo-editor-artist-select">
                 ${escapeHtml(this.t('backoffice.editor.selectArtist'))}
                 <select id="bo-editor-artist-select" data-artist-select></select>
               </label>
+              <label class="bo-inline-label" for="bo-editor-kind-filter">
+                ${escapeHtml(this.t('backoffice.editor.filterKind'))}
+                <select id="bo-editor-kind-filter" data-kind-filter>
+                  <option value="">${escapeHtml(this.t('backoffice.editor.filterAllKinds'))}</option>
+                  <option value="painting">${escapeHtml(this.t('artworkKind.painting'))}</option>
+                  <option value="sculpture">${escapeHtml(this.t('artworkKind.sculpture'))}</option>
+                  <option value="video">${escapeHtml(this.t('artworkKind.video'))}</option>
+                </select>
+              </label>
+              <label class="bo-inline-label" title="${escapeHtml(this.t('backoffice.editor.filterUnplacedOnlyTitle'))}">
+                <input type="checkbox" data-unplaced-only />
+                <span>${escapeHtml(this.t('backoffice.editor.filterUnplacedOnly'))}</span>
+              </label>
               <button type="button" class="bo-btn bo-btn--primary bo-btn--sm" data-hanging-assistant disabled>
                 ${renderIcon('sparkles', { size: 14 })}
                 <span>${escapeHtml(this.t('backoffice.editor.assistantButton'))}</span>
               </button>
-              <button type="button" class="bo-btn bo-btn--danger bo-btn--sm" data-clear-artwork disabled>${escapeHtml(this.t('backoffice.editor.clearArtwork'))}</button>
+              <button type="button" class="bo-btn bo-btn--danger bo-btn--sm" data-clear-artwork disabled>
+                ${renderIcon('x', { size: 14 })}
+                <span>${escapeHtml(this.t('backoffice.editor.clearArtwork'))}</span>
+              </button>
               <button type="button" class="bo-btn bo-btn--danger bo-btn--sm" data-clear-all-artworks disabled>
                 ${renderIcon('trash', { size: 14 })}
                 <span>${escapeHtml(this.t('backoffice.editor.clearAllArtworks'))}</span>
@@ -342,7 +419,8 @@ export class PlacementEditor3D {
 
             <div class="bo-toolbar-group bo-toolbar-group--grid">
               <button type="button" class="bo-btn bo-btn--secondary bo-btn--sm" data-grid-toggle aria-pressed="false">
-                ${escapeHtml(this.t('backoffice.editor.guideGrid'))}
+                ${renderIcon('grid', { size: 14 })}
+                <span>${escapeHtml(this.t('backoffice.editor.guideGrid'))}</span>
               </button>
               <label class="bo-inline-label" data-grid-controls hidden>
                 ${escapeHtml(this.t('backoffice.editor.alignMode'))}
@@ -359,6 +437,33 @@ export class PlacementEditor3D {
                 ${escapeHtml(this.t('backoffice.editor.lineHeight'))}
                 <input type="number" class="bo-compact-num" data-line-height min="0.4" max="4.0" step="0.05" value="1.55" />
               </label>
+            </div>
+
+            <div class="bo-toolbar-group bo-toolbar-group--selected" data-selected-placement-group hidden>
+              <div class="bo-toolbar-divider" aria-hidden="true"></div>
+              <div class="bo-btn-group" role="group" aria-label="Gizmo mode">
+                <button type="button" class="bo-btn bo-btn--primary bo-btn--sm bo-btn--icon" data-gizmo-mode="position" aria-label="${escapeHtml(this.t('backoffice.editor.gizmoPosition'))}" title="${escapeHtml(this.t('backoffice.editor.gizmoPosition'))}">${renderIcon('move', { size: 15 })}</button>
+                <button type="button" class="bo-btn bo-btn--secondary bo-btn--sm bo-btn--icon" data-gizmo-mode="rotation" aria-label="${escapeHtml(this.t('backoffice.editor.gizmoRotation'))}" title="${escapeHtml(this.t('backoffice.editor.gizmoRotation'))}">${renderIcon('rotate-cw', { size: 15 })}</button>
+                <button type="button" class="bo-btn bo-btn--secondary bo-btn--sm bo-btn--icon" data-gizmo-mode="scale" aria-label="${escapeHtml(this.t('backoffice.editor.gizmoScale'))}" title="${escapeHtml(this.t('backoffice.editor.gizmoScale'))}">${renderIcon('maximize', { size: 15 })}</button>
+              </div>
+              <div class="bo-toolbar-divider" aria-hidden="true"></div>
+              <label class="bo-inline-label">
+                ${escapeHtml(this.t('backoffice.editor.placementScaleLabel'))}
+                <input type="number" class="bo-compact-num" data-sel-placement-scale min="0.05" max="20" step="0.05" value="1" />
+              </label>
+              <div class="bo-toolbar-divider" aria-hidden="true"></div>
+              <div class="bo-rot-control">
+                <button type="button" class="bo-btn bo-btn--secondary bo-btn--sm bo-btn--icon" data-sel-placement-rot-left aria-label="${escapeHtml(this.t('backoffice.editor.rotateLeft'))}" title="${escapeHtml(this.t('backoffice.editor.rotateLeft'))}">${renderIcon('rotate-ccw', { size: 14 })}</button>
+                <span class="bo-angle-badge" data-sel-placement-angle>0°</span>
+                <button type="button" class="bo-btn bo-btn--secondary bo-btn--sm bo-btn--icon" data-sel-placement-rot-right aria-label="${escapeHtml(this.t('backoffice.editor.rotateRight'))}" title="${escapeHtml(this.t('backoffice.editor.rotateRight'))}">${renderIcon('rotate-cw', { size: 14 })}</button>
+              </div>
+              <div class="bo-toolbar-divider" aria-hidden="true"></div>
+              <button type="button" class="bo-btn bo-btn--danger bo-btn--sm bo-btn--icon" data-sel-placement-remove aria-label="${escapeHtml(this.t('backoffice.editor.removeDecoration'))}" title="${escapeHtml(this.t('backoffice.editor.removeDecoration'))}">${renderIcon('trash', { size: 15 })}</button>
+              <button type="button" class="bo-btn bo-btn--secondary bo-btn--sm bo-btn--icon" data-sel-placement-done aria-label="${escapeHtml(this.t('backoffice.editor.deselectDecoration'))}" title="${escapeHtml(this.t('backoffice.editor.deselectDecoration'))}">${renderIcon('x', { size: 15 })}</button>
+            </div>
+
+            <div class="bo-selected-pill-wrap" data-selected-placement-group hidden>
+              <span class="bo-selected-tag" data-selected-placement-name></span>
             </div>
           </div>
 
@@ -500,6 +605,8 @@ export class PlacementEditor3D {
       }
       if (isArt) {
         this.selectDecorationPlacement(null);
+      } else {
+        this.selectPlacement(null);
       }
       this.engine?.setEditCategory(this.mode);
       this.syncArtworkPreview();
@@ -522,6 +629,24 @@ export class PlacementEditor3D {
     artistSelect?.addEventListener('change', () => {
       this.selectedArtistId = artistSelect.value;
       this.selectedArtworkId = '';
+      this.refreshArtworkOptions();
+    });
+
+    const kindFilterSelect = dialog.querySelector<HTMLSelectElement>('[data-kind-filter]');
+    kindFilterSelect?.addEventListener('change', () => {
+      const raw = kindFilterSelect.value;
+      this.selectedKindFilter =
+        raw === 'painting' || raw === 'sculpture' || raw === 'video' ? raw : '';
+      this.selectedArtworkId = '';
+      this.refreshArtistOptions();
+      this.refreshArtworkOptions();
+    });
+
+    const unplacedOnlyCheckbox = dialog.querySelector<HTMLInputElement>('[data-unplaced-only]');
+    unplacedOnlyCheckbox?.addEventListener('change', () => {
+      this.unplacedOnlyFilter = unplacedOnlyCheckbox.checked;
+      this.selectedArtworkId = '';
+      this.refreshArtistOptions();
       this.refreshArtworkOptions();
     });
 
@@ -678,6 +803,30 @@ export class PlacementEditor3D {
       this.selectDecorationPlacement(null);
     });
 
+    // Selected sculpture placement controls (artworks mode)
+    const placementScaleInput = dialog.querySelector<HTMLInputElement>('[data-sel-placement-scale]');
+    placementScaleInput?.addEventListener('change', () => {
+      const sel = this.selectedPlacement;
+      if (!sel) return;
+      const nextScale = clampPlacementScale(Number(placementScaleInput.value));
+      placementScaleInput.value = String(Number(nextScale.toFixed(2)));
+      void this.handleTransformPlacement(sel, { scaleOverride: nextScale }, true);
+    });
+    dialog.querySelector<HTMLButtonElement>('[data-sel-placement-rot-left]')?.addEventListener('click', () => {
+      void this.handleRotateSelectedPlacement(-45);
+    });
+    dialog.querySelector<HTMLButtonElement>('[data-sel-placement-rot-right]')?.addEventListener('click', () => {
+      void this.handleRotateSelectedPlacement(45);
+    });
+    dialog.querySelector<HTMLButtonElement>('[data-sel-placement-remove]')?.addEventListener('click', () => {
+      if (this.selectedPlacement) {
+        void this.handleRemovePlacement(this.selectedPlacement);
+      }
+    });
+    dialog.querySelector<HTMLButtonElement>('[data-sel-placement-done]')?.addEventListener('click', () => {
+      this.selectPlacement(null);
+    });
+
     // Keyboard shortcuts
     this.keydownHandler = (evt: KeyboardEvent) => {
       const tag = (evt.target as HTMLElement | null)?.tagName;
@@ -702,6 +851,15 @@ export class PlacementEditor3D {
           evt.preventDefault();
           void this.handleRemoveDecorationPlacement(this.selectedDecorationPlacement);
         }
+      } else if (this.selectedPlacement && (evt.key === 'r' || evt.key === 'R' || evt.key === 'e' || evt.key === 'E')) {
+        evt.preventDefault();
+        void this.handleRotateSelectedPlacement(45);
+      } else if (this.selectedPlacement && (evt.key === 'q' || evt.key === 'Q')) {
+        evt.preventDefault();
+        void this.handleRotateSelectedPlacement(-45);
+      } else if (this.selectedPlacement && (evt.key === 'Delete' || evt.key === 'Backspace')) {
+        evt.preventDefault();
+        void this.handleRemovePlacement(this.selectedPlacement);
       } else if (evt.key === 'g' || evt.key === 'G') {
         evt.preventDefault();
         this.guideGrid.enabled = !this.guideGrid.enabled;
@@ -728,12 +886,17 @@ export class PlacementEditor3D {
             ]);
 
       this.placementsByArtwork.clear();
+      this.selectPlacement(null);
       for (const p of existingPlacements) {
         const artId = String(p.artworkId);
         const list = this.placementsByArtwork.get(artId) ?? [];
         list.push(p.id);
         this.placementsByArtwork.set(artId, list);
       }
+      this.otherExhibitionPlacedCount = computeOtherExhibitionPlacedCounts(
+        this.artworks,
+        (id) => this.getPlacedCount(id),
+      );
       if (!this.isGalleryMode) {
         this.refreshArtistOptions();
         this.refreshArtworkOptions();
@@ -743,6 +906,12 @@ export class PlacementEditor3D {
       this.engine = new GalleryEngine(canvas, {
         onSurfacePick: (pick) => {
           void this.handleSurfacePick(pick);
+        },
+        onSelectEditPlacement: (placement) => {
+          this.selectPlacement(placement);
+        },
+        onTransformPlacement: (placement, update) => {
+          void this.handleTransformPlacement(placement, update);
         },
         onRemovePlacement: (placement) => {
           void this.handleRemovePlacement(placement);
@@ -881,6 +1050,94 @@ export class PlacementEditor3D {
       btn.classList.toggle('bo-btn--secondary', !active);
     });
     this.engine?.setGizmoMode(mode);
+  }
+
+  private selectPlacement(placement: ResolvedPlacement | null): void {
+    const setSelectedGroupsHidden = (hidden: boolean) => {
+      this.dialog?.querySelectorAll<HTMLElement>('[data-selected-placement-group]').forEach((el) => {
+        el.hidden = hidden;
+      });
+    };
+
+    this.selectedPlacement = placement;
+    this.engine?.setSelectedPlacement(placement?.id ?? null);
+
+    const nameEl = this.dialog?.querySelector<HTMLElement>('[data-selected-placement-name]');
+    const angleEl = this.dialog?.querySelector<HTMLElement>('[data-sel-placement-angle]');
+    const scaleInput = this.dialog?.querySelector<HTMLInputElement>('[data-sel-placement-scale]');
+
+    if (!placement) {
+      setSelectedGroupsHidden(true);
+      return;
+    }
+
+    const deg = stepRotationDeg(Math.round(((placement.rotation?.y ?? 0) * 180) / Math.PI), 0);
+    setSelectedGroupsHidden(false);
+    if (nameEl) {
+      nameEl.textContent = this.t('backoffice.editor.selectedPlacement', { title: placement.artwork.title });
+    }
+    if (angleEl) {
+      angleEl.textContent = formatAngleDeg(deg);
+    }
+    if (scaleInput) {
+      scaleInput.value = String(Number(clampPlacementScale(placement.scaleOverride || 1).toFixed(2)));
+    }
+  }
+
+  private async handleTransformPlacement(
+    placement: ResolvedPlacement,
+    update: PlacementTransformUpdate,
+    rerenderNode = false,
+  ): Promise<void> {
+    try {
+      const payload: PlacementTransformUpdate = {
+        ...update,
+        ...(update.scaleOverride !== undefined
+          ? { scaleOverride: clampPlacementScale(update.scaleOverride) }
+          : {}),
+      };
+      const updated = await api.updatePlacement(placement.id, payload);
+      const resolved = this.resolvePlacement(updated);
+      if (resolved) {
+        this.selectedPlacement = resolved;
+        if (payload.rotation) {
+          const angleEl = this.dialog?.querySelector<HTMLElement>('[data-sel-placement-angle]');
+          if (angleEl) {
+            const deg = stepRotationDeg(Math.round(((resolved.rotation?.y ?? 0) * 180) / Math.PI), 0);
+            angleEl.textContent = formatAngleDeg(deg);
+          }
+        }
+        if (payload.scaleOverride !== undefined) {
+          const scaleInput = this.dialog?.querySelector<HTMLInputElement>('[data-sel-placement-scale]');
+          if (scaleInput) {
+            scaleInput.value = String(Number(resolved.scaleOverride.toFixed(2)));
+          }
+        }
+        if (rerenderNode || payload.scaleOverride !== undefined) {
+          await this.engine?.addOrUpdatePlacement(resolved);
+          this.selectPlacement(resolved);
+        }
+      }
+      this.showStatus(
+        this.t('backoffice.editor.placementTransformedStatus', {
+          title: placement.artwork.title,
+        }),
+      );
+    } catch (err) {
+      this.showStatus(`${this.t('common.errorPrefix')}: ${(err as Error).message}`);
+    }
+  }
+
+  private async handleRotateSelectedPlacement(deltaDeg: number): Promise<void> {
+    const sel = this.selectedPlacement;
+    if (!sel) return;
+
+    const currentDeg = Math.round(((sel.rotation?.y ?? 0) * 180) / Math.PI);
+    const nextDeg = stepRotationDeg(currentDeg, deltaDeg);
+    const nextRotRad = Number(((nextDeg * Math.PI) / 180).toFixed(4));
+    const nextRot = { x: sel.rotation.x, y: nextRotRad, z: sel.rotation.z };
+
+    await this.handleTransformPlacement(sel, { rotation: nextRot }, true);
   }
 
   private async handleTransformDecorationPlacement(
@@ -1035,16 +1292,33 @@ export class PlacementEditor3D {
     return this.placementsByArtwork.get(artworkId)?.length ?? 0;
   }
 
+  private getGlobalPlacedCount(artworkId: string): number {
+    return (this.otherExhibitionPlacedCount.get(artworkId) ?? 0) + this.getPlacedCount(artworkId);
+  }
+
   private refreshArtistOptions(): void {
     const select = this.dialog?.querySelector<HTMLSelectElement>('[data-artist-select]');
     if (!select) return;
     const sorted = sortArtistsByName(this.artists);
-    select.innerHTML = sorted
+    const totalMatching = filterEditorArtworks(this.artworks, {
+      artistId: '',
+      kind: this.selectedKindFilter,
+      unplacedOnly: this.unplacedOnlyFilter,
+      getGlobalPlacedCount: (id) => this.getGlobalPlacedCount(id),
+    }).length;
+    const allOption = `<option value="" ${this.selectedArtistId === '' ? 'selected' : ''}>${escapeHtml(this.t('backoffice.editor.allArtists'))} (${totalMatching})</option>`;
+    const artistOptions = sorted
       .map((artist) => {
-        const count = filterArtworksByArtist(this.artworks, artist.id).length;
+        const count = filterEditorArtworks(this.artworks, {
+          artistId: artist.id,
+          kind: this.selectedKindFilter,
+          unplacedOnly: this.unplacedOnlyFilter,
+          getGlobalPlacedCount: (id) => this.getGlobalPlacedCount(id),
+        }).length;
         return `<option value="${artist.id}" ${artist.id === this.selectedArtistId ? 'selected' : ''}>${escapeHtml(String(artist.name))} (${count})</option>`;
       })
       .join('');
+    select.innerHTML = `${allOption}${artistOptions}`;
   }
 
   private updateSelectedArtworkItemState(): void {
@@ -1116,7 +1390,12 @@ export class PlacementEditor3D {
     const hungSection = this.dialog?.querySelector<HTMLElement>('[data-hung-section]');
     if (!unhungList || !hungList) return;
 
-    const filtered = filterArtworksByArtist(this.artworks, this.selectedArtistId);
+    const filtered = filterEditorArtworks(this.artworks, {
+      artistId: this.selectedArtistId,
+      kind: this.selectedKindFilter,
+      unplacedOnly: this.unplacedOnlyFilter,
+      getGlobalPlacedCount: (id) => this.getGlobalPlacedCount(id),
+    });
     const partitioned = partitionArtworksByPlacement(filtered, (id) => this.getPlacedCount(id));
 
     this.selectedArtworkId = resolveNextArtworkSelection(
@@ -1133,7 +1412,11 @@ export class PlacementEditor3D {
     hungSection?.classList.toggle('bo-artwork-list-section--empty', partitioned.hung.length === 0);
 
     if (filtered.length === 0) {
-      unhungList.innerHTML = `<li class="bo-artwork-list-empty">${escapeHtml(this.t('backoffice.editor.noArtworksForArtist'))}</li>`;
+      const hasExtraFilter = Boolean(this.selectedKindFilter || this.unplacedOnlyFilter || !this.selectedArtistId);
+      const emptyKey = hasExtraFilter
+        ? 'backoffice.editor.noArtworksMatchingFilter'
+        : 'backoffice.editor.noArtworksForArtist';
+      unhungList.innerHTML = `<li class="bo-artwork-list-empty">${escapeHtml(this.t(emptyKey))}</li>`;
       hungList.innerHTML = `<li class="bo-artwork-list-empty">${escapeHtml(this.t('backoffice.editor.noHungArtworks'))}</li>`;
     } else {
       unhungList.innerHTML =
@@ -1147,6 +1430,9 @@ export class PlacementEditor3D {
           : `<li class="bo-artwork-list-empty">${escapeHtml(this.t('backoffice.editor.noHungArtworks'))}</li>`;
     }
 
+    if (this.unplacedOnlyFilter) {
+      this.refreshArtistOptions();
+    }
     this.updateClearButton();
     this.updateAssistantButton();
     this.syncArtworkPreview();
@@ -1180,7 +1466,7 @@ export class PlacementEditor3D {
       this.pedestals,
     );
     const artist = this.artists.find((a) => a.id === this.selectedArtistId);
-    const artistName = String(artist?.name ?? '');
+    const artistName = artist ? String(artist.name ?? '') : this.t('backoffice.editor.allArtists');
 
     openHangingAssistantDialog({
       artistName,
@@ -1334,6 +1620,7 @@ export class PlacementEditor3D {
         this.engine?.removePlacement(id);
       }
       this.placementsByArtwork.clear();
+      this.selectPlacement(null);
 
       if (!this.closed) {
         this.refreshArtworkOptions();
@@ -1368,6 +1655,9 @@ export class PlacementEditor3D {
         this.engine?.removePlacement(id);
       }
       this.placementsByArtwork.delete(artworkId);
+      if (this.selectedPlacement && placementIds.includes(this.selectedPlacement.id)) {
+        this.selectPlacement(null);
+      }
       this.refreshArtworkOptions();
 
       this.showStatus(
@@ -1397,6 +1687,9 @@ export class PlacementEditor3D {
     try {
       await api.deletePlacement(placement.id);
       this.engine?.removePlacement(placement.id);
+      if (this.selectedPlacement?.id === placement.id) {
+        this.selectPlacement(null);
+      }
 
       const remaining = (this.placementsByArtwork.get(placement.artworkId) ?? []).filter((id) => id !== placement.id);
       if (remaining.length === 0) {
@@ -1622,6 +1915,9 @@ export class PlacementEditor3D {
       const resolved = this.resolvePlacement(created);
       if (resolved) {
         await this.engine?.addOrUpdatePlacement(resolved);
+        if (artwork.kind === 'sculpture') {
+          this.selectPlacement(resolved);
+        }
       }
 
       const list = this.placementsByArtwork.get(artwork.id) ?? [];

@@ -188,6 +188,11 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+  updatePlacement: (placementId: string, payload: unknown) =>
+    request<ApiEntity>(`/api/admin/placements/${placementId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
   deletePlacement: (placementId: string) =>
     request<{ deleted: boolean }>(`/api/admin/placements/${placementId}`, { method: 'DELETE' }),
   deleteAllPlacements: (exhibitionId: string) =>

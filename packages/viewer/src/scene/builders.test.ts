@@ -1,9 +1,9 @@
-import { Color3, NullEngine, PBRMaterial, Scene, VertexBuffer, VertexData } from '@babylonjs/core';
+import { Color3, MeshBuilder, NullEngine, PBRMaterial, Scene, SceneLoader, VertexBuffer, VertexData } from '@babylonjs/core';
 import { createTranslator } from '@art-gallery/shared';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { FrameSpec, PedestalSpec, ResolvedPlacement } from '../types.js';
 import { formatPrice } from '../ui/dialogUtils.js';
-import { renderPlacementInScene } from './ArtworkRenderer.js';
+import { computeSculptureNormalization, renderPlacementInScene } from './ArtworkRenderer.js';
 import { buildProceduralFrame, getFrameProfilePoints } from './FrameBuilder.js';
 import { buildProceduralPedestal } from './PedestalBuilder.js';
 
@@ -404,5 +404,98 @@ describe('@art-gallery/viewer 3D builders & UI utils', () => {
 
     scene.dispose();
     engine.dispose();
+  });
+
+  it('normalizes imported sculpture bounds uniformly to target height and grounds on floor or pedestal', () => {
+    const norm = computeSculptureNormalization(
+      { minX: 1, minY: -0.5, minZ: -1, maxX: 3, maxY: 1.5, maxZ: 1 },
+      { width: 1.0, height: 1.0, depth: 1.0 },
+      0.95,
+    );
+    expect(norm.scale).toBeCloseTo(0.5, 5);
+    expect(norm.offsetX).toBeCloseTo(-1.0, 5);
+    expect(norm.offsetY).toBeCloseTo(1.2, 5);
+    expect(norm.offsetZ).toBeCloseTo(0, 5);
+
+    // Falls back to width when height is flat
+    const flatNorm = computeSculptureNormalization(
+      { minX: -2, minY: 0, minZ: -1, maxX: 2, maxY: 0, maxZ: 1 },
+      { width: 0.8, height: 0.5, depth: 0.4 },
+      0,
+    );
+    expect(flatNorm.scale).toBeCloseTo(0.2, 5);
+  });
+
+  it('scales and grounds imported GLB sculptures using artwork heightCm and placement scaleOverride', async () => {
+    const engine = new NullEngine();
+    const scene = new Scene(engine);
+
+    // Simulate a GLB whose raw height is 4m (y in [-1, 3], x in [0, 2], z in [-1, 1])
+    const importedBox = MeshBuilder.CreateBox('imported_sculpture_mesh', { width: 2, height: 4, depth: 2 }, scene);
+    importedBox.position.set(1, 1, 0);
+
+    const importSpy = vi.spyOn(SceneLoader, 'ImportMeshAsync').mockResolvedValueOnce({
+      meshes: [importedBox],
+      particleSystems: [],
+      skeletons: [],
+      animationGroups: [],
+      transformNodes: [],
+      geometries: [],
+      lights: [],
+      spriteManagers: [],
+    });
+
+    const sculpturePlacement: ResolvedPlacement = {
+      ...TEST_PAINTING_PLACEMENT,
+      id: 'placement-sculpture-1',
+      placementType: 'pedestal',
+      position: { x: 2, y: 0, z: -3 },
+      scaleOverride: 1.5,
+      frame: null,
+      pedestal: TEST_PEDESTAL, // heightCm = 95 -> 0.95m
+      artwork: {
+        ...TEST_PAINTING_PLACEMENT.artwork,
+        id: 'art-sculpture-1',
+        kind: 'sculpture',
+        widthCm: 60,
+        heightCm: 120, // targetHeight = 1.2m -> uniform scale = 1.2 / 4 = 0.3
+        depthCm: 50,
+        primaryAssetUrl: '/api/assets/sculpture-1/file',
+      },
+    };
+
+    try {
+      const root = await renderPlacementInScene(sculpturePlacement, scene);
+      expect(importSpy).toHaveBeenCalledTimes(1);
+      // Root and pedestal remain unscaled so scaleOverride never resizes the pedestal
+      expect(root.scaling.x).toBeCloseTo(1, 4);
+      expect(root.scaling.y).toBeCloseTo(1, 4);
+      expect(root.scaling.z).toBeCloseTo(1, 4);
+      const pedestal = root.getChildMeshes().find((m) => m.name === 'pedestal_placement-sculpture-1');
+      expect(pedestal).toBeDefined();
+      expect(pedestal!.scaling.x).toBeCloseTo(1, 4);
+
+      // Dedicated sculpture pivot sits on top of the pedestal (y = 0.95m) and carries scaleOverride
+      const pivot = root.getChildTransformNodes().find((n) => n.name === 'sculpture_pivot_placement-sculpture-1');
+      expect(pivot).toBeDefined();
+      expect(pivot!.position.y).toBeCloseTo(0.95, 4);
+      expect(pivot!.scaling.x).toBeCloseTo(1.5, 4);
+      expect(pivot!.scaling.y).toBeCloseTo(1.5, 4);
+      expect(pivot!.scaling.z).toBeCloseTo(1.5, 4);
+
+      const container = pivot!.getChildTransformNodes().find((n) => n.name === 'sculpture_art-sculpture-1');
+      expect(container).toBeDefined();
+      expect(container!.scaling.x).toBeCloseTo(0.3, 4);
+      expect(container!.scaling.y).toBeCloseTo(0.3, 4);
+      expect(container!.scaling.z).toBeCloseTo(0.3, 4);
+      // Center X=1 scaled by 0.3 -> offsetX = -0.3; minY=-1 scaled by 0.3 -> offsetY = 0 - (-0.3) = 0.3 relative to pivot
+      expect(container!.position.x).toBeCloseTo(-0.3, 4);
+      expect(container!.position.y).toBeCloseTo(0.3, 4);
+      expect(container!.position.z).toBeCloseTo(0, 4);
+    } finally {
+      importSpy.mockRestore();
+      scene.dispose();
+      engine.dispose();
+    }
   });
 });

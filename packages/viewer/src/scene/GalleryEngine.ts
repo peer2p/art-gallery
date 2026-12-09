@@ -127,6 +127,12 @@ export interface DecorationTransformUpdate {
   scaleOverride?: number;
 }
 
+export interface PlacementTransformUpdate {
+  position?: Vec3Dto;
+  rotation?: Vec3Dto;
+  scaleOverride?: number;
+}
+
 export interface SurfacePickResult {
   placementType: 'wall' | 'floor';
   position: Vec3Dto;
@@ -162,6 +168,8 @@ export function applyTouchLookDelta(
 
 export interface GalleryEngineCallbacks {
   onSelectPlacement?: (placement: ResolvedPlacement) => void;
+  onSelectEditPlacement?: (placement: ResolvedPlacement) => void;
+  onTransformPlacement?: (placement: ResolvedPlacement, update: PlacementTransformUpdate) => void;
   onRemovePlacement?: (placement: ResolvedPlacement) => void;
   onSelectDecorationPlacement?: (placement: ResolvedDecorationPlacement) => void;
   onMoveDecorationPlacement?: (placement: ResolvedDecorationPlacement, position: Vec3Dto) => void;
@@ -259,6 +267,7 @@ export class GalleryEngine {
   private decorationPreviewMat: StandardMaterial | null = null;
   private lastHoverFloorPoint: { x: number; z: number } | null = null;
   private selectedDecorationPlacementId: string | null = null;
+  private selectedPlacementId: string | null = null;
   private selectionRingMesh: Mesh | null = null;
   private readonly tourController: CameraTourController;
   private readonly introController = new CameraIntroController();
@@ -447,6 +456,7 @@ export class GalleryEngine {
     this.editCategory = category;
     if (category !== 'artworks') {
       this.disposeArtworkPreview();
+      this.setSelectedPlacement(null);
     } else if (this.artworkPreviewSpec) {
       if (!this.artworkPreviewNode) {
         this.rebuildArtworkPreviewMesh();
@@ -571,7 +581,7 @@ export class GalleryEngine {
 
   public setGizmoMode(mode: GizmoMode): void {
     this.gizmoMode = mode;
-    if (this.selectedDecorationPlacementId) {
+    if (this.selectedDecorationPlacementId || this.selectedPlacementId) {
       this.attachActiveGizmoToSelected();
     }
   }
@@ -584,9 +594,14 @@ export class GalleryEngine {
 
   private attachActiveGizmoToSelected(): void {
     this.detachAllGizmos();
-    const placementId = this.selectedDecorationPlacementId;
-    if (!placementId || !this.editMode || this.editCategory !== 'decorations') return;
-    const node = this.decorationNodes.get(placementId);
+    if (!this.editMode) return;
+
+    let node: TransformNode | undefined;
+    if (this.editCategory === 'decorations' && this.selectedDecorationPlacementId) {
+      node = this.decorationNodes.get(this.selectedDecorationPlacementId);
+    } else if (this.editCategory === 'artworks' && this.selectedPlacementId) {
+      node = this.placementNodes.get(this.selectedPlacementId);
+    }
     if (!node) return;
 
     if (!this.utilityLayer) {
@@ -611,6 +626,25 @@ export class GalleryEngine {
         this.positionGizmo.onDragStartObservable.add(onDragStart);
         this.positionGizmo.onDragEndObservable.add(() => {
           finishDrag();
+          if (this.selectedPlacementId) {
+            const selPlacement = this.placements.find((p) => p.id === this.selectedPlacementId);
+            const selNode = this.placementNodes.get(this.selectedPlacementId);
+            if (!selPlacement || !selNode) return;
+            const nextPos: Vec3Dto = {
+              x: Number(selNode.position.x.toFixed(4)),
+              y: Number(Math.max(0, selNode.position.y).toFixed(4)),
+              z: Number(selNode.position.z.toFixed(4)),
+            };
+            selNode.position.y = nextPos.y;
+            selPlacement.position = nextPos;
+            if (this.selectionRingMesh) {
+              this.selectionRingMesh.position.x = nextPos.x;
+              this.selectionRingMesh.position.z = nextPos.z;
+            }
+            this.callbacks.onTransformPlacement?.(selPlacement, { position: nextPos });
+            this.lightingRig?.refreshShadows();
+            return;
+          }
           const selId = this.selectedDecorationPlacementId;
           if (!selId) return;
           const selPlacement = this.decorationPlacements.find((p) => p.id === selId);
@@ -640,6 +674,23 @@ export class GalleryEngine {
         this.rotationGizmo.updateGizmoRotationToMatchAttachedMesh = false;
         const handleRotDragEnd = () => {
           finishDrag();
+          if (this.selectedPlacementId) {
+            const selPlacement = this.placements.find((p) => p.id === this.selectedPlacementId);
+            const selNode = this.placementNodes.get(this.selectedPlacementId);
+            if (!selPlacement || !selNode) return;
+            const euler = selNode.rotationQuaternion ? selNode.rotationQuaternion.toEulerAngles() : selNode.rotation;
+            const nextRot: Vec3Dto = {
+              x: Number(euler.x.toFixed(4)),
+              y: Number(euler.y.toFixed(4)),
+              z: Number(euler.z.toFixed(4)),
+            };
+            selNode.rotationQuaternion = null;
+            selNode.rotation.set(nextRot.x, nextRot.y, nextRot.z);
+            selPlacement.rotation = nextRot;
+            this.callbacks.onTransformPlacement?.(selPlacement, { rotation: nextRot });
+            this.lightingRig?.refreshShadows();
+            return;
+          }
           const selId = this.selectedDecorationPlacementId;
           if (!selId) return;
           const selPlacement = this.decorationPlacements.find((p) => p.id === selId);
@@ -668,6 +719,22 @@ export class GalleryEngine {
         this.scaleGizmo.onDragStartObservable.add(onDragStart);
         this.scaleGizmo.onDragEndObservable.add(() => {
           finishDrag();
+          if (this.selectedPlacementId) {
+            const selPlacement = this.placements.find((p) => p.id === this.selectedPlacementId);
+            const selNode = this.placementNodes.get(this.selectedPlacementId);
+            if (!selPlacement || !selNode) return;
+            const scaleTarget =
+              selNode.getChildTransformNodes(true).find((n) => n.name === `sculpture_pivot_${this.selectedPlacementId}`) ??
+              selNode;
+            const avgScale =
+              (Math.abs(scaleTarget.scaling.x) + Math.abs(scaleTarget.scaling.y) + Math.abs(scaleTarget.scaling.z)) / 3;
+            const nextScaleOverride = Number(Math.max(0.05, Math.min(20, avgScale)).toFixed(4));
+            scaleTarget.scaling.setAll(nextScaleOverride);
+            selPlacement.scaleOverride = nextScaleOverride;
+            this.callbacks.onTransformPlacement?.(selPlacement, { scaleOverride: nextScaleOverride });
+            this.lightingRig?.refreshShadows();
+            return;
+          }
           const selId = this.selectedDecorationPlacementId;
           if (!selId) return;
           const selPlacement = this.decorationPlacements.find((p) => p.id === selId);
@@ -685,11 +752,16 @@ export class GalleryEngine {
           this.lightingRig?.refreshShadows();
         });
       }
-      this.scaleGizmo.attachedNode = node;
+      const scaleNode =
+        this.editCategory === 'artworks' && this.selectedPlacementId
+          ? node.getChildTransformNodes(true).find((n) => n.name === `sculpture_pivot_${this.selectedPlacementId}`) ?? node
+          : node;
+      this.scaleGizmo.attachedNode = scaleNode;
     }
   }
 
   public setSelectedDecorationPlacement(placementId: string | null): void {
+    this.selectedPlacementId = null;
     this.selectedDecorationPlacementId = placementId;
     this.selectionRingMesh?.dispose();
     this.selectionRingMesh = null;
@@ -711,6 +783,40 @@ export class GalleryEngine {
     );
     ring.position = new Vector3(placement.position.x, 0.03, placement.position.z);
     const mat = new StandardMaterial('editor_dec_selection_mat', this.scene);
+    mat.diffuseColor = new Color3(0.96, 0.62, 0.04);
+    mat.emissiveColor = new Color3(0.96, 0.62, 0.04);
+    mat.disableLighting = true;
+    ring.material = mat;
+    ring.isPickable = false;
+    this.selectionRingMesh = ring;
+  }
+
+  public setSelectedPlacement(placementId: string | null): void {
+    this.selectedDecorationPlacementId = null;
+    this.selectedPlacementId = placementId;
+    this.selectionRingMesh?.dispose();
+    this.selectionRingMesh = null;
+    this.detachAllGizmos();
+
+    if (!placementId) return;
+    const placement = this.placements.find((p) => p.id === placementId);
+    if (!placement) return;
+
+    this.attachActiveGizmoToSelected();
+
+    const scale = Math.max(0.05, placement.scaleOverride || 1);
+    const scW = Math.max(0.3, placement.artwork.widthCm / 100) * scale;
+    const scD = Math.max(0.3, placement.artwork.depthCm / 100) * scale;
+    const pedW = placement.pedestal ? placement.pedestal.widthCm / 100 : 0;
+    const pedD = placement.pedestal ? placement.pedestal.depthCm / 100 : 0;
+    const radius = Math.max(scW, scD, pedW, pedD) * 0.55 + 0.14;
+    const ring = MeshBuilder.CreateTorus(
+      'editor_placement_selection_ring',
+      { diameter: radius * 2, thickness: 0.045, tessellation: 36 },
+      this.scene,
+    );
+    ring.position = new Vector3(placement.position.x, 0.03, placement.position.z);
+    const mat = new StandardMaterial('editor_placement_selection_mat', this.scene);
     mat.diffuseColor = new Color3(0.96, 0.62, 0.04);
     mat.emissiveColor = new Color3(0.96, 0.62, 0.04);
     mat.disableLighting = true;
@@ -1108,6 +1214,9 @@ export class GalleryEngine {
   }
 
   public removePlacement(placementId: string): void {
+    if (this.selectedPlacementId === placementId) {
+      this.setSelectedPlacement(null);
+    }
     this.artworkStreamManager.unregister(placementId);
     this.placementNodes.get(placementId)?.dispose();
     this.placementNodes.delete(placementId);
@@ -1968,7 +2077,11 @@ export class GalleryEngine {
         if (placement) {
           if (this.editMode) {
             if (this.editCategory === 'artworks') {
-              this.callbacks.onRemovePlacement?.(placement);
+              if (placement.artwork.kind === 'sculpture' && this.callbacks.onSelectEditPlacement) {
+                this.callbacks.onSelectEditPlacement(placement);
+              } else {
+                this.callbacks.onRemovePlacement?.(placement);
+              }
             }
           } else {
             this.interruptAutomatedCamera();
