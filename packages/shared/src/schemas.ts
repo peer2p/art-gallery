@@ -178,6 +178,7 @@ export const ceilingStyleSchema = z.enum([
   'coffered',
   'luminous_grid',
   'pitched_truss_skylight',
+  'pitched_truss_closed',
   'pitched_panel_skylights',
   'wood_slat_perimeter_skylight',
   'exposed_joists',
@@ -185,6 +186,7 @@ export const ceilingStyleSchema = z.enum([
   'ribbed_led_canopy',
   'oculus_sky',
   'coffered_sky_grid',
+  'coffered_accent_grid',
 ]);
 export const columnStyleSchema = z.enum(['none', 'square_concrete', 'round_concrete', 'cast_iron']);
 export const skirtingStyleSchema = z.enum(['flush', 'shadow_gap', 'vent_grille', 'recessed_plinth']);
@@ -248,6 +250,7 @@ export const proceduralGalleryConfigSchema = z.object({
   ceilingMaterial: materialConfigSchema.default({ albedoColor: '#fafafa', roughness: 0.9, metallic: 0, uvScale: 1 }),
   ceilingStructureMaterial: materialConfigSchema.nullable().optional(),
   ceilingAccentMaterial: materialConfigSchema.nullable().optional(),
+  ceilingGlassMaterial: materialConfigSchema.nullable().optional(),
   portalFrameMaterial: materialConfigSchema.nullable().optional(),
   columnMaterial: materialConfigSchema.nullable().optional(),
   lightingPreset: z

@@ -335,6 +335,188 @@ describe('@art-gallery/viewer procedural gallery V2', () => {
     engine.dispose();
   });
 
+  it('builds gap-free ceiling styles, glass/opaque variants, and honors all 4 ceiling PBR materials', () => {
+    const engine = new NullEngine();
+    const baseMaterials = {
+      ceilingMaterial: { albedoColor: '#e5e7eb', roughness: 0.85, metallic: 0, uvScale: 1 },
+      ceilingStructureMaterial: { albedoColor: '#1f2937', roughness: 0.4, metallic: 0.5, uvScale: 1 },
+      ceilingAccentMaterial: { albedoColor: '#b45309', roughness: 0.5, metallic: 0.1, uvScale: 1 },
+      ceilingGlassMaterial: { albedoColor: '#c7e6ff', roughness: 0.08, metallic: 0.05, alpha: 0.3, uvScale: 1 },
+    };
+
+    // 1. Pitched truss glass roof vs closed roof variants
+    for (const style of ['pitched_truss_skylight', 'pitched_truss_closed'] as const) {
+      const scene = new Scene(engine);
+      const cfg = proceduralGalleryConfigSchema.parse({
+        layoutType: 'single_hall',
+        widthMeters: 12,
+        depthMeters: 16,
+        heightMeters: 4.8,
+        ceilingStyle: style,
+        ...baseMaterials,
+      });
+      const built = buildArchitecture(generateFloorPlan(cfg), cfg, scene);
+      expect(built.allMeshes.filter((m) => m.name.startsWith('pitched_gable_')).length).toBe(2);
+      expect(built.allMeshes.some((m) => m.name.startsWith('pitched_ridge_beam_'))).toBe(true);
+      expect(built.allMeshes.some((m) => m.name.startsWith('truss_lower_'))).toBe(true);
+      expect(built.allMeshes.some((m) => m.name.startsWith('truss_post_'))).toBe(true);
+
+      const glassPanels = built.allMeshes.filter((m) => m.name.startsWith('pitched_sky_'));
+      if (style === 'pitched_truss_skylight') {
+        expect(glassPanels.length).toBe(2);
+        for (const p of glassPanels) {
+          expect(p.material?.name).toBe('pbr_ceiling_glass');
+          expect((p.material as PBRMaterial).alpha).toBeCloseTo(0.3, 2);
+        }
+      } else {
+        expect(glassPanels.length).toBe(0);
+        expect(built.allMeshes.some((m) => m.name.startsWith('pitched_purlin_') && m.material?.name === 'pbr_ceiling_accent')).toBe(true);
+      }
+      scene.dispose();
+    }
+
+    // 2. Coffered sky grid (glass) vs opaque accent grid variants — flush with opening
+    for (const style of ['coffered_sky_grid', 'coffered_accent_grid'] as const) {
+      const scene = new Scene(engine);
+      const cfg = proceduralGalleryConfigSchema.parse({
+        layoutType: 'single_hall',
+        widthMeters: 12,
+        depthMeters: 16,
+        heightMeters: 4.8,
+        ceilingStyle: style,
+        ...baseMaterials,
+      });
+      const built = buildArchitecture(generateFloorPlan(cfg), cfg, scene);
+      const pane = built.allMeshes.find((m) => m.name.startsWith('coffered_sky_pane_'));
+      expect(pane).toBeDefined();
+      expect(pane!.position.y).toBeCloseTo(4.8 + 0.235, 3);
+      expect(pane!.material?.name).toBe(style === 'coffered_sky_grid' ? 'pbr_ceiling_glass' : 'pbr_ceiling_accent');
+      expect(built.allMeshes.some((m) => m.name.startsWith('coffered_sky_bars_') && m.material?.name === 'pbr_ceiling_structure')).toBe(true);
+      scene.dispose();
+    }
+
+    // 3. Perimeter closures & ceiling glass material on raised skylight / ribbed ceilings
+    const closureExpectations: Array<{
+      style: 'skylight_beams' | 'wood_slat_perimeter_skylight' | 'baffle_skylight' | 'ribbed_led_canopy';
+      closurePrefix: string;
+      glassPrefix: string | null;
+    }> = [
+      { style: 'skylight_beams', closurePrefix: 'skylight_beams_closure_', glassPrefix: 'skylight_room_' },
+      { style: 'wood_slat_perimeter_skylight', closurePrefix: 'wood_slat_closure_', glassPrefix: 'perimeter_sky_' },
+      { style: 'baffle_skylight', closurePrefix: 'baffle_closure_', glassPrefix: 'baffle_sky_' },
+      { style: 'ribbed_led_canopy', closurePrefix: 'ribbed_closure_', glassPrefix: null },
+    ];
+    for (const item of closureExpectations) {
+      const scene = new Scene(engine);
+      const cfg = proceduralGalleryConfigSchema.parse({
+        layoutType: 'single_hall',
+        widthMeters: 12,
+        depthMeters: 16,
+        heightMeters: 4.6,
+        ceilingStyle: item.style,
+        ...baseMaterials,
+      });
+      const built = buildArchitecture(generateFloorPlan(cfg), cfg, scene);
+      const closureMesh = built.allMeshes.find(
+        (m) => m.name.startsWith(item.closurePrefix) && m.material?.name === 'pbr_ceiling',
+      );
+      expect(closureMesh).toBeDefined();
+      closureMesh!.computeWorldMatrix(true);
+      // Must start at or above room.height so it never Z-fights with coplanar room wall faces below
+      expect(closureMesh!.getBoundingInfo().boundingBox.minimumWorld.y).toBeGreaterThanOrEqual(4.599);
+      if (item.glassPrefix) {
+        const glassMesh = built.allMeshes.find((m) => m.name.startsWith(item.glassPrefix!));
+        expect(glassMesh?.material?.name).toBe('pbr_ceiling_glass');
+      }
+      scene.dispose();
+    }
+
+    // 4. Oculus sky ceiling: true circular cutout slab facing downward + glass material (no pattern)
+    {
+      const scene = new Scene(engine);
+      const cfg = proceduralGalleryConfigSchema.parse({
+        layoutType: 'single_hall',
+        widthMeters: 12,
+        depthMeters: 14,
+        heightMeters: 4.6,
+        ceilingStyle: 'oculus_sky',
+        ...baseMaterials,
+      });
+      const built = buildArchitecture(generateFloorPlan(cfg), cfg, scene);
+      const slab = built.allMeshes.find((m) => m.name.startsWith('oculus_slab_'));
+      expect(slab).toBeDefined();
+      const normals = slab!.getVerticesData('normal');
+      expect(normals && normals.length).toBeGreaterThan(0);
+      expect(normals![1]).toBeLessThan(0);
+      expect(built.allMeshes.some((m) => m.name.startsWith('oculus_drum_') && m.material?.name === 'pbr_ceiling_structure')).toBe(true);
+      expect(built.allMeshes.some((m) => m.name.startsWith('oculus_collar_') && m.material?.name === 'pbr_ceiling_accent')).toBe(true);
+      const skyDisc = built.allMeshes.find((m) => m.name.startsWith('oculus_sky_'));
+      expect(skyDisc?.material?.name).toBe('pbr_ceiling_glass');
+      expect((skyDisc?.material as PBRMaterial).albedoTexture).toBeNull();
+      scene.dispose();
+    }
+
+    // 5. Exposed joists: joists raised above room height so track lamps and bay-centered downlights are unobstructed
+    {
+      const scene = new Scene(engine);
+      const cfg = proceduralGalleryConfigSchema.parse({
+        layoutType: 'single_hall',
+        widthMeters: 12,
+        depthMeters: 16,
+        heightMeters: 4.5,
+        ceilingStyle: 'exposed_joists',
+        ...baseMaterials,
+      });
+      const built = buildArchitecture(generateFloorPlan(cfg), cfg, scene);
+      expect(built.allMeshes.some((m) => m.name.startsWith('joists_closure_'))).toBe(true);
+      const joistMesh = built.allMeshes.find((m) => m.name.startsWith('joist_room_'));
+      expect(joistMesh).toBeDefined();
+      joistMesh!.computeWorldMatrix(true);
+      expect(joistMesh!.getBoundingInfo().boundingBox.minimumWorld.y).toBeGreaterThanOrEqual(4.49);
+      expect(built.allMeshes.some((m) => m.name.startsWith('joist_ledger_') && m.material?.name === 'pbr_ceiling_accent')).toBe(true);
+      expect(built.allMeshes.some((m) => m.name.startsWith('downlight_'))).toBe(true);
+      scene.dispose();
+    }
+
+    // 6. Coffered ceiling: true 2D coffer grid + stepped inner accent moldings + centered bay downlights
+    {
+      const scene = new Scene(engine);
+      const cfg = proceduralGalleryConfigSchema.parse({
+        layoutType: 'single_hall',
+        widthMeters: 12,
+        depthMeters: 16,
+        heightMeters: 4.5,
+        ceilingStyle: 'coffered',
+        ...baseMaterials,
+      });
+      const built = buildArchitecture(generateFloorPlan(cfg), cfg, scene);
+      expect(built.allMeshes.some((m) => m.name.startsWith('coffered_closure_'))).toBe(true);
+      expect(built.allMeshes.some((m) => m.name.startsWith('coffer_room_') && m.material?.name === 'pbr_ceiling_structure')).toBe(true);
+      expect(built.allMeshes.some((m) => m.name.startsWith('coffer_mold_') && m.material?.name === 'pbr_ceiling_accent')).toBe(true);
+      expect(built.allMeshes.some((m) => m.name.startsWith('coffer_downlight_'))).toBe(true);
+      scene.dispose();
+    }
+
+    // 7. Default ceiling glass material is transparent when ceilingGlassMaterial is not explicitly configured
+    {
+      const scene = new Scene(engine);
+      const cfg = proceduralGalleryConfigSchema.parse({
+        layoutType: 'single_hall',
+        widthMeters: 10,
+        depthMeters: 12,
+        heightMeters: 4.5,
+        ceilingStyle: 'skylight_beams',
+      });
+      const built = buildArchitecture(generateFloorPlan(cfg), cfg, scene);
+      const skylight = built.allMeshes.find((m) => m.name.startsWith('skylight_room_'));
+      expect(skylight?.material?.name).toBe('pbr_ceiling_glass');
+      expect((skylight?.material as PBRMaterial).alpha).toBeLessThan(0.5);
+      scene.dispose();
+    }
+
+    engine.dispose();
+  });
+
   it('assigns continuous world-space UVs to hall and corridor floors with matching texel density', () => {
     const engine = new NullEngine();
     const scene = new Scene(engine);

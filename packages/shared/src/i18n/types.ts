@@ -211,6 +211,7 @@ export interface TranslationDictionary {
   'backoffice.galleries.ceilingCoffered': string;
   'backoffice.galleries.ceilingLuminousGrid': string;
   'backoffice.galleries.ceilingPitchedTrussSkylight': string;
+  'backoffice.galleries.ceilingPitchedTrussClosed': string;
   'backoffice.galleries.ceilingPitchedPanelSkylights': string;
   'backoffice.galleries.ceilingWoodSlatPerimeterSkylight': string;
   'backoffice.galleries.ceilingExposedJoists': string;
@@ -218,6 +219,7 @@ export interface TranslationDictionary {
   'backoffice.galleries.ceilingRibbedLedCanopy': string;
   'backoffice.galleries.ceilingOculusSky': string;
   'backoffice.galleries.ceilingCofferedSkyGrid': string;
+  'backoffice.galleries.ceilingCofferedAccentGrid': string;
   'backoffice.galleries.skirtingHeightCm': string;
   'backoffice.galleries.skirtingColor': string;
   'backoffice.galleries.skirtingStyle': string;
@@ -352,6 +354,7 @@ export interface TranslationDictionary {
   'backoffice.galleries.ceilingMaterial': string;
   'backoffice.galleries.ceilingStructureMaterial': string;
   'backoffice.galleries.ceilingAccentMaterial': string;
+  'backoffice.galleries.ceilingGlassMaterial': string;
   'backoffice.galleries.portalFrameMaterial': string;
   'backoffice.galleries.columnMaterial': string;
   'backoffice.galleries.editMaterial': string;

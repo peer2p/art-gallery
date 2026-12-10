@@ -1826,6 +1826,17 @@ function renderMasterForm(
       uScale: 1,
       vScale: 1,
     };
+    const defaultCeilingGlass: MaterialConfig = {
+      albedoColor: '#d9ecfa',
+      roughness: 0.06,
+      metallic: 0.08,
+      alpha: 0.24,
+      clearCoatIntensity: 0.85,
+      clearCoatRoughness: 0.05,
+      uvScale: 1,
+      uScale: 1,
+      vScale: 1,
+    };
     const defaultPortalFrame: MaterialConfig = {
       albedoColor: '#b08659',
       roughness: 0.52,
@@ -1844,6 +1855,7 @@ function renderMasterForm(
     };
     const hasCeilingStructMat = Boolean(proc.ceilingStructureMaterial);
     const hasCeilingAccentMat = Boolean(proc.ceilingAccentMaterial);
+    const hasCeilingGlassMat = Boolean(proc.ceilingGlassMaterial);
     const hasPortalFrameMat = Boolean(proc.portalFrameMaterial);
     const hasColumnMat = Boolean(proc.columnMaterial);
     const ceilingStructMat: MaterialConfig = {
@@ -1853,6 +1865,10 @@ function renderMasterForm(
     const ceilingAccentMat: MaterialConfig = {
       ...defaultCeilingAccent,
       ...((proc.ceilingAccentMaterial ?? {}) as Partial<MaterialConfig>),
+    };
+    const ceilingGlassMat: MaterialConfig = {
+      ...defaultCeilingGlass,
+      ...((proc.ceilingGlassMaterial ?? {}) as Partial<MaterialConfig>),
     };
     const portalFrameMat: MaterialConfig = {
       ...defaultPortalFrame,
@@ -1893,7 +1909,7 @@ function renderMasterForm(
     const accentWallColor = typeof proc.accentWallColor === 'string' && proc.accentWallColor ? proc.accentWallColor : null;
     const partitionEdgeColor = typeof proc.partitionEdgeColor === 'string' && proc.partitionEdgeColor ? proc.partitionEdgeColor : null;
 
-    type GalleryMatSlot = 'floor' | 'wall' | 'ceiling' | 'ceilingStructure' | 'ceilingAccent' | 'portalFrame' | 'column';
+    type GalleryMatSlot = 'floor' | 'wall' | 'ceiling' | 'ceilingStructure' | 'ceilingAccent' | 'ceilingGlass' | 'portalFrame' | 'column';
     const renderMatSummaryCard = (
       slot: GalleryMatSlot,
       labelKey: TranslationKey,
@@ -1989,6 +2005,7 @@ function renderMasterForm(
                 <option value="skylight_beams" ${ceilingStyle === 'skylight_beams' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.ceilingSkylightBeams'))}</option>
                 <option value="luminous_grid" ${ceilingStyle === 'luminous_grid' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.ceilingLuminousGrid'))}</option>
                 <option value="pitched_truss_skylight" ${ceilingStyle === 'pitched_truss_skylight' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.ceilingPitchedTrussSkylight'))}</option>
+                <option value="pitched_truss_closed" ${ceilingStyle === 'pitched_truss_closed' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.ceilingPitchedTrussClosed'))}</option>
                 <option value="pitched_panel_skylights" ${ceilingStyle === 'pitched_panel_skylights' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.ceilingPitchedPanelSkylights'))}</option>
                 <option value="wood_slat_perimeter_skylight" ${ceilingStyle === 'wood_slat_perimeter_skylight' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.ceilingWoodSlatPerimeterSkylight'))}</option>
                 <option value="exposed_joists" ${ceilingStyle === 'exposed_joists' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.ceilingExposedJoists'))}</option>
@@ -1996,6 +2013,7 @@ function renderMasterForm(
                 <option value="ribbed_led_canopy" ${ceilingStyle === 'ribbed_led_canopy' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.ceilingRibbedLedCanopy'))}</option>
                 <option value="oculus_sky" ${ceilingStyle === 'oculus_sky' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.ceilingOculusSky'))}</option>
                 <option value="coffered_sky_grid" ${ceilingStyle === 'coffered_sky_grid' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.ceilingCofferedSkyGrid'))}</option>
+                <option value="coffered_accent_grid" ${ceilingStyle === 'coffered_accent_grid' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.ceilingCofferedAccentGrid'))}</option>
                 <option value="flat_recessed" ${ceilingStyle === 'flat_recessed' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.ceilingFlat'))}</option>
                 <option value="coffered" ${ceilingStyle === 'coffered' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.ceilingCoffered'))}</option>
               </select>
@@ -2131,6 +2149,7 @@ function renderMasterForm(
             ${renderMatSummaryCard('ceiling', 'backoffice.galleries.ceilingMaterial', ceilingMat)}
             ${renderMatSummaryCard('ceilingStructure', 'backoffice.galleries.ceilingStructureMaterial', ceilingStructMat, { name: 'enableCeilingStructureMaterial', checked: hasCeilingStructMat })}
             ${renderMatSummaryCard('ceilingAccent', 'backoffice.galleries.ceilingAccentMaterial', ceilingAccentMat, { name: 'enableCeilingAccentMaterial', checked: hasCeilingAccentMat })}
+            ${renderMatSummaryCard('ceilingGlass', 'backoffice.galleries.ceilingGlassMaterial', ceilingGlassMat, { name: 'enableCeilingGlassMaterial', checked: hasCeilingGlassMat })}
             ${renderMatSummaryCard('portalFrame', 'backoffice.galleries.portalFrameMaterial', portalFrameMat, { name: 'enablePortalFrameMaterial', checked: hasPortalFrameMat })}
             ${renderMatSummaryCard('column', 'backoffice.galleries.columnMaterial', columnMat, { name: 'enableColumnMaterial', checked: hasColumnMat })}
           </div>
@@ -3589,13 +3608,14 @@ function bindMasterFormEvents(
   const form = main.querySelector<HTMLFormElement>('[data-master-form]');
 
   if (section === 'galleries' && form) {
-    type GalleryMatSlot = 'floor' | 'wall' | 'ceiling' | 'ceilingStructure' | 'ceilingAccent' | 'portalFrame' | 'column';
+    type GalleryMatSlot = 'floor' | 'wall' | 'ceiling' | 'ceilingStructure' | 'ceilingAccent' | 'ceilingGlass' | 'portalFrame' | 'column';
     const labelMap: Record<GalleryMatSlot, TranslationKey> = {
       floor: 'backoffice.galleries.floorMaterial',
       wall: 'backoffice.galleries.wallMaterial',
       ceiling: 'backoffice.galleries.ceilingMaterial',
       ceilingStructure: 'backoffice.galleries.ceilingStructureMaterial',
       ceilingAccent: 'backoffice.galleries.ceilingAccentMaterial',
+      ceilingGlass: 'backoffice.galleries.ceilingGlassMaterial',
       portalFrame: 'backoffice.galleries.portalFrameMaterial',
       column: 'backoffice.galleries.columnMaterial',
     };
@@ -3627,6 +3647,9 @@ function bindMasterFormEvents(
               if (cb) cb.checked = true;
             } else if (slot === 'ceilingAccent') {
               const cb = form.querySelector<HTMLInputElement>('input[name="enableCeilingAccentMaterial"]');
+              if (cb) cb.checked = true;
+            } else if (slot === 'ceilingGlass') {
+              const cb = form.querySelector<HTMLInputElement>('input[name="enableCeilingGlassMaterial"]');
               if (cb) cb.checked = true;
             } else if (slot === 'portalFrame') {
               const cb = form.querySelector<HTMLInputElement>('input[name="enablePortalFrameMaterial"]');
@@ -3720,6 +3743,12 @@ function bindMasterFormEvents(
       setMat('wall', cfg.wallMaterial);
       setMat('floor', cfg.floorMaterial);
       setMat('ceiling', cfg.ceilingMaterial);
+      setCheck('enableCeilingStructureMaterial', Boolean(cfg.ceilingStructureMaterial));
+      if (cfg.ceilingStructureMaterial) setMat('ceilingStructure', cfg.ceilingStructureMaterial);
+      setCheck('enableCeilingAccentMaterial', Boolean(cfg.ceilingAccentMaterial));
+      if (cfg.ceilingAccentMaterial) setMat('ceilingAccent', cfg.ceilingAccentMaterial);
+      setCheck('enableCeilingGlassMaterial', Boolean(cfg.ceilingGlassMaterial));
+      if (cfg.ceilingGlassMaterial) setMat('ceilingGlass', cfg.ceilingGlassMaterial);
       setCheck('enablePortalFrameMaterial', Boolean(cfg.portalFrameMaterial));
       if (cfg.portalFrameMaterial) setMat('portalFrame', cfg.portalFrameMaterial);
       setCheck('enableColumnMaterial', Boolean(cfg.columnMaterial));
@@ -4182,6 +4211,20 @@ async function buildFormPayload(
                 albedoColor: '#b08659',
                 roughness: 0.52,
                 metallic: 0.04,
+                uvScale: 1,
+                uScale: 1,
+                vScale: 1,
+              })
+            : null,
+        ceilingGlassMaterial:
+          fd.get('enableCeilingGlassMaterial') === 'on'
+            ? parseMatJson('ceilingGlassMaterialJson', {
+                albedoColor: '#d9ecfa',
+                roughness: 0.06,
+                metallic: 0.08,
+                alpha: 0.24,
+                clearCoatIntensity: 0.85,
+                clearCoatRoughness: 0.05,
                 uvScale: 1,
                 uScale: 1,
                 vScale: 1,
