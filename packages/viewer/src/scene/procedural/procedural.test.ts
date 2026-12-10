@@ -11,7 +11,7 @@ import { describe, expect, it } from 'vitest';
 import { buildArchitecture, WALL_UV_TILE_METERS } from './ArchitectureBuilder.js';
 import { generateFloorPlan } from './FloorPlanGenerator.js';
 import { buildLightingRig } from './LightingRig.js';
-import { createPbrMaterial, kelvinToColor3, resolveFloorTextureUrl, resolveWallTextureUrl } from './PbrMaterialFactory.js';
+import { createPbrMaterial, kelvinToColor3, resolveFloorTextureUrl, resolveMaterialTextureUrl, resolveWallTextureUrl } from './PbrMaterialFactory.js';
 import { detectSkyboxLayout, hasActiveSkybox, resolveSkyboxImageUrl, resolveSkyboxSource } from './SkyboxBuilder.js';
 import {
   getUnobstructedWallSpans,
@@ -1077,6 +1077,39 @@ describe('@art-gallery/viewer procedural gallery V2', () => {
     expect(floorMat.albedoColor.r).toBe(1);
     expect(floorMat.albedoColor.g).toBe(1);
     expect(floorMat.albedoColor.b).toBe(1);
+
+    expect(resolveMaterialTextureUrl(undefined, '')).toBeNull();
+    expect(resolveMaterialTextureUrl('preset:carrara_marble.webp', 'https://cdn.example')).toBe(
+      'https://cdn.example/api/assets/material-textures/carrara_marble.webp',
+    );
+    expect(resolveMaterialTextureUrl('11111111-1111-4111-8111-111111111111', '')).toBe(
+      '/api/assets/11111111-1111-4111-8111-111111111111/file',
+    );
+
+    const materialPresetMat = createPbrMaterial(
+      'test_material_preset',
+      {
+        albedoColor: '#ffffff',
+        roughness: 0.35,
+        metallic: 0.1,
+        uvScale: 2,
+        albedoTextureAssetId: 'preset:carrara_marble.webp',
+        bumpTextureAssetId: 'preset:fluted_reeded_glass.webp',
+        bumpLevel: 1.5,
+      },
+      scene,
+      'https://cdn.example',
+      false,
+    );
+    expect(materialPresetMat.albedoTexture).toBeInstanceOf(Texture);
+    expect((materialPresetMat.albedoTexture as Texture).url).toBe(
+      'https://cdn.example/api/assets/material-textures/carrara_marble.webp',
+    );
+    expect(materialPresetMat.bumpTexture).toBeInstanceOf(Texture);
+    expect((materialPresetMat.bumpTexture as Texture).url).toBe(
+      'https://cdn.example/api/assets/material-textures/fluted_reeded_glass.webp',
+    );
+    expect(materialPresetMat.bumpTexture!.level).toBeCloseTo(1.5, 3);
 
     scene.dispose();
     engine.dispose();

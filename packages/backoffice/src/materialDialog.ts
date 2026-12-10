@@ -1,12 +1,17 @@
 import {
+  extractMaterialTexturePresetId,
   findFloorTexturePresetItem,
+  findMaterialTexturePresetItem,
   findWallTexturePresetItem,
   formatFloorTextureFilenameToLabel,
+  formatMaterialTextureFilenameToLabel,
   formatWallTextureFilenameToLabel,
   renderIcon,
+  toMaterialTexturePresetRef,
   type FloorPreset,
   type FloorTexturePresetItem,
   type MaterialConfig,
+  type MaterialTexturePresetItem,
   type Translator,
   type WallPreset,
   type WallTexturePresetItem,
@@ -81,6 +86,7 @@ export interface PbrMaterialDialogOptions {
   textures: ApiEntity[];
   wallTexturePresets?: WallTexturePresetItem[];
   floorTexturePresets?: FloorTexturePresetItem[];
+  materialTexturePresets?: MaterialTexturePresetItem[];
   showFloorPreset?: boolean;
   showWallPreset?: boolean;
   t: Translator;
@@ -97,22 +103,89 @@ export function getTextureDisplayName(tex: {
   return String(tex.originalFilename ?? tex.id);
 }
 
+function resolveTexturePreviewUrl(ref: string | null | undefined): string | null {
+  const trimmed = ref?.trim();
+  if (!trimmed) return null;
+  const presetId = extractMaterialTexturePresetId(trimmed);
+  if (presetId) {
+    return `/api/assets/material-textures/${encodeURIComponent(presetId)}`;
+  }
+  return `/api/assets/${encodeURIComponent(trimmed)}/file`;
+}
+
 function renderTextureSelect(
   name: string,
   currentId: string | null | undefined,
   textures: ApiEntity[],
   noneLabel: string,
+  materialPresetOpts?: {
+    presets: MaterialTexturePresetItem[];
+    customGroupLabel: string;
+    presetsGroupLabel: string;
+  },
 ): string {
+  if (!materialPresetOpts) {
+    return `
+      <select name="${escapeHtml(name)}">
+        <option value="">${escapeHtml(noneLabel)}</option>
+        ${textures
+          .map(
+            (tex) =>
+              `<option value="${escapeHtml(tex.id)}" ${currentId === tex.id ? 'selected' : ''}>${escapeHtml(getTextureDisplayName(tex))}</option>`,
+          )
+          .join('')}
+      </select>
+    `;
+  }
+
+  const { presets, customGroupLabel, presetsGroupLabel } = materialPresetOpts;
+  const matchedPreset = findMaterialTexturePresetItem(currentId, presets);
+  const selectedValue = matchedPreset ? toMaterialTexturePresetRef(matchedPreset.id) : (currentId ?? '');
+  const presetOptions: MaterialTexturePresetItem[] = [...presets];
+  const rawPresetId = extractMaterialTexturePresetId(selectedValue);
+  if (rawPresetId && !presetOptions.some((item) => item.id === rawPresetId)) {
+    presetOptions.unshift({
+      id: rawPresetId,
+      filename: rawPresetId,
+      label: formatMaterialTextureFilenameToLabel(rawPresetId),
+    });
+  }
+  const previewUrl = resolveTexturePreviewUrl(selectedValue);
+
+  const customOptionsHtml =
+    textures.length > 0
+      ? `<optgroup label="${escapeHtml(customGroupLabel)}">${textures
+          .map(
+            (tex) =>
+              `<option value="${escapeHtml(tex.id)}" ${selectedValue === tex.id ? 'selected' : ''}>${escapeHtml(getTextureDisplayName(tex))}</option>`,
+          )
+          .join('')}</optgroup>`
+      : '';
+
+  const presetOptionsHtml =
+    presetOptions.length > 0
+      ? `<optgroup label="${escapeHtml(presetsGroupLabel)}">${presetOptions
+          .map((preset) => {
+            const ref = toMaterialTexturePresetRef(preset.id);
+            return `<option value="${escapeHtml(ref)}" ${selectedValue === ref ? 'selected' : ''}>${escapeHtml(preset.label)}</option>`;
+          })
+          .join('')}</optgroup>`
+      : '';
+
   return `
-    <select name="${escapeHtml(name)}">
-      <option value="">${escapeHtml(noneLabel)}</option>
-      ${textures
-        .map(
-          (tex) =>
-            `<option value="${tex.id}" ${currentId === tex.id ? 'selected' : ''}>${escapeHtml(getTextureDisplayName(tex))}</option>`,
-        )
-        .join('')}
-    </select>
+    <div class="bo-wall-preset-picker">
+      <select name="${escapeHtml(name)}" data-material-texture-select="${escapeHtml(name)}">
+        <option value="">${escapeHtml(noneLabel)}</option>
+        ${customOptionsHtml}
+        ${presetOptionsHtml}
+      </select>
+      <img
+        class="bo-wall-preset-preview"
+        data-material-texture-preview="${escapeHtml(name)}"
+        alt=""
+        ${previewUrl ? `src="${escapeHtml(previewUrl)}"` : 'hidden'}
+      />
+    </div>
   `;
 }
 
@@ -187,6 +260,7 @@ export function openPbrMaterialDialog(opts: PbrMaterialDialogOptions): void {
     textures,
     wallTexturePresets = [],
     floorTexturePresets = [],
+    materialTexturePresets = [],
     showFloorPreset = false,
     showWallPreset = false,
     t,
@@ -197,6 +271,11 @@ export function openPbrMaterialDialog(opts: PbrMaterialDialogOptions): void {
   dialog.setAttribute('closedby', 'any');
 
   const noneLabel = t('backoffice.material.noTexture');
+  const materialPresetSelectOpts = {
+    presets: materialTexturePresets,
+    customGroupLabel: t('backoffice.material.customTexturesGroup'),
+    presetsGroupLabel: t('backoffice.material.materialPresetsGroup'),
+  };
   const bumpId = value.bumpTextureAssetId ?? value.normalTextureAssetId ?? null;
   const rawFloorPreset = value.floorPreset ?? 'custom';
   const matchedFloorPreset = findFloorTexturePresetItem(rawFloorPreset, floorTexturePresets);
@@ -334,11 +413,11 @@ export function openPbrMaterialDialog(opts: PbrMaterialDialogOptions): void {
           <div class="bo-row">
             <div class="bo-field">
               <label>${escapeHtml(t('backoffice.material.albedoTexture'))}</label>
-              ${renderTextureSelect('albedoTextureAssetId', value.albedoTextureAssetId, textures, noneLabel)}
+              ${renderTextureSelect('albedoTextureAssetId', value.albedoTextureAssetId, textures, noneLabel, materialPresetSelectOpts)}
             </div>
             <div class="bo-field">
               <label>${escapeHtml(t('backoffice.material.bumpTexture'))}</label>
-              ${renderTextureSelect('bumpTextureAssetId', bumpId, textures, noneLabel)}
+              ${renderTextureSelect('bumpTextureAssetId', bumpId, textures, noneLabel, materialPresetSelectOpts)}
             </div>
             <div class="bo-field">
               <label>${escapeHtml(t('backoffice.material.bumpLevel'))}</label>
@@ -441,6 +520,23 @@ export function openPbrMaterialDialog(opts: PbrMaterialDialogOptions): void {
       }
     });
   }
+
+  dialog.querySelectorAll<HTMLSelectElement>('[data-material-texture-select]').forEach((selectEl) => {
+    const fieldName = selectEl.dataset.materialTextureSelect;
+    if (!fieldName) return;
+    const previewEl = dialog.querySelector<HTMLImageElement>(`[data-material-texture-preview="${fieldName}"]`);
+    if (!previewEl) return;
+    selectEl.addEventListener('change', () => {
+      const url = resolveTexturePreviewUrl(selectEl.value);
+      if (url) {
+        previewEl.src = url;
+        previewEl.hidden = false;
+      } else {
+        previewEl.removeAttribute('src');
+        previewEl.hidden = true;
+      }
+    });
+  });
 
   const cleanup = () => dialog.remove();
   dialog.addEventListener('close', cleanup);

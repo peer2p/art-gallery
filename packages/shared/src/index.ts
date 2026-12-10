@@ -7,6 +7,7 @@ export * from './galleryPresets.js';
 export * from './skyboxPresets.js';
 export * from './wallTexturePresets.js';
 export * from './floorTexturePresets.js';
+export * from './materialTexturePresets.js';
 export * from './html.js';
 export * from './icons.js';
 export * from './tooltips.js';

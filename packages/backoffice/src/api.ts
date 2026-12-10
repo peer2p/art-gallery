@@ -7,7 +7,12 @@ import type {
   InstanceInspectResponse,
 } from '@art-gallery/shared';
 
-import type { FloorTexturePresetItem, SkyboxPresetItem, WallTexturePresetItem } from '@art-gallery/shared';
+import type {
+  FloorTexturePresetItem,
+  MaterialTexturePresetItem,
+  SkyboxPresetItem,
+  WallTexturePresetItem,
+} from '@art-gallery/shared';
 
 export interface ApiEntity {
   id: string;
@@ -122,8 +127,12 @@ export const api = {
   listFloorTexturePresets: () =>
     request<{ items: FloorTexturePresetItem[] }>('/api/assets/floor-textures').then((r) => r.items ?? []),
 
-  fetchPresetTextureFile: async (kind: 'wall' | 'floor', filename: string): Promise<File> => {
-    const folder = kind === 'wall' ? 'wall-textures' : 'floor-textures';
+  listMaterialTexturePresets: () =>
+    request<{ items: MaterialTexturePresetItem[] }>('/api/assets/material-textures').then((r) => r.items ?? []),
+
+  fetchPresetTextureFile: async (kind: 'wall' | 'floor' | 'material', filename: string): Promise<File> => {
+    const folder =
+      kind === 'wall' ? 'wall-textures' : kind === 'floor' ? 'floor-textures' : 'material-textures';
     const res = await fetch(`/api/assets/${folder}/${encodeURIComponent(filename)}`, {
       credentials: 'include',
     });

@@ -96,6 +96,8 @@ In production, terminate TLS/HTTPS with a reverse proxy (Nginx, Caddy, or Traefi
 | `packages/shared` | Shared TypeScript types, Zod schemas, i18n dictionaries (`en` / `de`), and UI utilities. |
 | `assets/skybox` | Optional skybox presets (`.jpg`, `.png`, `.webp` 4:3 cross / 2:1 360°, or `.glb`/`.gltf` 3D domes) auto-discovered by the server at `/api/assets/skybox-presets`. |
 | `assets/wall-textures` | Seamless photorealistic wall surface textures (`.webp`, `.jpg`, `.png`) auto-discovered by the server at `/api/assets/wall-textures`. |
+| `assets/floor-textures` | Seamless photorealistic floor surface textures (`.webp`, `.jpg`, `.png`) auto-discovered by the server at `/api/assets/floor-textures`. |
+| `assets/material-textures` | Seamless architectural PBR material textures (marble, stone, wood, metals, glass, terrazzo) auto-discovered at `/api/assets/material-textures` for Albedo/Bump material slots and the Texture Library. |
 | `docs` | Static HTML marketing and full feature documentation site deployed to GitHub Pages. |
 
 ## Configuration
@@ -121,9 +123,9 @@ Key environment variables:
 
 Drop, rename, or remove `.jpg`, `.jpeg`, `.png`, `.webp`, `.glb`, or `.gltf` files in `assets/skybox/` and restart the server — no code changes required. Display names are derived automatically from the filenames. See [Exterior Skyboxes & Window Glazing](https://peer2p.github.io/art-gallery/docs.html#skyboxes-windows) for format details.
 
-### Custom Wall Texture Presets (`assets/wall-textures/`)
+### Custom Wall, Floor & Material Texture Presets (`assets/wall-textures/`, `assets/floor-textures/`, `assets/material-textures/`)
 
-Drop, rename, or remove seamless `.webp`, `.jpg`, `.jpeg`, or `.png` wall textures in `assets/wall-textures/` — the server automatically discovers them via `/api/assets/wall-textures` and exposes them in the Backoffice Wall Material dialog with live previews. Display names are derived automatically from the filenames.
+Drop, rename, or remove seamless `.webp`, `.jpg`, `.jpeg`, or `.png` textures in `assets/wall-textures/`, `assets/floor-textures/`, or `assets/material-textures/` — the server automatically discovers them via `/api/assets/wall-textures`, `/api/assets/floor-textures`, and `/api/assets/material-textures` and exposes them in the Backoffice PBR Material dialog (with live previews) and as import sources in the Texture Library. Display names are derived automatically from the filenames.
 
 ## Local Development
 

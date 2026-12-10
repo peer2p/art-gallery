@@ -82,4 +82,18 @@ describe('@art-gallery/backoffice materialDialog', () => {
     ).toBe('plaster.png');
     expect(getTextureDisplayName({ id: 'tex-3', name: null, originalFilename: undefined })).toBe('tex-3');
   });
+
+  it('extracts material texture preset references for albedo and bump maps', () => {
+    const fd = new FormData();
+    fd.set('albedoColor', '#ffffff');
+    fd.set('albedoTextureAssetId', 'preset:carrara_marble.webp');
+    fd.set('bumpTextureAssetId', 'preset:fluted_reeded_glass.webp');
+    fd.set('bumpLevel', '1.75');
+
+    const mat = extractMaterialFromFormData(fd, false, false);
+    expect(mat.albedoTextureAssetId).toBe('preset:carrara_marble.webp');
+    expect(mat.bumpTextureAssetId).toBe('preset:fluted_reeded_glass.webp');
+    expect(mat.normalTextureAssetId).toBe('preset:fluted_reeded_glass.webp');
+    expect(mat.bumpLevel).toBe(1.75);
+  });
 });

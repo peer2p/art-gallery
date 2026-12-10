@@ -6,14 +6,17 @@ import type { FastifyInstance } from 'fastify';
 import {
   assetKindSchema,
   formatFloorTextureFilenameToLabel,
+  formatMaterialTextureFilenameToLabel,
   formatSkyboxFilenameToLabel,
   formatWallTextureFilenameToLabel,
   isSkyboxModelFilename,
   isSupportedFloorTextureFilename,
+  isSupportedMaterialTextureFilename,
   isSupportedSkyboxFilename,
   isSupportedWallTextureFilename,
   type AssetKind,
   type FloorTexturePresetItem,
+  type MaterialTexturePresetItem,
   type SkyboxPresetItem,
   type WallTexturePresetItem,
 } from '@art-gallery/shared';
@@ -647,6 +650,97 @@ export function registerAssetRoutes(
         .send(buffer);
     } catch {
       return reply.status(404).send({ error: 'Floor texture preset file missing' });
+    }
+  });
+
+  const resolveMaterialTexturesDir = async (): Promise<string | null> => {
+    const currentDir = path.dirname(fileURLToPath(import.meta.url));
+    const candidates = [
+      path.resolve(currentDir, '../../../../assets/material-textures'),
+      path.resolve(process.cwd(), 'assets/material-textures'),
+      path.resolve(process.cwd(), '../../assets/material-textures'),
+    ];
+    for (const dir of candidates) {
+      try {
+        const stat = await fs.stat(dir);
+        if (stat.isDirectory()) return dir;
+      } catch {
+        // Try next candidate
+      }
+    }
+    return null;
+  };
+
+  // Dynamically lists all supported material texture images in assets/material-textures/
+  app.get('/api/assets/material-textures', async (_request, reply) => {
+    const materialTexturesDir = await resolveMaterialTexturesDir();
+    if (!materialTexturesDir) {
+      return reply.send({ items: [] as MaterialTexturePresetItem[] });
+    }
+    try {
+      const entries = await fs.readdir(materialTexturesDir, { withFileTypes: true });
+      const items: MaterialTexturePresetItem[] = entries
+        .filter((e) => e.isFile() && !e.name.startsWith('.') && isSupportedMaterialTextureFilename(e.name))
+        .map((e) => ({
+          id: e.name,
+          filename: e.name,
+          label: formatMaterialTextureFilenameToLabel(e.name),
+        }))
+        .sort((a, b) => a.label.localeCompare(b.label, undefined, { sensitivity: 'base' }));
+      return reply.send({ items });
+    } catch {
+      return reply.send({ items: [] as MaterialTexturePresetItem[] });
+    }
+  });
+
+  // Serves a single material texture preset image from assets/material-textures/ with strict path validation
+  app.get<{ Params: { id: string } }>('/api/assets/material-textures/:id', async (request, reply) => {
+    const rawParam = request.params.id;
+    const safeName = path.basename(rawParam);
+    if (!safeName || safeName !== rawParam || safeName.startsWith('.') || safeName.includes('..')) {
+      return reply.status(400).send({ error: 'Invalid material texture preset filename' });
+    }
+
+    const materialTexturesDir = await resolveMaterialTexturesDir();
+    if (!materialTexturesDir) {
+      return reply.status(404).send({ error: 'Material textures directory not found' });
+    }
+
+    let resolvedFilename: string | null = isSupportedMaterialTextureFilename(safeName) ? safeName : null;
+    if (!resolvedFilename) {
+      // Optional stem fallback without file extension (e.g. "carrara_marble")
+      try {
+        const entries = await fs.readdir(materialTexturesDir);
+        const match = entries.find(
+          (name) =>
+            !name.startsWith('.') &&
+            isSupportedMaterialTextureFilename(name) &&
+            name.replace(/\.[^.]+$/, '') === safeName,
+        );
+        if (match) resolvedFilename = match;
+      } catch {
+        // Ignore directory read error
+      }
+    }
+
+    if (!resolvedFilename) {
+      return reply.status(404).send({ error: 'Material texture preset not found' });
+    }
+
+    const fullPath = path.resolve(materialTexturesDir, resolvedFilename);
+    if (!fullPath.startsWith(materialTexturesDir + path.sep)) {
+      return reply.status(400).send({ error: 'Invalid material texture preset path' });
+    }
+
+    try {
+      const buffer = await fs.readFile(fullPath);
+      return reply
+        .header('Content-Type', getWallTextureMimeType(resolvedFilename))
+        .header('Content-Length', String(buffer.byteLength))
+        .header('Cache-Control', 'public, max-age=3600')
+        .send(buffer);
+    } catch {
+      return reply.status(404).send({ error: 'Material texture preset file missing' });
     }
   });
 }

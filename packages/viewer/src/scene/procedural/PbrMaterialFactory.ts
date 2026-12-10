@@ -1,5 +1,8 @@
 import { Color3, PBRMaterial, Scene, Texture } from '@babylonjs/core';
-import type { MaterialConfig } from '@art-gallery/shared';
+import {
+  extractMaterialTexturePresetId,
+  type MaterialConfig,
+} from '@art-gallery/shared';
 import { isMobileOrIosBrowser } from '../ArtworkStreamManager.js';
 import { computeSurfaceAnisotropy } from '../renderQuality.js';
 
@@ -27,6 +30,24 @@ export function resolveFloorTextureUrl(
   const trimmed = floorPreset?.trim();
   if (!trimmed || trimmed === 'custom') return null;
   return `${apiBase}/api/assets/floor-textures/${encodeURIComponent(trimmed)}`;
+}
+
+/**
+ * Resolves the server URL for a material texture reference, which may either be
+ * a material texture preset ("preset:<filename>" in assets/material-textures/)
+ * or an uploaded custom texture asset UUID (/api/assets/<uuid>/file).
+ */
+export function resolveMaterialTextureUrl(
+  textureRef: string | null | undefined,
+  apiBase = '',
+): string | null {
+  const trimmed = textureRef?.trim();
+  if (!trimmed) return null;
+  const presetId = extractMaterialTexturePresetId(trimmed);
+  if (presetId) {
+    return `${apiBase}/api/assets/material-textures/${encodeURIComponent(presetId)}`;
+  }
+  return `${apiBase}/api/assets/${encodeURIComponent(trimmed)}/file`;
 }
 
 /**
@@ -106,9 +127,12 @@ export function createPbrMaterial(
   }
 
   if (config.albedoTextureAssetId) {
-    const tex = new Texture(`${apiBase}/api/assets/${config.albedoTextureAssetId}/file`, scene);
-    applyTextureTransform(tex, config, scene);
-    mat.albedoTexture = tex;
+    const albedoUrl = resolveMaterialTextureUrl(config.albedoTextureAssetId, apiBase);
+    if (albedoUrl) {
+      const tex = new Texture(albedoUrl, scene);
+      applyTextureTransform(tex, config, scene);
+      mat.albedoTexture = tex;
+    }
   } else if (isFloor && config.floorPreset && config.floorPreset !== 'custom') {
     const floorTexUrl = resolveFloorTextureUrl(config.floorPreset, apiBase);
     if (floorTexUrl) {
@@ -129,10 +153,13 @@ export function createPbrMaterial(
 
   const bumpAssetId = config.bumpTextureAssetId ?? config.normalTextureAssetId;
   if (bumpAssetId) {
-    const bump = new Texture(`${apiBase}/api/assets/${bumpAssetId}/file`, scene);
-    applyTextureTransform(bump, config, scene);
-    bump.level = config.bumpLevel ?? 1;
-    mat.bumpTexture = bump;
+    const bumpUrl = resolveMaterialTextureUrl(bumpAssetId, apiBase);
+    if (bumpUrl) {
+      const bump = new Texture(bumpUrl, scene);
+      applyTextureTransform(bump, config, scene);
+      bump.level = config.bumpLevel ?? 1;
+      mat.bumpTexture = bump;
+    }
   }
 
   if (config.roughnessTextureAssetId) {

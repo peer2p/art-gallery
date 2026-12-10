@@ -373,6 +373,7 @@ export interface TranslationDictionary {
   'backoffice.textures.sourceUpload': string;
   'backoffice.textures.sourceWallPreset': string;
   'backoffice.textures.sourceFloorPreset': string;
+  'backoffice.textures.sourceMaterialPreset': string;
   'backoffice.textures.presetSelectLabel': string;
   'backoffice.textures.presetSelectPlaceholder': string;
   'backoffice.textures.presetRequiredError': string;
@@ -403,6 +404,8 @@ export interface TranslationDictionary {
   'backoffice.material.ambientTexture': string;
   'backoffice.material.emissiveTexture': string;
   'backoffice.material.noTexture': string;
+  'backoffice.material.customTexturesGroup': string;
+  'backoffice.material.materialPresetsGroup': string;
   'backoffice.material.surfaceGroup': string;
   'backoffice.material.roughness': string;
   'backoffice.material.metallic': string;

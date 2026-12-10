@@ -23,6 +23,14 @@ export const floorPresetSchema = z.string().trim().min(1).max(200);
 
 export const wallPresetSchema = z.string().trim().min(1).max(200);
 
+export const materialTexturePresetRefSchema = z
+  .string()
+  .regex(/^preset:[a-zA-Z0-9][a-zA-Z0-9._-]*$/, 'Must be a valid material texture preset reference')
+  .max(207)
+  .refine((val) => !val.includes('..'), 'Invalid material texture preset reference');
+
+export const textureAssetRefSchema = z.union([uuidSchema, materialTexturePresetRefSchema]);
+
 export const materialConfigSchema = z.object({
   albedoColor: hexColorSchema.default('#ffffff'),
   emissiveColor: hexColorSchema.nullable().optional(),
@@ -35,10 +43,10 @@ export const materialConfigSchema = z.object({
   glossiness: z.number().min(0).max(1).nullable().optional(),
   directIntensity: z.number().min(0).max(2).optional(),
   alpha: z.number().min(0).max(1).optional(),
-  albedoTextureAssetId: uuidSchema.nullable().optional(),
-  bumpTextureAssetId: uuidSchema.nullable().optional(),
+  albedoTextureAssetId: textureAssetRefSchema.nullable().optional(),
+  bumpTextureAssetId: textureAssetRefSchema.nullable().optional(),
   bumpLevel: z.number().min(0).max(4).optional(),
-  normalTextureAssetId: uuidSchema.nullable().optional(),
+  normalTextureAssetId: textureAssetRefSchema.nullable().optional(),
   roughnessTextureAssetId: uuidSchema.nullable().optional(),
   ambientTextureAssetId: uuidSchema.nullable().optional(),
   emissiveTextureAssetId: uuidSchema.nullable().optional(),
