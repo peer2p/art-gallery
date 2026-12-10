@@ -352,6 +352,9 @@ export interface TranslationDictionary {
   'backoffice.galleries.wallMaterial': string;
   'backoffice.galleries.floorMaterial': string;
   'backoffice.galleries.ceilingMaterial': string;
+  'backoffice.galleries.accentWallMaterial': string;
+  'backoffice.galleries.skirtingMaterial': string;
+  'backoffice.galleries.partitionEdgeMaterial': string;
   'backoffice.galleries.ceilingStructureMaterial': string;
   'backoffice.galleries.ceilingAccentMaterial': string;
   'backoffice.galleries.ceilingGlassMaterial': string;

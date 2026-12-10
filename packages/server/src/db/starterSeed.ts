@@ -248,7 +248,7 @@ export async function seedInitialDataset(db: Database, storage: StorageService):
         ceilingStyle: 'skylight_beams',
         beamSpacingMeters: 2.2,
         skirtingHeightCm: 10,
-        skirtingColor: '#3f3f46',
+        skirtingMaterial: { albedoColor: '#3f3f46', roughness: 0.55, metallic: 0.05, uvScale: 1 },
         trackRailsEnabled: true,
         shadowsEnabled: true,
         bloomEnabled: true,

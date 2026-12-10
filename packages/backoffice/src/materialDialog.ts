@@ -113,6 +113,188 @@ function resolveTexturePreviewUrl(ref: string | null | undefined): string | null
   return `/api/assets/${encodeURIComponent(trimmed)}/file`;
 }
 
+export interface MaterialPreviewSources {
+  textures?: ApiEntity[];
+  wallTexturePresets?: WallTexturePresetItem[];
+  floorTexturePresets?: FloorTexturePresetItem[];
+  materialTexturePresets?: MaterialTexturePresetItem[];
+}
+
+export interface MaterialAlbedoPreview {
+  previewUrl: string | null;
+  textureLabel: string | null;
+}
+
+/**
+ * Resolves the effective albedo texture preview URL and human-readable texture
+ * label for a PBR material, checking explicit albedo textures first, then floor
+ * and wall texture presets.
+ */
+export function resolveMaterialAlbedoPreview(
+  mat: Partial<MaterialConfig>,
+  sources?: MaterialPreviewSources,
+): MaterialAlbedoPreview {
+  const albedoRef = mat.albedoTextureAssetId?.trim();
+  if (albedoRef) {
+    const matchedPreset = findMaterialTexturePresetItem(albedoRef, sources?.materialTexturePresets ?? []);
+    if (matchedPreset) {
+      return {
+        previewUrl: `/api/assets/material-textures/${encodeURIComponent(matchedPreset.id)}`,
+        textureLabel: matchedPreset.label,
+      };
+    }
+    const rawPresetId = extractMaterialTexturePresetId(albedoRef);
+    if (rawPresetId) {
+      return {
+        previewUrl: `/api/assets/material-textures/${encodeURIComponent(rawPresetId)}`,
+        textureLabel: formatMaterialTextureFilenameToLabel(rawPresetId),
+      };
+    }
+    const uploaded = (sources?.textures ?? []).find((tex) => tex.id === albedoRef);
+    return {
+      previewUrl: `/api/assets/${encodeURIComponent(albedoRef)}/file`,
+      textureLabel: uploaded ? getTextureDisplayName(uploaded) : null,
+    };
+  }
+
+  const floorPreset = mat.floorPreset?.trim();
+  if (floorPreset && floorPreset !== 'custom') {
+    const matched = findFloorTexturePresetItem(floorPreset, sources?.floorTexturePresets ?? []);
+    const id = matched ? matched.id : floorPreset;
+    return {
+      previewUrl: `/api/assets/floor-textures/${encodeURIComponent(id)}`,
+      textureLabel: matched ? matched.label : formatFloorTextureFilenameToLabel(floorPreset),
+    };
+  }
+
+  const wallPreset = mat.wallPreset?.trim();
+  if (wallPreset && wallPreset !== 'custom') {
+    const matched = findWallTexturePresetItem(wallPreset, sources?.wallTexturePresets ?? []);
+    const id = matched ? matched.id : wallPreset;
+    return {
+      previewUrl: `/api/assets/wall-textures/${encodeURIComponent(id)}`,
+      textureLabel: matched ? matched.label : formatWallTextureFilenameToLabel(wallPreset),
+    };
+  }
+
+  return { previewUrl: null, textureLabel: null };
+}
+
+/**
+ * Formats a concise, human-readable summary for a material card:
+ * albedo hex color plus the active texture name (when a texture is set).
+ */
+export function formatMaterialSummary(
+  mat: Partial<MaterialConfig>,
+  preview: MaterialAlbedoPreview,
+): string {
+  const color = normalizeHexColor(mat.albedoColor ?? '#ffffff');
+  return preview.textureLabel ? `${color} · ${preview.textureLabel}` : color;
+}
+
+export interface MaterialSummaryCardOptions {
+  slot: string;
+  label: string;
+  material: MaterialConfig;
+  editLabel: string;
+  sources?: MaterialPreviewSources;
+  optionalCheck?: { name: string; checked: boolean };
+}
+
+/**
+ * Renders a condensed PBR material summary card displaying the albedo color
+ * swatch, optional albedo texture preview thumbnail, human-readable summary,
+ * optional enable checkbox, and compact edit action button.
+ */
+export function renderMaterialSummaryCard(opts: MaterialSummaryCardOptions): string {
+  const { slot, label, material, editLabel, sources, optionalCheck } = opts;
+  const color = normalizeHexColor(material.albedoColor ?? '#ffffff');
+  const preview = resolveMaterialAlbedoPreview(material, sources);
+  const summary = formatMaterialSummary(material, preview);
+  return `
+    <div class="bo-material-card" data-mat-card="${escapeHtml(slot)}">
+      <div class="bo-material-card-head">
+        <div class="bo-material-swatches">
+          <span
+            class="bo-material-chip"
+            data-mat-chip="${escapeHtml(slot)}"
+            style="background:${escapeHtml(color)}"
+            title="${escapeHtml(color)}"
+          ></span>
+          <img
+            class="bo-material-tex-preview"
+            data-mat-tex-preview="${escapeHtml(slot)}"
+            alt="${escapeHtml(preview.textureLabel ?? '')}"
+            ${preview.previewUrl ? `src="${escapeHtml(preview.previewUrl)}"` : 'hidden'}
+            ${preview.textureLabel ? `title="${escapeHtml(preview.textureLabel)}"` : ''}
+          />
+        </div>
+        <div class="bo-material-card-info">
+          ${
+            optionalCheck
+              ? `<label class="bo-material-card-title"><input type="checkbox" name="${escapeHtml(optionalCheck.name)}" ${optionalCheck.checked ? 'checked' : ''} /> <span>${escapeHtml(label)}</span></label>`
+              : `<div class="bo-material-card-title">${escapeHtml(label)}</div>`
+          }
+          <div class="bo-material-card-meta" data-mat-meta="${escapeHtml(slot)}" title="${escapeHtml(summary)}">${escapeHtml(summary)}</div>
+        </div>
+      </div>
+      <input type="hidden" name="${escapeHtml(slot)}MaterialJson" value="${escapeHtml(JSON.stringify(material))}" />
+      <button
+        type="button"
+        class="bo-btn bo-btn--secondary bo-btn--sm bo-material-edit-btn"
+        data-edit-material="${escapeHtml(slot)}"
+        title="${escapeHtml(editLabel)}"
+        aria-label="${escapeHtml(editLabel)}"
+      >${renderIcon('sliders', { size: 14 })}</button>
+    </div>
+  `;
+}
+
+/**
+ * Updates an existing `.bo-material-card` DOM node in place after editing a
+ * material or applying a gallery preset.
+ */
+export function updateMaterialSummaryCard(
+  root: ParentNode,
+  slot: string,
+  material: MaterialConfig,
+  sources?: MaterialPreviewSources,
+): void {
+  const color = normalizeHexColor(material.albedoColor ?? '#ffffff');
+  const preview = resolveMaterialAlbedoPreview(material, sources);
+  const summary = formatMaterialSummary(material, preview);
+
+  const hidden = root.querySelector<HTMLInputElement>(`input[name="${slot}MaterialJson"]`);
+  if (hidden) hidden.value = JSON.stringify(material);
+
+  const chip = root.querySelector<HTMLElement>(`[data-mat-chip="${slot}"]`);
+  if (chip) {
+    chip.style.background = color;
+    chip.title = color;
+  }
+
+  const texPreview = root.querySelector<HTMLImageElement>(`[data-mat-tex-preview="${slot}"]`);
+  if (texPreview) {
+    if (preview.previewUrl) {
+      texPreview.src = preview.previewUrl;
+      texPreview.hidden = false;
+      texPreview.alt = preview.textureLabel ?? '';
+      texPreview.title = preview.textureLabel ?? '';
+    } else {
+      texPreview.removeAttribute('src');
+      texPreview.hidden = true;
+      texPreview.alt = '';
+      texPreview.removeAttribute('title');
+    }
+  }
+
+  const metaEl = root.querySelector<HTMLElement>(`[data-mat-meta="${slot}"]`);
+  if (metaEl) {
+    metaEl.textContent = summary;
+    metaEl.title = summary;
+  }
+}
+
 function renderTextureSelect(
   name: string,
   currentId: string | null | undefined,

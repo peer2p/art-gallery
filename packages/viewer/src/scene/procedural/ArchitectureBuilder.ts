@@ -213,25 +213,29 @@ export function buildArchitecture(
         return m;
       })();
 
-  const accentWallMat = config.accentWallColor
-    ? createPbrMaterial(
-        'pbr_wall_accent',
-        { ...config.wallMaterial, albedoColor: config.accentWallColor },
-        scene,
-        apiBase,
-        false,
-      )
-    : null;
+  const accentWallMat = config.accentWallMaterial
+    ? createPbrMaterial('pbr_wall_accent', config.accentWallMaterial, scene, apiBase, false)
+    : config.accentWallColor
+      ? createPbrMaterial(
+          'pbr_wall_accent',
+          { ...config.wallMaterial, albedoColor: config.accentWallColor },
+          scene,
+          apiBase,
+          false,
+        )
+      : null;
 
-  const partitionEdgeMat = config.partitionEdgeColor
-    ? (() => {
-        const m = new PBRMaterial('pbr_partition_edge', scene);
-        m.albedoColor = Color3.FromHexString(config.partitionEdgeColor);
-        m.roughness = 0.45;
-        m.metallic = 0.02;
-        return m;
-      })()
-    : null;
+  const partitionEdgeMat = config.partitionEdgeMaterial
+    ? createPbrMaterial('pbr_partition_edge', config.partitionEdgeMaterial, scene, apiBase, false)
+    : config.partitionEdgeColor
+      ? (() => {
+          const m = new PBRMaterial('pbr_partition_edge', scene);
+          m.albedoColor = Color3.FromHexString(config.partitionEdgeColor);
+          m.roughness = 0.45;
+          m.metallic = 0.02;
+          return m;
+        })()
+      : null;
 
   const coveWhiteMat = new PBRMaterial('pbr_upper_cove', scene);
   coveWhiteMat.albedoColor = Color3.FromHexString('#ffffff');
@@ -239,12 +243,17 @@ export function buildArchitecture(
   coveWhiteMat.metallic = 0;
 
   const skirtingStyle = config.skirtingStyle ?? 'flush';
-  const skirtingMat = new PBRMaterial('pbr_skirting', scene);
-  skirtingMat.albedoColor = Color3.FromHexString(
-    skirtingStyle === 'shadow_gap' ? '#18181b' : (config.skirtingColor ?? '#3f3f46'),
-  );
-  skirtingMat.roughness = skirtingStyle === 'shadow_gap' ? 0.95 : 0.55;
-  skirtingMat.metallic = skirtingStyle === 'vent_grille' ? 0.35 : 0.05;
+  const skirtingMat = config.skirtingMaterial
+    ? createPbrMaterial('pbr_skirting', config.skirtingMaterial, scene, apiBase, false)
+    : (() => {
+        const m = new PBRMaterial('pbr_skirting', scene);
+        m.albedoColor = Color3.FromHexString(
+          skirtingStyle === 'shadow_gap' ? '#18181b' : (config.skirtingColor ?? '#3f3f46'),
+        );
+        m.roughness = skirtingStyle === 'shadow_gap' ? 0.95 : 0.55;
+        m.metallic = skirtingStyle === 'vent_grille' ? 0.35 : 0.05;
+        return m;
+      })();
 
   const trackStyle = config.trackStyle ?? 'wall_wash';
   const trackMat = new PBRMaterial('pbr_track_rail', scene);

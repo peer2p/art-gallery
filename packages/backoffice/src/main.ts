@@ -83,7 +83,14 @@ import {
 } from './artworkSizing.js';
 import { openBatchImportDialog } from './batchImportDialog.js';
 import { confirmDelete } from './confirmDialog.js';
-import { bindColorControls, getTextureDisplayName, openPbrMaterialDialog, renderColorInput } from './materialDialog.js';
+import {
+  bindColorControls,
+  getTextureDisplayName,
+  openPbrMaterialDialog,
+  renderColorInput,
+  renderMaterialSummaryCard,
+  updateMaterialSummaryCard,
+} from './materialDialog.js';
 import { bindConditionalFieldGroups, enhanceFormAccessibility, syncConditionalFieldGroups } from './formUx.js';
 import { configureToastLabels, showToast } from './toast.js';
 import { generateDerivedTextureFiles, type DerivedTextureMapMode } from './normalMapGenerator.js';
@@ -1878,11 +1885,59 @@ function renderMasterForm(
       uScale: 1,
       vScale: 1,
     };
+    const defaultAccentWall: MaterialConfig = {
+      albedoColor: '#4f5d47',
+      roughness: 0.85,
+      metallic: 0,
+      uvScale: 1,
+      uScale: 1,
+      vScale: 1,
+    };
+    const defaultSkirting: MaterialConfig = {
+      albedoColor: '#3f3f46',
+      roughness: 0.55,
+      metallic: 0.05,
+      uvScale: 1,
+      uScale: 1,
+      vScale: 1,
+    };
+    const defaultPartitionEdge: MaterialConfig = {
+      albedoColor: '#d9480f',
+      roughness: 0.45,
+      metallic: 0.02,
+      uvScale: 1,
+      uScale: 1,
+      vScale: 1,
+    };
+    const legacyAccentWallColor =
+      typeof proc.accentWallColor === 'string' && proc.accentWallColor ? proc.accentWallColor : null;
+    const legacySkirtingColor =
+      typeof proc.skirtingColor === 'string' && proc.skirtingColor ? proc.skirtingColor : null;
+    const legacyPartitionEdgeColor =
+      typeof proc.partitionEdgeColor === 'string' && proc.partitionEdgeColor ? proc.partitionEdgeColor : null;
+    const hasAccentWallMat = Boolean(proc.accentWallMaterial || legacyAccentWallColor);
+    const hasSkirtingMat = Boolean(proc.skirtingMaterial || legacySkirtingColor);
+    const hasPartitionEdgeMat = Boolean(proc.partitionEdgeMaterial || legacyPartitionEdgeColor);
     const hasCeilingStructMat = Boolean(proc.ceilingStructureMaterial);
     const hasCeilingAccentMat = Boolean(proc.ceilingAccentMaterial);
     const hasCeilingGlassMat = Boolean(proc.ceilingGlassMaterial);
     const hasPortalFrameMat = Boolean(proc.portalFrameMaterial);
     const hasColumnMat = Boolean(proc.columnMaterial);
+    const accentWallMat: MaterialConfig = proc.accentWallMaterial
+      ? { ...defaultAccentWall, ...(proc.accentWallMaterial as Partial<MaterialConfig>) }
+      : legacyAccentWallColor
+        ? { ...wallMat, albedoColor: legacyAccentWallColor }
+        : defaultAccentWall;
+    const skirtingMat: MaterialConfig = proc.skirtingMaterial
+      ? { ...defaultSkirting, ...(proc.skirtingMaterial as Partial<MaterialConfig>) }
+      : legacySkirtingColor
+        ? { ...defaultSkirting, albedoColor: legacySkirtingColor }
+        : defaultSkirting;
+    const partitionEdgeMat: MaterialConfig = proc.partitionEdgeMaterial
+      ? { ...defaultPartitionEdge, ...(proc.partitionEdgeMaterial as Partial<MaterialConfig>) }
+      : legacyPartitionEdgeColor
+        ? { ...defaultPartitionEdge, albedoColor: legacyPartitionEdgeColor }
+        : defaultPartitionEdge;
     const ceilingStructMat: MaterialConfig = {
       ...defaultCeilingStruct,
       ...((proc.ceilingStructureMaterial ?? {}) as Partial<MaterialConfig>),
@@ -1931,36 +1986,39 @@ function renderMasterForm(
       });
     }
     const shadowQuality = String(proc.shadowQuality ?? 'high');
-    const accentWallColor = typeof proc.accentWallColor === 'string' && proc.accentWallColor ? proc.accentWallColor : null;
-    const partitionEdgeColor = typeof proc.partitionEdgeColor === 'string' && proc.partitionEdgeColor ? proc.partitionEdgeColor : null;
 
-    type GalleryMatSlot = 'floor' | 'wall' | 'ceiling' | 'ceilingStructure' | 'ceilingAccent' | 'ceilingGlass' | 'portalFrame' | 'column';
+    type GalleryMatSlot =
+      | 'floor'
+      | 'wall'
+      | 'ceiling'
+      | 'accentWall'
+      | 'skirting'
+      | 'partitionEdge'
+      | 'ceilingStructure'
+      | 'ceilingAccent'
+      | 'ceilingGlass'
+      | 'portalFrame'
+      | 'column';
+    const materialPreviewSources = {
+      textures: refs.texturesList,
+      wallTexturePresets: refs.wallTexturePresets,
+      floorTexturePresets: refs.floorTexturePresets,
+      materialTexturePresets: refs.materialTexturePresets,
+    };
     const renderMatSummaryCard = (
       slot: GalleryMatSlot,
       labelKey: TranslationKey,
       mat: MaterialConfig,
       optionalCheck?: { name: string; checked: boolean },
-    ) => {
-      const bump = mat.bumpTextureAssetId ?? mat.normalTextureAssetId;
-      const meta = `${mat.albedoColor} · R:${mat.roughness} M:${mat.metallic}${mat.albedoTextureAssetId ? ' · Tex' : ''}${bump ? ' · Bump' : ''}`;
-      return `
-        <div class="bo-material-card" data-mat-card="${slot}">
-          <div class="bo-material-card-head">
-            <span class="bo-material-chip" data-mat-chip="${slot}" style="background:${escapeHtml(mat.albedoColor)}"></span>
-            <div>
-              ${
-                optionalCheck
-                  ? `<label><strong><input type="checkbox" name="${optionalCheck.name}" ${optionalCheck.checked ? 'checked' : ''} /> ${escapeHtml(t(labelKey))}</strong></label>`
-                  : `<strong>${escapeHtml(t(labelKey))}</strong>`
-              }
-              <div class="bo-muted" data-mat-meta="${slot}">${escapeHtml(meta)}</div>
-            </div>
-          </div>
-          <input type="hidden" name="${slot}MaterialJson" value="${escapeHtml(JSON.stringify(mat))}" />
-          <button type="button" class="bo-btn bo-btn--secondary" data-edit-material="${slot}">${escapeHtml(t('backoffice.galleries.editMaterial'))}</button>
-        </div>
-      `;
-    };
+    ) =>
+      renderMaterialSummaryCard({
+        slot,
+        label: t(labelKey),
+        material: mat,
+        editLabel: t('backoffice.galleries.editMaterial'),
+        sources: materialPreviewSources,
+        optionalCheck,
+      });
 
     const hasActiveDecorations = Array.isArray(proc.decorations) && (proc.decorations as { count: number }[]).some((r) => r.count > 0);
     const hasCustomModel = selected?.modelType === 'gltf';
@@ -2137,7 +2195,6 @@ function renderMasterForm(
               </select>
             </div>
             <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.skirtingHeightCm'))}</label><input name="skirtingHeightCm" type="number" min="0" max="25" step="any" value="${String(proc.skirtingHeightCm ?? 10)}" /></div>
-            <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.skirtingColor'))}</label>${renderColorInput('skirtingColor', String(proc.skirtingColor ?? '#3f3f46'), '#3f3f46')}</div>
             <div class="bo-field"><label>${escapeHtml(t('backoffice.galleries.upperCoveHeightMeters'))}</label><input name="upperCoveHeightMeters" type="number" min="0" max="3" step="any" value="${String(proc.upperCoveHeightMeters ?? 0)}" /></div>
           </div>
 
@@ -2146,7 +2203,7 @@ function renderMasterForm(
             <label><input name="trackRailsEnabled" type="checkbox" ${proc.trackRailsEnabled !== false ? 'checked' : ''} /> ${escapeHtml(t('backoffice.galleries.trackRailsEnabled'))}</label>
             <label><input name="woodenSideDecks" type="checkbox" ${proc.woodenSideDecks ? 'checked' : ''} /> ${escapeHtml(t('backoffice.galleries.woodenSideDecks'))}</label>
           </div>
-          <div class="bo-row bo-row--3">
+          <div class="bo-row bo-row--2">
             <div class="bo-field" data-depends-on="trackRailsEnabled"><label>${escapeHtml(t('backoffice.galleries.trackStyle'))}</label>
               <select name="trackStyle">
                 <option value="wall_wash" ${trackStyle === 'wall_wash' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.trackStyleWallWash'))}</option>
@@ -2154,14 +2211,6 @@ function renderMasterForm(
                 <option value="recessed_slot" ${trackStyle === 'recessed_slot' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.trackStyleRecessedSlot'))}</option>
                 <option value="suspended_cable" ${trackStyle === 'suspended_cable' ? 'selected' : ''}>${escapeHtml(t('backoffice.galleries.trackStyleSuspendedCable'))}</option>
               </select>
-            </div>
-            <div class="bo-field">
-              <label><input type="checkbox" name="enableAccentWallColor" ${accentWallColor ? 'checked' : ''} /> ${escapeHtml(t('backoffice.galleries.accentWallColor'))}</label>
-              <div data-depends-on="enableAccentWallColor">${renderColorInput('accentWallColor', accentWallColor ?? '#4f5d47', '#4f5d47')}</div>
-            </div>
-            <div class="bo-field">
-              <label><input type="checkbox" name="enablePartitionEdgeColor" ${partitionEdgeColor ? 'checked' : ''} /> ${escapeHtml(t('backoffice.galleries.partitionEdgeColor'))}</label>
-              <div data-depends-on="enablePartitionEdgeColor">${renderColorInput('partitionEdgeColor', partitionEdgeColor ?? '#d9480f', '#d9480f')}</div>
             </div>
           </div>
         </fieldset>
@@ -2172,6 +2221,9 @@ function renderMasterForm(
             ${renderMatSummaryCard('floor', 'backoffice.galleries.floorMaterial', floorMat)}
             ${renderMatSummaryCard('wall', 'backoffice.galleries.wallMaterial', wallMat)}
             ${renderMatSummaryCard('ceiling', 'backoffice.galleries.ceilingMaterial', ceilingMat)}
+            ${renderMatSummaryCard('accentWall', 'backoffice.galleries.accentWallMaterial', accentWallMat, { name: 'enableAccentWallMaterial', checked: hasAccentWallMat })}
+            ${renderMatSummaryCard('skirting', 'backoffice.galleries.skirtingMaterial', skirtingMat, { name: 'enableSkirtingMaterial', checked: hasSkirtingMat })}
+            ${renderMatSummaryCard('partitionEdge', 'backoffice.galleries.partitionEdgeMaterial', partitionEdgeMat, { name: 'enablePartitionEdgeMaterial', checked: hasPartitionEdgeMat })}
             ${renderMatSummaryCard('ceilingStructure', 'backoffice.galleries.ceilingStructureMaterial', ceilingStructMat, { name: 'enableCeilingStructureMaterial', checked: hasCeilingStructMat })}
             ${renderMatSummaryCard('ceilingAccent', 'backoffice.galleries.ceilingAccentMaterial', ceilingAccentMat, { name: 'enableCeilingAccentMaterial', checked: hasCeilingAccentMat })}
             ${renderMatSummaryCard('ceilingGlass', 'backoffice.galleries.ceilingGlassMaterial', ceilingGlassMat, { name: 'enableCeilingGlassMaterial', checked: hasCeilingGlassMat })}
@@ -2295,8 +2347,6 @@ function renderMasterForm(
       ...defaultFrameMat,
       ...((selected?.materialConfig ?? {}) as Partial<MaterialConfig>),
     };
-    const frameBump = frameMat.bumpTextureAssetId ?? frameMat.normalTextureAssetId;
-    const frameMeta = `${frameMat.albedoColor} · R:${frameMat.roughness} M:${frameMat.metallic}${frameMat.albedoTextureAssetId ? ' · Tex' : ''}${frameBump ? ' · Bump' : ''}`;
     return `
       <form class="bo-card" data-master-form>
         ${renderFormHeader(t(isEdit ? 'backoffice.frames.formEdit' : 'backoffice.frames.formCreate'))}
@@ -2324,17 +2374,16 @@ function renderMasterForm(
         <fieldset class="bo-fieldset">
           <legend>${escapeHtml(t('backoffice.frames.finishSection'))}</legend>
           <div class="bo-field">
-            <div class="bo-material-card" data-mat-card="frame">
-              <div class="bo-material-card-head">
-                <span class="bo-material-chip" data-mat-chip="frame" style="background:${escapeHtml(frameMat.albedoColor)}"></span>
-                <div>
-                  <strong>${escapeHtml(t('backoffice.frames.frameMaterial'))}</strong>
-                  <div class="bo-muted" data-mat-meta="frame">${escapeHtml(frameMeta)}</div>
-                </div>
-              </div>
-              <input type="hidden" name="frameMaterialJson" value="${escapeHtml(JSON.stringify(frameMat))}" />
-              <button type="button" class="bo-btn bo-btn--secondary" data-edit-material="frame">${escapeHtml(t('backoffice.galleries.editMaterial'))}</button>
-            </div>
+            ${renderMaterialSummaryCard({
+              slot: 'frame',
+              label: t('backoffice.frames.frameMaterial'),
+              material: frameMat,
+              editLabel: t('backoffice.galleries.editMaterial'),
+              sources: {
+                textures: refs.texturesList,
+                materialTexturePresets: refs.materialTexturePresets,
+              },
+            })}
           </div>
           <div class="bo-row bo-row--2">
             <div class="bo-field"><label>${escapeHtml(t('backoffice.frames.matboardWidthCm'))}</label><input name="matboardWidthCm" type="number" step="any" value="${String(selected?.matboardWidthCm ?? 0)}" /></div>
@@ -3656,16 +3705,46 @@ function bindMasterFormEvents(
   const form = main.querySelector<HTMLFormElement>('[data-master-form]');
 
   if (section === 'galleries' && form) {
-    type GalleryMatSlot = 'floor' | 'wall' | 'ceiling' | 'ceilingStructure' | 'ceilingAccent' | 'ceilingGlass' | 'portalFrame' | 'column';
+    type GalleryMatSlot =
+      | 'floor'
+      | 'wall'
+      | 'ceiling'
+      | 'accentWall'
+      | 'skirting'
+      | 'partitionEdge'
+      | 'ceilingStructure'
+      | 'ceilingAccent'
+      | 'ceilingGlass'
+      | 'portalFrame'
+      | 'column';
     const labelMap: Record<GalleryMatSlot, TranslationKey> = {
       floor: 'backoffice.galleries.floorMaterial',
       wall: 'backoffice.galleries.wallMaterial',
       ceiling: 'backoffice.galleries.ceilingMaterial',
+      accentWall: 'backoffice.galleries.accentWallMaterial',
+      skirting: 'backoffice.galleries.skirtingMaterial',
+      partitionEdge: 'backoffice.galleries.partitionEdgeMaterial',
       ceilingStructure: 'backoffice.galleries.ceilingStructureMaterial',
       ceilingAccent: 'backoffice.galleries.ceilingAccentMaterial',
       ceilingGlass: 'backoffice.galleries.ceilingGlassMaterial',
       portalFrame: 'backoffice.galleries.portalFrameMaterial',
       column: 'backoffice.galleries.columnMaterial',
+    };
+    const optionalEnableCheckboxMap: Partial<Record<GalleryMatSlot, string>> = {
+      accentWall: 'enableAccentWallMaterial',
+      skirting: 'enableSkirtingMaterial',
+      partitionEdge: 'enablePartitionEdgeMaterial',
+      ceilingStructure: 'enableCeilingStructureMaterial',
+      ceilingAccent: 'enableCeilingAccentMaterial',
+      ceilingGlass: 'enableCeilingGlassMaterial',
+      portalFrame: 'enablePortalFrameMaterial',
+      column: 'enableColumnMaterial',
+    };
+    const galleryMatSources = {
+      textures: refs.texturesList,
+      wallTexturePresets: refs.wallTexturePresets,
+      floorTexturePresets: refs.floorTexturePresets,
+      materialTexturePresets: refs.materialTexturePresets,
     };
     form.querySelectorAll<HTMLButtonElement>('[data-edit-material]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -3679,41 +3758,24 @@ function bindMasterFormEvents(
         } catch {
           current = {};
         }
+        const usesWallPresets = slot === 'wall' || slot === 'accentWall' || slot === 'column';
         openPbrMaterialDialog({
           label: t(labelMap[slot]),
           value: current,
           textures: refs.texturesList,
-          wallTexturePresets: slot === 'wall' || slot === 'column' ? refs.wallTexturePresets : undefined,
+          wallTexturePresets: usesWallPresets ? refs.wallTexturePresets : undefined,
           floorTexturePresets: slot === 'floor' ? refs.floorTexturePresets : undefined,
           materialTexturePresets: refs.materialTexturePresets,
           showFloorPreset: slot === 'floor',
-          showWallPreset: slot === 'wall' || slot === 'column',
+          showWallPreset: usesWallPresets,
           t,
           onSave: (next) => {
-            hiddenInput.value = JSON.stringify(next);
-            if (slot === 'ceilingStructure') {
-              const cb = form.querySelector<HTMLInputElement>('input[name="enableCeilingStructureMaterial"]');
-              if (cb) cb.checked = true;
-            } else if (slot === 'ceilingAccent') {
-              const cb = form.querySelector<HTMLInputElement>('input[name="enableCeilingAccentMaterial"]');
-              if (cb) cb.checked = true;
-            } else if (slot === 'ceilingGlass') {
-              const cb = form.querySelector<HTMLInputElement>('input[name="enableCeilingGlassMaterial"]');
-              if (cb) cb.checked = true;
-            } else if (slot === 'portalFrame') {
-              const cb = form.querySelector<HTMLInputElement>('input[name="enablePortalFrameMaterial"]');
-              if (cb) cb.checked = true;
-            } else if (slot === 'column') {
-              const cb = form.querySelector<HTMLInputElement>('input[name="enableColumnMaterial"]');
+            const enableName = optionalEnableCheckboxMap[slot];
+            if (enableName) {
+              const cb = form.querySelector<HTMLInputElement>(`input[name="${enableName}"]`);
               if (cb) cb.checked = true;
             }
-            const chip = form.querySelector<HTMLElement>(`[data-mat-chip="${slot}"]`);
-            if (chip) chip.style.background = next.albedoColor;
-            const metaEl = form.querySelector<HTMLElement>(`[data-mat-meta="${slot}"]`);
-            if (metaEl) {
-              const bump = next.bumpTextureAssetId ?? next.normalTextureAssetId;
-              metaEl.textContent = `${next.albedoColor} · R:${next.roughness} M:${next.metallic}${next.albedoTextureAssetId ? ' · Tex' : ''}${bump ? ' · Bump' : ''}`;
-            }
+            updateMaterialSummaryCard(form, slot, next, galleryMatSources);
           },
         });
       });
@@ -3735,23 +3797,8 @@ function bindMasterFormEvents(
         const el = form.querySelector<HTMLInputElement>(`input[name="${name}"]`);
         if (el) el.checked = checked;
       };
-      const setColor = (name: string, hex: string) => {
-        const swatch = form.querySelector<HTMLInputElement>(`input[type="color"][name="${name}"]`);
-        if (!swatch) return;
-        swatch.value = hex;
-        const hexText = swatch.closest('[data-color-control]')?.querySelector<HTMLInputElement>('[data-color-hex]');
-        if (hexText) hexText.value = hex;
-      };
       const setMat = (slot: GalleryMatSlot, mat: MaterialConfig) => {
-        const hidden = form.querySelector<HTMLInputElement>(`input[name="${slot}MaterialJson"]`);
-        if (hidden) hidden.value = JSON.stringify(mat);
-        const chip = form.querySelector<HTMLElement>(`[data-mat-chip="${slot}"]`);
-        if (chip) chip.style.background = mat.albedoColor;
-        const metaEl = form.querySelector<HTMLElement>(`[data-mat-meta="${slot}"]`);
-        if (metaEl) {
-          const bump = mat.bumpTextureAssetId ?? mat.normalTextureAssetId;
-          metaEl.textContent = `${mat.albedoColor} · R:${mat.roughness} M:${mat.metallic}${mat.albedoTextureAssetId ? ' · Tex' : ''}${bump ? ' · Bump' : ''}`;
-        }
+        updateMaterialSummaryCard(form, slot, mat, galleryMatSources);
       };
 
       setField('layoutType', cfg.layoutType ?? 'angled_loop');
@@ -3774,15 +3821,10 @@ function bindMasterFormEvents(
       setField('skyboxRotationDeg', cfg.skyboxRotationDeg ?? 0);
       setField('skirtingStyle', cfg.skirtingStyle ?? 'flush');
       setField('skirtingHeightCm', cfg.skirtingHeightCm ?? 10);
-      setColor('skirtingColor', cfg.skirtingColor ?? '#3f3f46');
       setField('upperCoveHeightMeters', cfg.upperCoveHeightMeters ?? 0);
       setCheck('trackRailsEnabled', cfg.trackRailsEnabled !== false);
       setCheck('woodenSideDecks', Boolean(cfg.woodenSideDecks));
       setField('trackStyle', cfg.trackStyle ?? 'wall_wash');
-      setCheck('enableAccentWallColor', Boolean(cfg.accentWallColor));
-      if (cfg.accentWallColor) setColor('accentWallColor', cfg.accentWallColor);
-      setCheck('enablePartitionEdgeColor', Boolean(cfg.partitionEdgeColor));
-      if (cfg.partitionEdgeColor) setColor('partitionEdgeColor', cfg.partitionEdgeColor);
       setField('lightingPreset', cfg.lightingPreset ?? 'warm_museum');
       setField('spotColorTempKelvin', cfg.spotColorTempKelvin ?? 3600);
       setField('spotIntensity', cfg.spotIntensity ?? 1.3);
@@ -3792,6 +3834,12 @@ function bindMasterFormEvents(
       setMat('wall', cfg.wallMaterial);
       setMat('floor', cfg.floorMaterial);
       setMat('ceiling', cfg.ceilingMaterial);
+      setCheck('enableAccentWallMaterial', Boolean(cfg.accentWallMaterial));
+      if (cfg.accentWallMaterial) setMat('accentWall', cfg.accentWallMaterial);
+      setCheck('enableSkirtingMaterial', Boolean(cfg.skirtingMaterial));
+      if (cfg.skirtingMaterial) setMat('skirting', cfg.skirtingMaterial);
+      setCheck('enablePartitionEdgeMaterial', Boolean(cfg.partitionEdgeMaterial));
+      if (cfg.partitionEdgeMaterial) setMat('partitionEdge', cfg.partitionEdgeMaterial);
       setCheck('enableCeilingStructureMaterial', Boolean(cfg.ceilingStructureMaterial));
       if (cfg.ceilingStructureMaterial) setMat('ceilingStructure', cfg.ceilingStructureMaterial);
       setCheck('enableCeilingAccentMaterial', Boolean(cfg.ceilingAccentMaterial));
@@ -3855,14 +3903,10 @@ function bindMasterFormEvents(
         showWallPreset: false,
         t,
         onSave: (next) => {
-          hiddenInput.value = JSON.stringify(next);
-          const chip = form.querySelector<HTMLElement>('[data-mat-chip="frame"]');
-          if (chip) chip.style.background = next.albedoColor;
-          const metaEl = form.querySelector<HTMLElement>('[data-mat-meta="frame"]');
-          if (metaEl) {
-            const bump = next.bumpTextureAssetId ?? next.normalTextureAssetId;
-            metaEl.textContent = `${next.albedoColor} · R:${next.roughness} M:${next.metallic}${next.albedoTextureAssetId ? ' · Tex' : ''}${bump ? ' · Bump' : ''}`;
-          }
+          updateMaterialSummaryCard(form, 'frame', next, {
+            textures: refs.texturesList,
+            materialTexturePresets: refs.materialTexturePresets,
+          });
         },
       });
     });
@@ -4224,15 +4268,10 @@ async function buildFormPayload(
         skyboxRotationDeg: Math.max(0, Math.min(360, Number(fd.get('skyboxRotationDeg') ?? 0))),
         skirtingStyle: String(fd.get('skirtingStyle') || 'flush'),
         skirtingHeightCm: Number(fd.get('skirtingHeightCm') ?? 10),
-        skirtingColor: String(fd.get('skirtingColor') || '#3f3f46'),
         upperCoveHeightMeters: Math.max(0, Math.min(3, Number(fd.get('upperCoveHeightMeters') ?? 0))),
         trackRailsEnabled: fd.get('trackRailsEnabled') === 'on',
         woodenSideDecks: fd.get('woodenSideDecks') === 'on',
         trackStyle: String(fd.get('trackStyle') || 'wall_wash'),
-        accentWallColor:
-          fd.get('enableAccentWallColor') === 'on' ? String(fd.get('accentWallColor') || '#4f5d47') : null,
-        partitionEdgeColor:
-          fd.get('enablePartitionEdgeColor') === 'on' ? String(fd.get('partitionEdgeColor') || '#d9480f') : null,
         lightingPreset: String(fd.get('lightingPreset') || 'warm_museum'),
         spotColorTempKelvin: Number(fd.get('spotColorTempKelvin') || 3600),
         spotIntensity: Number(fd.get('spotIntensity') ?? 1.3),
@@ -4254,6 +4293,39 @@ async function buildFormPayload(
         wallMaterial,
         floorMaterial,
         ceilingMaterial,
+        accentWallMaterial:
+          fd.get('enableAccentWallMaterial') === 'on'
+            ? parseMatJson('accentWallMaterialJson', {
+                albedoColor: '#4f5d47',
+                roughness: 0.85,
+                metallic: 0,
+                uvScale: 1,
+                uScale: 1,
+                vScale: 1,
+              })
+            : null,
+        skirtingMaterial:
+          fd.get('enableSkirtingMaterial') === 'on'
+            ? parseMatJson('skirtingMaterialJson', {
+                albedoColor: '#3f3f46',
+                roughness: 0.55,
+                metallic: 0.05,
+                uvScale: 1,
+                uScale: 1,
+                vScale: 1,
+              })
+            : null,
+        partitionEdgeMaterial:
+          fd.get('enablePartitionEdgeMaterial') === 'on'
+            ? parseMatJson('partitionEdgeMaterialJson', {
+                albedoColor: '#d9480f',
+                roughness: 0.45,
+                metallic: 0.02,
+                uvScale: 1,
+                uScale: 1,
+                vScale: 1,
+              })
+            : null,
         ceilingStructureMaterial:
           fd.get('enableCeilingStructureMaterial') === 'on'
             ? parseMatJson('ceilingStructureMaterialJson', {

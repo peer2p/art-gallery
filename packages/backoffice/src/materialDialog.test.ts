@@ -1,5 +1,14 @@
+// @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
-import { extractMaterialFromFormData, getTextureDisplayName, normalizeHexColor } from './materialDialog.js';
+import {
+  extractMaterialFromFormData,
+  formatMaterialSummary,
+  getTextureDisplayName,
+  normalizeHexColor,
+  renderMaterialSummaryCard,
+  resolveMaterialAlbedoPreview,
+  updateMaterialSummaryCard,
+} from './materialDialog.js';
 
 describe('@art-gallery/backoffice materialDialog', () => {
   it('normalizes 3-digit and 6-digit hex colors and falls back safely', () => {
@@ -95,5 +104,106 @@ describe('@art-gallery/backoffice materialDialog', () => {
     expect(mat.bumpTextureAssetId).toBe('preset:fluted_reeded_glass.webp');
     expect(mat.normalTextureAssetId).toBe('preset:fluted_reeded_glass.webp');
     expect(mat.bumpLevel).toBe(1.75);
+  });
+
+  it('resolves albedo texture preview URLs and labels across custom textures, material presets, floor presets, and wall presets', () => {
+    const sources = {
+      textures: [{ id: 'asset-123', name: 'Brushed Brass', originalFilename: 'brass.png' }],
+      materialTexturePresets: [{ id: 'carrara_marble.webp', filename: 'carrara_marble.webp', label: 'Carrara Marble' }],
+      floorTexturePresets: [{ id: 'warm_oak.webp', filename: 'warm_oak.webp', label: 'Warm Oak' }],
+      wallTexturePresets: [{ id: 'plaster_matte.webp', filename: 'plaster_matte.webp', label: 'Plaster Matte' }],
+    };
+
+    expect(resolveMaterialAlbedoPreview({ albedoColor: '#ffffff', albedoTextureAssetId: 'asset-123' }, sources)).toEqual({
+      previewUrl: '/api/assets/asset-123/file',
+      textureLabel: 'Brushed Brass',
+    });
+
+    expect(
+      resolveMaterialAlbedoPreview({ albedoColor: '#ffffff', albedoTextureAssetId: 'preset:carrara_marble.webp' }, sources),
+    ).toEqual({
+      previewUrl: '/api/assets/material-textures/carrara_marble.webp',
+      textureLabel: 'Carrara Marble',
+    });
+
+    expect(resolveMaterialAlbedoPreview({ albedoColor: '#b89468', floorPreset: 'warm_oak.webp' }, sources)).toEqual({
+      previewUrl: '/api/assets/floor-textures/warm_oak.webp',
+      textureLabel: 'Warm Oak',
+    });
+
+    expect(resolveMaterialAlbedoPreview({ albedoColor: '#f5f4f0', wallPreset: 'plaster_matte.webp' }, sources)).toEqual({
+      previewUrl: '/api/assets/wall-textures/plaster_matte.webp',
+      textureLabel: 'Plaster Matte',
+    });
+
+    expect(resolveMaterialAlbedoPreview({ albedoColor: '#3f3f46' }, sources)).toEqual({
+      previewUrl: null,
+      textureLabel: null,
+    });
+  });
+
+  it('formats human-readable material summaries without cryptic R/M/Tex abbreviations', () => {
+    expect(formatMaterialSummary({ albedoColor: '#3f3f46', roughness: 0.45, metallic: 0.35 }, { previewUrl: null, textureLabel: null })).toBe(
+      '#3f3f46',
+    );
+    expect(
+      formatMaterialSummary(
+        { albedoColor: '#D8C9B4', roughness: 0.42, metallic: 0.02 },
+        { previewUrl: '/api/assets/floor-textures/warm_oak.webp', textureLabel: 'Warm Oak' },
+      ),
+    ).toBe('#d8c9b4 · Warm Oak');
+  });
+
+  it('renders and updates condensed material summary cards with albedo color chip and texture preview', () => {
+    const sources = {
+      textures: [{ id: 'tex-oak', name: 'Smoked Oak', originalFilename: 'oak.jpg' }],
+      wallTexturePresets: [{ id: 'plaster_matte.webp', filename: 'plaster_matte.webp', label: 'Plaster Matte' }],
+    };
+
+    const html = renderMaterialSummaryCard({
+      slot: 'accentWall',
+      label: 'Accent Wall',
+      material: { albedoColor: '#4f5d47', roughness: 0.85, metallic: 0, uvScale: 1, wallPreset: 'plaster_matte.webp' },
+      editLabel: 'Configure PBR Material…',
+      sources,
+      optionalCheck: { name: 'enableAccentWallMaterial', checked: true },
+    });
+
+    expect(html).toContain('data-mat-card="accentWall"');
+    expect(html).toContain('data-mat-chip="accentWall"');
+    expect(html).toContain('data-mat-tex-preview="accentWall"');
+    expect(html).toContain('/api/assets/wall-textures/plaster_matte.webp');
+    expect(html).toContain('#4f5d47 · Plaster Matte');
+    expect(html).not.toContain('R:');
+    expect(html).not.toContain('M:');
+
+    const container = document.createElement('div');
+    container.innerHTML = html;
+
+    updateMaterialSummaryCard(
+      container,
+      'accentWall',
+      { albedoColor: '#223344', roughness: 0.5, metallic: 0.2, uvScale: 1, albedoTextureAssetId: 'tex-oak' },
+      sources,
+    );
+
+    const img = container.querySelector<HTMLImageElement>('[data-mat-tex-preview="accentWall"]');
+    const meta = container.querySelector<HTMLElement>('[data-mat-meta="accentWall"]');
+    const hidden = container.querySelector<HTMLInputElement>('input[name="accentWallMaterialJson"]');
+    expect(img?.hidden).toBe(false);
+    expect(img?.getAttribute('src')).toBe('/api/assets/tex-oak/file');
+    expect(meta?.textContent).toBe('#223344 · Smoked Oak');
+    expect(JSON.parse(hidden?.value ?? '{}').albedoColor).toBe('#223344');
+
+    // Removing texture hides the thumbnail again
+    updateMaterialSummaryCard(
+      container,
+      'accentWall',
+      { albedoColor: '#111111', roughness: 0.7, metallic: 0, uvScale: 1 },
+      sources,
+    );
+    expect(img?.hidden).toBe(true);
+    expect(img?.getAttribute('src')).toBeNull();
+    expect(meta?.textContent).toBe('#111111');
   });
 });

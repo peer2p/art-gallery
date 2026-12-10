@@ -310,7 +310,7 @@ describe('@art-gallery/viewer procedural gallery V2', () => {
       if (parsed.portalFrameStyle === 'wood_trim') {
         expect(built.allMeshes.some((m) => m.name.startsWith('portal_trim_top_'))).toBe(true);
       }
-      if (parsed.partitionEdgeColor && parsed.partitionWalls) {
+      if ((parsed.partitionEdgeMaterial || parsed.partitionEdgeColor) && parsed.partitionWalls) {
         expect(built.allMeshes.some((m) => m.name.startsWith('partition_edge_'))).toBe(true);
       }
       if ((parsed.upperCoveHeightMeters ?? 0) > 0) {
@@ -1279,6 +1279,63 @@ describe('@art-gallery/viewer procedural gallery V2', () => {
 
       scene.dispose();
     }
+
+    engine.dispose();
+  });
+
+  it('honors accentWallMaterial, skirtingMaterial, and partitionEdgeMaterial PBR definitions with legacy color fallback', () => {
+    const engine = new NullEngine();
+    const scene = new Scene(engine);
+    const cfg = proceduralGalleryConfigSchema.parse({
+      layoutType: 'single_hall',
+      widthMeters: 12,
+      depthMeters: 16,
+      heightMeters: 4.5,
+      partitionWalls: true,
+      skirtingHeightCm: 10,
+      skirtingStyle: 'flush',
+      accentWallMaterial: { albedoColor: '#2d4a3e', roughness: 0.72, metallic: 0.08, uvScale: 1 },
+      skirtingMaterial: { albedoColor: '#1e1b18', roughness: 0.3, metallic: 0.65, uvScale: 1 },
+      partitionEdgeMaterial: { albedoColor: '#c2410c', roughness: 0.25, metallic: 0.4, uvScale: 1 },
+    });
+
+    const built = buildArchitecture(generateFloorPlan(cfg), cfg, scene);
+    const accentWallMesh = built.wallMeshes.find((m) => m.material?.name === 'pbr_wall_accent');
+    const skirtingMesh = built.allMeshes.find((m) => m.name === 'skirting_merged');
+    const partitionEdgeMesh = built.allMeshes.find((m) => m.name === 'partition_edge_merged');
+
+    expect(accentWallMesh?.material).toBeInstanceOf(PBRMaterial);
+    expect((accentWallMesh!.material as PBRMaterial).roughness).toBeCloseTo(0.72, 2);
+    expect((accentWallMesh!.material as PBRMaterial).metallic).toBeCloseTo(0.08, 2);
+
+    expect(skirtingMesh?.material).toBeInstanceOf(PBRMaterial);
+    expect((skirtingMesh!.material as PBRMaterial).roughness).toBeCloseTo(0.3, 2);
+    expect((skirtingMesh!.material as PBRMaterial).metallic).toBeCloseTo(0.65, 2);
+
+    expect(partitionEdgeMesh?.material).toBeInstanceOf(PBRMaterial);
+    expect((partitionEdgeMesh!.material as PBRMaterial).roughness).toBeCloseTo(0.25, 2);
+    expect((partitionEdgeMesh!.material as PBRMaterial).metallic).toBeCloseTo(0.4, 2);
+    scene.dispose();
+
+    // Legacy color fallback still works for existing galleries
+    const legacyScene = new Scene(engine);
+    const legacyCfg = proceduralGalleryConfigSchema.parse({
+      layoutType: 'single_hall',
+      widthMeters: 12,
+      depthMeters: 16,
+      heightMeters: 4.5,
+      partitionWalls: true,
+      skirtingHeightCm: 10,
+      skirtingStyle: 'flush',
+      accentWallColor: '#474543',
+      skirtingColor: '#52525b',
+      partitionEdgeColor: '#d9480f',
+    });
+    const legacyBuilt = buildArchitecture(generateFloorPlan(legacyCfg), legacyCfg, legacyScene);
+    expect(legacyBuilt.wallMeshes.some((m) => m.material?.name === 'pbr_wall_accent')).toBe(true);
+    expect(legacyBuilt.allMeshes.some((m) => m.name === 'skirting_merged')).toBe(true);
+    expect(legacyBuilt.allMeshes.some((m) => m.name === 'partition_edge_merged')).toBe(true);
+    legacyScene.dispose();
 
     engine.dispose();
   });
