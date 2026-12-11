@@ -82,6 +82,7 @@ import {
   extractImageOptimizationFromFormData,
 } from './artworkSizing.js';
 import { openBatchImportDialog } from './batchImportDialog.js';
+import { openProceduralPresetsAssistantDialog } from './proceduralPresetsAssistantDialog.js';
 import { confirmDelete } from './confirmDialog.js';
 import {
   bindColorControls,
@@ -3437,7 +3438,9 @@ function renderPaginatedTable(
   const batchImportBtnHtml =
     section === 'artworks'
       ? `<button type="button" class="bo-btn bo-btn--secondary bo-btn--sm" data-open-batch-import title="${escapeHtml(t('backoffice.artworks.batchImportButton'))}">${renderIcon('folder-up', { size: 15 })} ${escapeHtml(t('backoffice.artworks.batchImportButton'))}</button>`
-      : '';
+      : section === 'decorations'
+        ? `<button type="button" class="bo-btn bo-btn--secondary bo-btn--sm" data-open-procedural-presets-assistant title="${escapeHtml(t('backoffice.decorations.presetAssistantTitle'))}">${renderIcon('sparkles', { size: 15 })} ${escapeHtml(t('backoffice.decorations.presetAssistantButton'))}</button>`
+        : '';
 
   const filterBarHtml = `
     <div class="bo-list-controls">
@@ -4836,6 +4839,35 @@ function bindTableEvents(
         rerender();
       },
     });
+  });
+
+  // Procedural Presets Assistant button (Decorations list)
+  const presetAssistantBtn = main.querySelector<HTMLButtonElement>('[data-open-procedural-presets-assistant]');
+  presetAssistantBtn?.addEventListener('click', async () => {
+    const restore = setButtonBusy(presetAssistantBtn, t('common.loading'));
+    try {
+      const existingDecorations = await api.listAll('decorations');
+      openProceduralPresetsAssistantDialog({
+        existingDecorations,
+        t,
+        createDecoration: (payload) => api.create('decorations', payload),
+        onCreated: async (createdCount) => {
+          showToast({
+            variant: 'success',
+            message: t('backoffice.decorations.presetAssistantCreated', { count: createdCount }),
+          });
+          await controller.loadInitial();
+          rerender();
+        },
+      });
+    } catch (err) {
+      showToast({
+        variant: 'error',
+        message: t('backoffice.status.actionError', { details: String(err) }),
+      });
+    } finally {
+      restore();
+    }
   });
 
   // Artist filter dropdown (Artworks list)

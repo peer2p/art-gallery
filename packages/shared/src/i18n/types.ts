@@ -475,6 +475,14 @@ export interface TranslationDictionary {
   'backoffice.decorations.alignTop': string;
   'backoffice.decorations.alignBottom': string;
   'backoffice.decorations.previewTitle': string;
+  'backoffice.decorations.presetAssistantButton': string;
+  'backoffice.decorations.presetAssistantTitle': string;
+  'backoffice.decorations.presetAssistantSummary': string;
+  'backoffice.decorations.presetAssistantAllExist': string;
+  'backoffice.decorations.presetAssistantCollidable': string;
+  'backoffice.decorations.presetAssistantConfirm': string;
+  'backoffice.decorations.presetAssistantCreating': string;
+  'backoffice.decorations.presetAssistantCreated': string;
 
   'backoffice.frames.formCreate': string;
   'backoffice.frames.formEdit': string;

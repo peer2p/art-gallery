@@ -3003,6 +3003,23 @@ label.bo-material-card-title {
   accent-color: #18181b;
 }
 
+.bo-preset-assistant-list {
+  margin: 0;
+  padding: 10px 14px 10px 28px;
+  max-height: 220px;
+  overflow-y: auto;
+  background: #fafafa;
+  border: 1px solid #e4e4e7;
+  border-radius: 8px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: #27272a;
+}
+
+.bo-preset-assistant-list li + li {
+  margin-top: 2px;
+}
+
 .bo-assistant-footer {
   display: flex;
   justify-content: flex-end;

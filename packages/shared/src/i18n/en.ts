@@ -467,6 +467,16 @@ export const en: TranslationDictionary = {
   'backoffice.decorations.alignTop': 'Top (0)',
   'backoffice.decorations.alignBottom': 'Bottom (1)',
   'backoffice.decorations.previewTitle': '3D Model Preview',
+  'backoffice.decorations.presetAssistantButton': 'Procedural Presets',
+  'backoffice.decorations.presetAssistantTitle': 'Create Missing Procedural Decorations',
+  'backoffice.decorations.presetAssistantSummary':
+    '{{count}} procedural presets are not yet saved as decorations and will be created using their preset names:',
+  'backoffice.decorations.presetAssistantAllExist':
+    'All available procedural presets already exist as decorations.',
+  'backoffice.decorations.presetAssistantCollidable': 'Enable collision for created decorations',
+  'backoffice.decorations.presetAssistantConfirm': 'Create {{count}} Decorations',
+  'backoffice.decorations.presetAssistantCreating': 'Creating decorations…',
+  'backoffice.decorations.presetAssistantCreated': '{{count}} procedural decorations created.',
 
   'backoffice.frames.formCreate': 'New 3D Frame',
   'backoffice.frames.formEdit': 'Edit 3D Frame',
