@@ -47,9 +47,20 @@ describe('@art-gallery/viewer PlacementHelpers', () => {
     expect(getProceduralDecorationFootprint('round_bench')).toEqual({ width: 2.16, depth: 2.16 });
     expect(getProceduralDecorationFootprint('wooden_bench')).toEqual({ width: 1.8, depth: 0.52 });
     expect(getProceduralDecorationFootprint('l_bench')).toEqual({ width: 2.6, depth: 2.0 });
+    expect(getProceduralDecorationFootprint('lounge_chair')).toEqual({ width: 0.76, depth: 0.78 });
     expect(getProceduralDecorationFootprint('planter_box')).toEqual({ width: 1.5, depth: 0.55 });
+    expect(getProceduralDecorationFootprint('olive_tree')).toEqual({ width: 0.95, depth: 0.95 });
+    expect(getProceduralDecorationFootprint('fiddle_leaf_fig')).toEqual({ width: 0.85, depth: 0.85 });
+    expect(getProceduralDecorationFootprint('monstera_plant')).toEqual({ width: 0.95, depth: 0.95 });
+    expect(getProceduralDecorationFootprint('snake_plant')).toEqual({ width: 0.55, depth: 0.55 });
+    expect(getProceduralDecorationFootprint('bamboo_planter')).toEqual({ width: 1.5, depth: 0.45 });
+    expect(getProceduralDecorationFootprint('dried_branch_vase')).toEqual({ width: 0.56, depth: 0.56 });
     expect(getProceduralDecorationFootprint('sculpture_pedestal')).toEqual({ width: 0.65, depth: 0.65 });
     expect(getProceduralDecorationFootprint('floor_lamp')).toEqual({ width: 0.54, depth: 0.54 });
+    expect(getProceduralDecorationFootprint('stanchion_barrier')).toEqual({ width: 1.76, depth: 0.34 });
+    expect(getProceduralDecorationFootprint('catalog_table')).toEqual({ width: 1.4, depth: 0.64 });
+    expect(getProceduralDecorationFootprint('easel_display')).toEqual({ width: 0.78, depth: 0.82 });
+    expect(getProceduralDecorationFootprint('wall_divider')).toEqual({ width: 2.82, depth: 0.27 });
   });
 
   it('prevents placing a decoration inside a wall and snaps cleanly into corners without pushing through', () => {

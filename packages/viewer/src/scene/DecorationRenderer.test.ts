@@ -1,5 +1,9 @@
 import { NullEngine, PBRMaterial, Scene } from '@babylonjs/core';
-import { createDecorationSchema, proceduralGalleryConfigSchema } from '@art-gallery/shared';
+import {
+  createDecorationSchema,
+  proceduralDecorationKindSchema,
+  proceduralGalleryConfigSchema,
+} from '@art-gallery/shared';
 import { describe, expect, it } from 'vitest';
 import { computeDistributedDecorationPositions, renderDecorationInScene } from './DecorationRenderer.js';
 import { generateFloorPlan } from './procedural/FloorPlanGenerator.js';
@@ -47,20 +51,7 @@ describe('@art-gallery/viewer DecorationRenderer & distribution', () => {
     const engine = new NullEngine();
     const scene = new Scene(engine);
 
-    for (const kind of [
-      'museum_bench',
-      'round_bench',
-      'wooden_bench',
-      'l_bench',
-      'plant_pot',
-      'planter_box',
-      'info_kiosk',
-      'sculpture_platform',
-      'sculpture_pedestal',
-      'display_vitrine',
-      'reception_desk',
-      'floor_lamp',
-    ] as const) {
+    for (const kind of proceduralDecorationKindSchema.options) {
       const node = await renderDecorationInScene(
         `test_${kind}`,
         {
@@ -87,6 +78,7 @@ describe('@art-gallery/viewer DecorationRenderer & distribution', () => {
       for (const m of meshes) {
         expect(m.material).toBeInstanceOf(PBRMaterial);
         expect(m.checkCollisions).toBe(true);
+        expect(m.getTotalVertices()).toBeGreaterThan(0);
         expect((m.metadata as { decorationPlacementId?: string })?.decorationPlacementId).toBe(`manual_${kind}`);
       }
       if (kind === 'plant_pot') {
@@ -102,6 +94,16 @@ describe('@art-gallery/viewer DecorationRenderer & distribution', () => {
       if (kind === 'l_bench' || kind === 'wooden_bench') {
         // All same-material blocks merged into 1 single draw call
         expect(meshes.length).toBe(1);
+      }
+      if (kind === 'olive_tree') {
+        // Merged terracotta pot, soil, pebbles, trunk+branches, sage foliage, silver foliage
+        expect(meshes.length).toBe(6);
+      }
+      if (kind === 'stanchion_barrier' || kind === 'dried_branch_vase' || kind === 'wall_divider') {
+        expect(meshes.length).toBe(3);
+      }
+      if (kind === 'lounge_chair') {
+        expect(meshes.length).toBe(2);
       }
     }
 

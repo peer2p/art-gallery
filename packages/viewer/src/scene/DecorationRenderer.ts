@@ -17,6 +17,7 @@ import '@babylonjs/loaders/glTF';
 import type { DecorationHotspotConfig, ProceduralDecorationKind } from '@art-gallery/shared';
 import type { DecorationSpec } from '../types.js';
 import type { FloorPlan } from './procedural/FloorPlanGenerator.js';
+import { buildExtendedProceduralDecoration } from './procedural/ProceduralDecorations.js';
 import { buildTextMeshDecoration } from './TextMeshBuilder.js';
 
 export interface DistributedDecorationTransform {
@@ -221,6 +222,10 @@ function buildProceduralDecorationMeshes(
   root: TransformNode,
   scene: Scene,
 ): void {
+  if (buildExtendedProceduralDecoration(name, kind, root, scene, getSharedDecMat, mergeDecorationParts)) {
+    return;
+  }
+
   if (kind === 'plant_pot') {
     const potMat = getSharedDecMat(scene, 'plant_pot_pot', () => {
       const m = new PBRMaterial('shared_plant_pot_mat', scene);

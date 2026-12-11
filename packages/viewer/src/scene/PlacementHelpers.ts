@@ -145,10 +145,24 @@ export function getProceduralDecorationFootprint(
       return { width: 1.8, depth: 0.52 };
     case 'l_bench':
       return { width: 2.6, depth: 2.0 };
+    case 'lounge_chair':
+      return { width: 0.76, depth: 0.78 };
     case 'plant_pot':
       return { width: 0.78, depth: 0.78 };
     case 'planter_box':
       return { width: 1.5, depth: 0.55 };
+    case 'olive_tree':
+      return { width: 0.95, depth: 0.95 };
+    case 'fiddle_leaf_fig':
+      return { width: 0.85, depth: 0.85 };
+    case 'monstera_plant':
+      return { width: 0.95, depth: 0.95 };
+    case 'snake_plant':
+      return { width: 0.55, depth: 0.55 };
+    case 'bamboo_planter':
+      return { width: 1.5, depth: 0.45 };
+    case 'dried_branch_vase':
+      return { width: 0.56, depth: 0.56 };
     case 'info_kiosk':
       return { width: 0.52, depth: 0.38 };
     case 'sculpture_platform':
@@ -161,6 +175,14 @@ export function getProceduralDecorationFootprint(
       return { width: 2.4, depth: 0.85 };
     case 'floor_lamp':
       return { width: 0.54, depth: 0.54 };
+    case 'stanchion_barrier':
+      return { width: 1.76, depth: 0.34 };
+    case 'catalog_table':
+      return { width: 1.4, depth: 0.64 };
+    case 'easel_display':
+      return { width: 0.78, depth: 0.82 };
+    case 'wall_divider':
+      return { width: 2.82, depth: 0.27 };
     case 'museum_bench':
     default:
       return { width: 1.8, depth: 0.75 };

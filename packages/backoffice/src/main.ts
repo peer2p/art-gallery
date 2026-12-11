@@ -2464,14 +2464,25 @@ function renderMasterForm(
               <option value="round_bench" ${procKind === 'round_bench' ? 'selected' : ''}>${escapeHtml(t('backoffice.decorations.kindRoundBench'))}</option>
               <option value="wooden_bench" ${procKind === 'wooden_bench' ? 'selected' : ''}>${escapeHtml(t('backoffice.decorations.kindWoodenBench'))}</option>
               <option value="l_bench" ${procKind === 'l_bench' ? 'selected' : ''}>${escapeHtml(t('backoffice.decorations.kindLBench'))}</option>
+              <option value="lounge_chair" ${procKind === 'lounge_chair' ? 'selected' : ''}>${escapeHtml(t('backoffice.decorations.kindLoungeChair'))}</option>
               <option value="plant_pot" ${procKind === 'plant_pot' ? 'selected' : ''}>${escapeHtml(t('backoffice.decorations.kindPlantPot'))}</option>
               <option value="planter_box" ${procKind === 'planter_box' ? 'selected' : ''}>${escapeHtml(t('backoffice.decorations.kindPlanterBox'))}</option>
+              <option value="olive_tree" ${procKind === 'olive_tree' ? 'selected' : ''}>${escapeHtml(t('backoffice.decorations.kindOliveTree'))}</option>
+              <option value="fiddle_leaf_fig" ${procKind === 'fiddle_leaf_fig' ? 'selected' : ''}>${escapeHtml(t('backoffice.decorations.kindFiddleLeafFig'))}</option>
+              <option value="monstera_plant" ${procKind === 'monstera_plant' ? 'selected' : ''}>${escapeHtml(t('backoffice.decorations.kindMonsteraPlant'))}</option>
+              <option value="snake_plant" ${procKind === 'snake_plant' ? 'selected' : ''}>${escapeHtml(t('backoffice.decorations.kindSnakePlant'))}</option>
+              <option value="bamboo_planter" ${procKind === 'bamboo_planter' ? 'selected' : ''}>${escapeHtml(t('backoffice.decorations.kindBambooPlanter'))}</option>
+              <option value="dried_branch_vase" ${procKind === 'dried_branch_vase' ? 'selected' : ''}>${escapeHtml(t('backoffice.decorations.kindDriedBranchVase'))}</option>
               <option value="info_kiosk" ${procKind === 'info_kiosk' ? 'selected' : ''}>${escapeHtml(t('backoffice.decorations.kindInfoKiosk'))}</option>
               <option value="sculpture_platform" ${procKind === 'sculpture_platform' ? 'selected' : ''}>${escapeHtml(t('backoffice.decorations.kindSculpturePlatform'))}</option>
               <option value="sculpture_pedestal" ${procKind === 'sculpture_pedestal' ? 'selected' : ''}>${escapeHtml(t('backoffice.decorations.kindSculpturePedestal'))}</option>
               <option value="display_vitrine" ${procKind === 'display_vitrine' ? 'selected' : ''}>${escapeHtml(t('backoffice.decorations.kindDisplayVitrine'))}</option>
               <option value="reception_desk" ${procKind === 'reception_desk' ? 'selected' : ''}>${escapeHtml(t('backoffice.decorations.kindReceptionDesk'))}</option>
               <option value="floor_lamp" ${procKind === 'floor_lamp' ? 'selected' : ''}>${escapeHtml(t('backoffice.decorations.kindFloorLamp'))}</option>
+              <option value="stanchion_barrier" ${procKind === 'stanchion_barrier' ? 'selected' : ''}>${escapeHtml(t('backoffice.decorations.kindStanchionBarrier'))}</option>
+              <option value="catalog_table" ${procKind === 'catalog_table' ? 'selected' : ''}>${escapeHtml(t('backoffice.decorations.kindCatalogTable'))}</option>
+              <option value="easel_display" ${procKind === 'easel_display' ? 'selected' : ''}>${escapeHtml(t('backoffice.decorations.kindEaselDisplay'))}</option>
+              <option value="wall_divider" ${procKind === 'wall_divider' ? 'selected' : ''}>${escapeHtml(t('backoffice.decorations.kindWallDivider'))}</option>
             </select>
           </div>
           <div class="bo-field" data-dec-for="gltf">
