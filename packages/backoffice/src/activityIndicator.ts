@@ -175,3 +175,62 @@ export function setButtonBusy(button: HTMLButtonElement | null, busyLabel: strin
     button.innerHTML = prevHtml;
   };
 }
+
+export interface SectionLoadingOverlay {
+  show: (label: string) => void;
+  hide: () => void;
+  destroy: () => void;
+}
+
+/**
+ * Mounts an out-of-flow loading overlay inside `host` (e.g. `.bo-main`) so initial
+ * loads and section transitions never collapse or shift the page layout.
+ */
+export function createSectionLoadingOverlay(
+  host: HTMLElement,
+  contentEl?: HTMLElement | null,
+): SectionLoadingOverlay {
+  const overlay = document.createElement('div');
+  overlay.className = 'bo-section-loading';
+  overlay.setAttribute('role', 'status');
+  overlay.setAttribute('aria-live', 'polite');
+  overlay.dataset.visible = 'false';
+  overlay.hidden = true;
+
+  const sticky = document.createElement('div');
+  sticky.className = 'bo-section-loading-sticky';
+
+  const pill = document.createElement('div');
+  pill.className = 'bo-section-loading-pill';
+
+  const spinner = document.createElement('span');
+  spinner.className = 'bo-spinner';
+  spinner.setAttribute('aria-hidden', 'true');
+
+  const text = document.createElement('span');
+  text.className = 'bo-section-loading-text';
+
+  pill.append(spinner, text);
+  sticky.appendChild(pill);
+  overlay.appendChild(sticky);
+  host.appendChild(overlay);
+
+  return {
+    show(label: string) {
+      text.textContent = label;
+      overlay.hidden = false;
+      overlay.dataset.visible = 'true';
+      contentEl?.setAttribute('aria-busy', 'true');
+    },
+    hide() {
+      overlay.dataset.visible = 'false';
+      overlay.hidden = true;
+      text.textContent = '';
+      contentEl?.removeAttribute('aria-busy');
+    },
+    destroy() {
+      contentEl?.removeAttribute('aria-busy');
+      overlay.remove();
+    },
+  };
+}

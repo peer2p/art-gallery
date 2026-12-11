@@ -132,7 +132,60 @@ hr {
 }
 
 .bo-main {
+  position: relative;
+  min-height: 100vh;
   padding: 28px 32px;
+}
+
+.bo-section-loading {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  background: rgba(244, 244, 245, 0.58);
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+  opacity: 1;
+  transition: opacity 0.16s ease;
+}
+
+.bo-section-loading[hidden] {
+  display: none;
+}
+
+.bo-section-loading-sticky {
+  position: sticky;
+  top: 0;
+  height: min(100vh, 100%);
+  min-height: 220px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+
+.bo-section-loading-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 16px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid #e4e4e7;
+  color: #3f3f46;
+  font-size: 13px;
+  font-weight: 500;
+  box-shadow: 0 8px 24px rgba(24, 24, 27, 0.08);
+}
+
+.bo-section-loading-pill .bo-spinner {
+  border-color: rgba(24, 24, 27, 0.16);
+  border-top-color: #d97706;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bo-section-loading {
+    transition: none;
+  }
 }
 
 .bo-grid {

@@ -19,9 +19,46 @@
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:image" content="/og-image.png" />
     <title>3D Art Gallery</title>
+    <style>
+      html, body { margin: 0; background: #faf9f6; }
+      .ag-boot-overlay {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        background: #faf9f6;
+        z-index: 9999;
+      }
+      .ag-boot-pill {
+        width: 52px;
+        height: 52px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.92);
+        border: 1px solid #e7e5e4;
+        box-shadow: 0 8px 24px rgba(24, 24, 27, 0.08);
+        display: grid;
+        place-items: center;
+      }
+      .ag-boot-spinner {
+        width: 24px;
+        height: 24px;
+        border-radius: 50%;
+        border: 2.5px solid rgba(24, 24, 27, 0.14);
+        border-top-color: #b45309;
+        animation: ag-boot-spin 0.75s linear infinite;
+      }
+      @keyframes ag-boot-spin { to { transform: rotate(360deg); } }
+      @media (prefers-reduced-motion: reduce) {
+        .ag-boot-spinner { animation-duration: 2.5s; }
+      }
+    </style>
   </head>
   <body>
-    <div id="app"></div>
+    <div id="app">
+      <div class="ag-boot-overlay" aria-hidden="true">
+        <div class="ag-boot-pill"><div class="ag-boot-spinner"></div></div>
+      </div>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

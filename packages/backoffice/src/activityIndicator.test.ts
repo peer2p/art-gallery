@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest';
-import { ActivityTracker, mountActivityBanner } from './activityIndicator.js';
+import { ActivityTracker, createSectionLoadingOverlay, mountActivityBanner } from './activityIndicator.js';
 
 describe('@art-gallery/backoffice ActivityTracker', () => {
   it('transitions idle -> busy -> success -> idle for tracked server actions', async () => {
@@ -87,5 +87,35 @@ describe('@art-gallery/backoffice ActivityTracker', () => {
 
     unmount();
     tracker.dispose();
+  });
+
+  it('toggles the out-of-flow section loading overlay without altering content markup', () => {
+    const host = document.createElement('main');
+    const content = document.createElement('div');
+    content.innerHTML = '<section>Existing content</section>';
+    host.appendChild(content);
+
+    const overlay = createSectionLoadingOverlay(host, content);
+    const el = host.querySelector<HTMLElement>('.bo-section-loading')!;
+    const text = el.querySelector<HTMLElement>('.bo-section-loading-text')!;
+
+    expect(el.hidden).toBe(true);
+    expect(el.dataset.visible).toBe('false');
+    expect(content.getAttribute('aria-busy')).toBeNull();
+
+    overlay.show('Loading…');
+    expect(el.hidden).toBe(false);
+    expect(el.dataset.visible).toBe('true');
+    expect(text.textContent).toBe('Loading…');
+    expect(content.getAttribute('aria-busy')).toBe('true');
+    expect(content.innerHTML).toBe('<section>Existing content</section>');
+
+    overlay.hide();
+    expect(el.hidden).toBe(true);
+    expect(el.dataset.visible).toBe('false');
+    expect(content.getAttribute('aria-busy')).toBeNull();
+
+    overlay.destroy();
+    expect(host.querySelector('.bo-section-loading')).toBeNull();
   });
 });

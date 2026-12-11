@@ -6,9 +6,46 @@
     <meta name="robots" content="noindex, nofollow" />
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <title>Artist Portal — 3D Art Gallery</title>
+    <style>
+      html, body { margin: 0; background: #f4f4f5; }
+      .ar-boot-overlay {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        background: #f4f4f5;
+        z-index: 9999;
+      }
+      .ar-boot-pill {
+        width: 52px;
+        height: 52px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.94);
+        border: 1px solid #e4e4e7;
+        box-shadow: 0 8px 24px rgba(24, 24, 27, 0.08);
+        display: grid;
+        place-items: center;
+      }
+      .ar-boot-spinner {
+        width: 24px;
+        height: 24px;
+        border-radius: 50%;
+        border: 2.5px solid rgba(24, 24, 27, 0.14);
+        border-top-color: #d97706;
+        animation: ar-boot-spin 0.75s linear infinite;
+      }
+      @keyframes ar-boot-spin { to { transform: rotate(360deg); } }
+      @media (prefers-reduced-motion: reduce) {
+        .ar-boot-spinner { animation-duration: 2.5s; }
+      }
+    </style>
   </head>
   <body>
-    <div id="artist-root"></div>
+    <div id="artist-root">
+      <div class="ar-boot-overlay" aria-hidden="true">
+        <div class="ar-boot-pill"><div class="ar-boot-spinner"></div></div>
+      </div>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

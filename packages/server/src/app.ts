@@ -40,6 +40,11 @@ export interface BuildAppOptions {
   skipBootstrap?: boolean;
 }
 
+export function resolveRepoRoot(moduleUrl: string = import.meta.url): string {
+  const currentDir = path.dirname(fileURLToPath(moduleUrl));
+  return path.resolve(currentDir, '../../..');
+}
+
 export async function buildApp(config: AppConfig, options: BuildAppOptions = {}) {
   const app = Fastify({
     logger: config.NODE_ENV !== 'test',
@@ -142,7 +147,7 @@ export async function buildApp(config: AppConfig, options: BuildAppOptions = {})
 
   // In production / Docker, serve built SPA bundles for /, /backoffice, and /artist from one container
   if (config.NODE_ENV === 'production') {
-    const repoRoot = path.resolve(process.cwd(), '../..');
+    const repoRoot = resolveRepoRoot();
     const viewerDist = path.resolve(repoRoot, 'packages/viewer/dist');
     const backofficeDist = path.resolve(repoRoot, 'packages/backoffice/dist');
     const artistDist = path.resolve(repoRoot, 'packages/artist/dist');

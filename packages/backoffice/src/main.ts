@@ -37,7 +37,13 @@ import { mountDashboardPanel } from './dashboardPanel.js';
 import { mountOnboardingBanner } from './onboardingBanner.js';
 import { mountSalesPanel, type SalePrefill } from './salesPanel.js';
 import { mountExhibitionCallsPanel } from './exhibitionCallsPanel.js';
-import { ActivityTracker, mountActivityBanner, setButtonBusy } from './activityIndicator.js';
+import {
+  ActivityTracker,
+  createSectionLoadingOverlay,
+  mountActivityBanner,
+  setButtonBusy,
+  type SectionLoadingOverlay,
+} from './activityIndicator.js';
 import {
   bindAudioPlaylistFieldset,
   extractAudioPlaylistFromFormData,
@@ -202,6 +208,7 @@ let activeFilterDebounceTimer: ReturnType<typeof setTimeout> | null = null;
 let adminEmail = '';
 let adminRole: UserRole = 'owner';
 let navigationToken = 0;
+let sectionLoadingOverlay: SectionLoadingOverlay | null = null;
 
 function syncUrl(route: BackofficeRoute, mode: 'push' | 'replace' = 'push'): void {
   const nextUrl = buildBackofficeUrl(route, BASE_PATH);
@@ -292,6 +299,8 @@ function renderLogin(errorMsg = ''): void {
 
 async function renderShell(): Promise<void> {
   cleanupActiveSection();
+  sectionLoadingOverlay?.destroy();
+  sectionLoadingOverlay = null;
 
   const parsed = parseBackofficeRoute(window.location.pathname, window.location.search, BASE_PATH);
   if (!parsed.canonical) {
@@ -334,12 +343,16 @@ async function renderShell(): Promise<void> {
       </aside>
       <main class="bo-main">
         <div id="bo-onboarding-host"></div>
-        <div id="bo-main-content">
-          <div class="bo-card">${escapeHtml(t('common.loading'))}</div>
-        </div>
+        <div id="bo-main-content"></div>
       </main>
     </div>
   `;
+
+  const mainShell = root.querySelector<HTMLElement>('.bo-main');
+  const mainContent = root.querySelector<HTMLElement>('#bo-main-content');
+  if (mainShell) {
+    sectionLoadingOverlay = createSectionLoadingOverlay(mainShell, mainContent);
+  }
 
   const onboardingHost = root.querySelector<HTMLElement>('#bo-onboarding-host');
   if (onboardingHost) {
@@ -372,6 +385,8 @@ async function renderShell(): Promise<void> {
     await api.logout();
     isAuthenticated = false;
     cleanupActiveSection();
+    sectionLoadingOverlay?.destroy();
+    sectionLoadingOverlay = null;
     renderLogin();
   });
 
@@ -398,7 +413,7 @@ function cleanupActiveSection(): void {
 async function mountSection(main: HTMLElement, route: BackofficeRoute, token: number): Promise<void> {
   cleanupActiveSection();
   const { section } = route;
-  main.innerHTML = `<div class="bo-card">${escapeHtml(t('common.loading'))}</div>`;
+  sectionLoadingOverlay?.show(t('common.loading'));
 
   try {
     if (section === 'dashboard') {
@@ -1159,6 +1174,10 @@ async function mountSection(main: HTMLElement, route: BackofficeRoute, token: nu
         <p>${escapeHtml(t('backoffice.connectionErrorBody', { details: String(err) }))}</p>
       </div>
     `;
+  } finally {
+    if (token === navigationToken) {
+      sectionLoadingOverlay?.hide();
+    }
   }
 }
 

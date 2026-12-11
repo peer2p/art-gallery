@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="color-scheme" content="light dark">
   <title>3D Art Gallery — Open-Source Self-Hostable Virtual Exhibition Platform</title>
-  <meta name="description" content="A free, open-source, self-hostable 3D Art Gallery platform with Babylon.js, Fastify, and PostgreSQL. Features 3D exhibitions, an integrated in-browser 3D Mesh Editor, True-to-Scale AR & 2D room staging, video art, audio guides, 3D wall text, shared live VR visits & spatial voice, PDF catalogs, Stripe checkout, Backoffice, and Artist Portal.">
+  <meta name="description" content="A free, open-source, self-hostable 3D Art Gallery platform with Babylon.js, Fastify, and PostgreSQL. Showcase paintings (2D), sculptures (3D), and video art in interactive 3D exhibitions with an integrated in-browser 3D Mesh Editor, True-to-Scale AR & 2D room staging, audio guides, 3D wall text, shared live VR visits & spatial voice, PDF catalogs, Stripe checkout, Backoffice, and Artist Portal.">
   <meta property="og:title" content="3D Art Gallery — Open-Source Virtual Exhibition Platform">
-  <meta property="og:description" content="Host interactive 3D exhibitions with a built-in 3D Mesh Editor, True-to-Scale AR, 2D room staging, video art, audio guides, 3D typography, shared live VR visits & spatial voice, PDF catalogs, and Stripe checkout. Deploy in minutes via Docker or Node.js.">
+  <meta property="og:description" content="Host interactive 3D exhibitions for paintings (2D), sculptures (3D), and video art — with a built-in 3D Mesh Editor, True-to-Scale AR, 2D room staging, audio guides, 3D typography, shared live VR visits & spatial voice, PDF catalogs, and Stripe checkout. Deploy in minutes via Docker or Node.js.">
   <meta property="og:image" content="assets/og-image.png">
   <meta property="og:type" content="website">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
@@ -44,9 +44,10 @@
           <span class="kicker">Open-Source &middot; Apache-2.0 &middot; Self-Hostable</span>
           <h1>Curate &amp; host interactive 3D art exhibitions on your own server.</h1>
           <p class="hero-lead">
-            <strong>3D Art Gallery</strong> is a complete virtual exhibition platform combining a real-time
-            3D viewer, a curatorial backoffice, and a dedicated artist portal &mdash; packaged as a single
-            Docker container or standalone Node.js server.
+            <strong>3D Art Gallery</strong> is a complete virtual exhibition platform for showcasing
+            <strong>paintings (2D)</strong>, <strong>sculptures (3D)</strong>, and <strong>video art</strong>
+            in customizable gallery spaces &mdash; combining a real-time 3D viewer, a curatorial backoffice,
+            and a dedicated artist portal in a single Docker container or standalone Node.js server.
           </p>
           <div class="btn-group">
             <a class="btn btn--primary" href="https://arts.peermedia.de/" rel="noopener">Explore Live Demo &rarr;</a>
@@ -65,6 +66,27 @@
             and Artist Portal (<code>/artist</code>) &mdash; <a href="https://arts.peermedia.de/" rel="noopener">try the live demo</a>.
           </figcaption>
         </figure>
+      </div>
+    </section>
+
+    <section class="section" id="preview">
+      <div class="container">
+        <div class="hero-video-wrap">
+          <video
+            class="hero-video"
+            autoplay
+            muted
+            loop
+            playsinline
+            controls
+            preload="metadata"
+            width="1280"
+            height="720"
+            aria-label="3D Art Gallery — 30-second product walkthrough video"
+          >
+            <source src="assets/promo-teaser.mp4" type="video/mp4">
+          </video>
+        </div>
       </div>
     </section>
 
@@ -141,17 +163,17 @@
               <tr>
                 <td><strong>Floor Plan Topologies</strong></td>
                 <td><strong>5</strong> (&times; 1&ndash;24 rooms)</td>
-                <td>Single Hall, Enfilade, Corridor Wings, Courtyard Loop, Angled Loop (all multi-room layouts close into zero-dead-end loops), plus optional connecting corridors &amp; partition walls</td>
+                <td>Single-hall, linear &amp; wing, and closed-loop multi-room layouts (zero dead ends), plus optional connecting corridors &amp; partition walls</td>
               </tr>
               <tr>
                 <td><strong>Ceiling Architecture</strong></td>
                 <td><strong>14</strong> (+ 4 PBR slots)</td>
-                <td>Flat Recessed, Skylight Beams, Coffered (2D grid with stepped moldings), Luminous Grid, Pitched Truss Skylight (glass), Pitched Truss Closed (solid gable &amp; purlins), Pitched Panel Skylights, Wood Slat Perimeter Skylight, Exposed Joists (raised with ledgers), Baffle Skylight, Ribbed LED Canopy, Circular Glass Oculus, Coffered Skylight Grid (glass), and Coffered Accent Grid (opaque) &mdash; built with gap-free raised perimeter closures and 4 dedicated PBR material slots (ceiling, structure, accent, and transparent clearcoat glass)</td>
+                <td>Recessed, coffered, skylight &amp; oculus, pitched truss, exposed-joist, and luminous LED canopy ceilings &mdash; built with gap-free raised perimeter closures and 4 dedicated material slots</td>
               </tr>
               <tr>
                 <td><strong>Window &amp; Daylight Reveals</strong></td>
                 <td><strong>10 styles</strong></td>
-                <td>Industrial End Window, Corner Slit, Low Ribbon, Panoramic Window, Arched Salon, Skyline Terrace, Classic Tall Multi-Pane Bays, Circular Pivot Window, Modern Bench Panoramic Window, and Oriental Pointed-Arch Lattice Window &mdash; carved as deep recessed wall openings with profiled sills, continuous wall UVs, and decoupled glazing (Clear Skybox, Frosted Luminous, Daylight, Landscape, Skyline)</td>
+                <td>Industrial, classic, panoramic and salon windows, carved as deep recessed wall openings with profiled sills, continuous wall UVs, and decoupled glazing</td>
               </tr>
               <tr>
                 <td><strong>Exterior Skyboxes</strong></td>
@@ -161,17 +183,22 @@
               <tr>
                 <td><strong>Columns, Skirting &amp; Portals</strong></td>
                 <td><strong>4 &times; 4 &times; 10</strong></td>
-                <td>Column Shapes (None, Square Pillars, Round Columns, Slender Profiled Columns) with dedicated <code>columnMaterial</code> &middot; Skirting (Flush, Shadow Gap, Vent Grille, Recessed Plinth) &middot; 10 Portal Profiles (Frameless, Block Frame, Slim Casing, Stepped Architrave, Classical Cornice, Shadow-Gap Reveal, Deep Portal Sleeve, Altbau Ogee Miter, Soft Curved Cove, Fluted Pilaster &amp; Crown) with dedicated <code>portalFrameMaterial</code></td>
+                <td>Column Shapes with dedicated material, Skirting and 10 Portal Profiles with dedicated material</td>
               </tr>
               <tr>
                 <td><strong>Track Lighting &amp; Moods</strong></td>
                 <td><strong>4 &times; 4</strong></td>
-                <td>Track Styles (Wall Wash, Perimeter Loop, Recessed Slot, Suspended Cable) &middot; Lighting Moods (Daylight, Warm Museum, Dramatic Spot, Bright White Cube) + continuous Kelvin (2400K&ndash;7000K), sun angle, SSAO, shadows &amp; ACES tone mapping</td>
+                <td>Track Styles, Lighting Moods, Continuous Kelvin (2400K&ndash;7000K), sun angle, SSAO, shadows &amp; ACES tone mapping</td>
               </tr>
               <tr>
                 <td><strong>PBR Texture Presets</strong></td>
                 <td><strong>50 High Quality Presets</strong></td>
                 <td>Around 50 high quality PBR texture presets, including 12 Floors &times; 23 Walls &times; 14 Generic Materials</td>
+              </tr>
+              <tr>
+                <td><strong>Decorations &amp; Furniture</strong></td>
+                <td><strong>23 Presets + Upload</strong></td>
+                <td>Procedural 3D presets across Seating, Botanicals, and Gallery Fixtures and custom <code>.glb</code>/<code>.gltf</code> uploads (editable in Mesh Editor), 2D wall/floor decals, 3D video screens, and extruded 3D text</td>
               </tr>
             </tbody>
           </table>

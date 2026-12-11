@@ -37,6 +37,8 @@ services:
       SESSION_SECRET: ${SESSION_SECRET:-replace-with-at-least-32-chars-random-secret}
       STORAGE_DRIVER: ${STORAGE_DRIVER:-local}
       STORAGE_LOCAL_DIR: /app/data/uploads
+      MAX_UPLOAD_SIZE_MB: ${MAX_UPLOAD_SIZE_MB:-200}
+      CMS_API_KEY: ${CMS_API_KEY:-}
       AUTO_MIGRATE: ${AUTO_MIGRATE:-true}
       SEED_INITIAL_DATA: ${SEED_INITIAL_DATA:-true}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}

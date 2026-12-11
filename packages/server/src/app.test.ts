@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
-import { buildApp } from './app.js';
+import { buildApp, resolveRepoRoot } from './app.js';
 import { loadConfig } from './config.js';
 import type { Database } from './db/index.js';
 import {
@@ -802,5 +802,28 @@ describe('@art-gallery/server auth & health', () => {
     expect(dockerfileContent).toMatch(/COPY\s+assets\/material-textures\s+\.\/assets\/material-textures/);
 
     await app.close();
+  });
+
+  it('resolves the repository root from module location regardless of working directory', async () => {
+    const repoRoot = resolveRepoRoot();
+    const rootPkg = path.join(repoRoot, 'package.json');
+    const stat = await fs.stat(rootPkg);
+    expect(stat.isFile()).toBe(true);
+    expect(resolveRepoRoot('file:///app/packages/server/dist/app.js')).toBe('/app');
+  });
+
+  it('includes an inline first-paint boot loading overlay in viewer, backoffice, and artist index.html', async () => {
+    const repoRoot = resolveRepoRoot();
+    const targets = [
+      { file: 'packages/viewer/index.html', rootId: 'app', cls: 'ag-boot-overlay' },
+      { file: 'packages/backoffice/index.html', rootId: 'backoffice-root', cls: 'bo-boot-overlay' },
+      { file: 'packages/artist/index.html', rootId: 'artist-root', cls: 'ar-boot-overlay' },
+    ];
+    for (const target of targets) {
+      const html = await fs.readFile(path.join(repoRoot, target.file), 'utf8');
+      expect(html).toContain(`id="${target.rootId}"`);
+      expect(html).toContain(`class="${target.cls}"`);
+      expect(html).toContain('prefers-reduced-motion');
+    }
   });
 });

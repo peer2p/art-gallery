@@ -1,5 +1,6 @@
 # Multi-stage lightweight on-premise Dockerfile for 3D Art Gallery
-FROM node:22-alpine AS builder
+# Build JS/TS bundles natively on the build host to avoid slow QEMU emulation on multi-arch builds
+FROM --platform=$BUILDPLATFORM node:22-alpine AS builder
 
 WORKDIR /app
 

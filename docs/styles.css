@@ -240,6 +240,22 @@ img {
   border-bottom: 1px solid var(--border);
 }
 
+.hero-video-wrap {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: #121214;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.14);
+}
+
+.hero-video {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  object-fit: contain;
+}
+
 .hero-grid {
   display: grid;
   grid-template-columns: 1.05fr 0.95fr;

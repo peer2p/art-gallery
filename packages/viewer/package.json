@@ -1,6 +1,6 @@
 {
   "name": "@art-gallery/viewer",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "exports": {
@@ -17,7 +17,7 @@
     "type-check": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "@art-gallery/shared": "0.1.0",
+    "@art-gallery/shared": "1.0.0",
     "@babylonjs/core": "^8.9.0",
     "@babylonjs/loaders": "^8.9.0",
     "@babylonjs/materials": "^8.9.0",

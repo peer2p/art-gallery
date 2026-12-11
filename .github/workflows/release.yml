@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag_name:
-        description: 'Release tag name (e.g. v0.1.0)'
+        description: 'Release tag name (e.g. v1.0.0)'
         required: true
-        default: 'v0.1.0'
+        default: 'v1.0.0'
         type: string
       publish_docker:
         description: 'Build and push multi-arch Docker image to GHCR'
@@ -149,7 +149,7 @@ jobs:
         run: |
           mkdir -p release-assets
           cp .env.example release-assets/.env.example
-          sed -E "s|^([[:space:]]*)build:|\1image: ${{ steps.release_meta.outputs.image }}:${{ steps.release_meta.outputs.version }}|" docker-compose.yml \
+          sed -E "s|^([[:space:]]*)build:|\1image: ${{ steps.release_meta.outputs.image }}:\${ART_GALLERY_VERSION:-${{ steps.release_meta.outputs.version }}}|" docker-compose.yml \
             | sed '/^[[:space:]]*context: \./d; /^[[:space:]]*dockerfile: Dockerfile/d' \
             > release-assets/docker-compose.yml
 
