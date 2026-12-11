@@ -334,8 +334,8 @@ NODE_ENV=production node packages/server/dist/index.js</code></pre>
             </tr>
             <tr>
               <td><strong>Ceiling Architecture</strong></td>
-              <td><strong>12</strong></td>
-              <td><code>flat_recessed</code>, <code>skylight_beams</code>, <code>coffered</code>, <code>luminous_grid</code>, <code>pitched_truss_skylight</code>, <code>pitched_panel_skylights</code>, <code>wood_slat_perimeter_skylight</code>, <code>exposed_joists</code>, <code>baffle_skylight</code>, <code>ribbed_led_canopy</code>, <code>oculus_sky</code>, <code>coffered_sky_grid</code>.</td>
+              <td><strong>14</strong> (+ 4 PBR slots)</td>
+              <td><code>flat_recessed</code>, <code>skylight_beams</code>, <code>coffered</code> (true 2D coffer grid with stepped inner accent moldings &amp; bay downlights), <code>luminous_grid</code>, <code>pitched_truss_skylight</code> (gabled glass skylight + steel trusses), <code>pitched_truss_closed</code> (closed gabled roof + steel trusses &amp; purlins), <code>pitched_panel_skylights</code>, <code>wood_slat_perimeter_skylight</code>, <code>exposed_joists</code> (raised timber joists with perimeter ledgers &amp; bay downlights), <code>baffle_skylight</code>, <code>ribbed_led_canopy</code>, <code>oculus_sky</code> (true circular cutout slab with drum, collar &amp; glass skylight), <code>coffered_sky_grid</code> (glass skylight grid), <code>coffered_accent_grid</code> (opaque accent-panel coffer grid) &mdash; built with gap-free raised perimeter closures and four dedicated PBR material slots (<code>ceilingMaterial</code>, <code>ceilingStructureMaterial</code>, <code>ceilingAccentMaterial</code>, <code>ceilingGlassMaterial</code>).</td>
             </tr>
             <tr>
               <td><strong>Window &amp; Daylight Reveals</strong></td>
@@ -388,10 +388,43 @@ NODE_ENV=production node packages/server/dist/index.js</code></pre>
         <code>.glb</code>/<code>.gltf</code> rooms.
       </p>
 
+      <h3 id="ceiling-styles">Ceiling Architecture &amp; Four-Slot Ceiling PBR Materials</h3>
+      <p>
+        Procedural ceilings support <strong>14 distinct architectural styles</strong> engineered for clean, gap-free
+        museum geometry and independent PBR surface control in <strong>Backoffice &gt; Galleries</strong>:
+      </p>
+      <ul>
+        <li>
+          <strong>Glass Skylight vs. Closed / Opaque Variants:</strong> Pair open daylight glazing with solid
+          structural alternatives &mdash; choose between <code>pitched_truss_skylight</code> (gabled clear glass roof
+          with steel trusses) and <code>pitched_truss_closed</code> (closed gabled roof with steel trusses and accent
+          purlins), or between <code>coffered_sky_grid</code> (flush glass skylight panes) and
+          <code>coffered_accent_grid</code> (opaque accent-material coffer panels).
+        </li>
+        <li>
+          <strong>Four Dedicated Ceiling PBR Material Slots:</strong> Independently customize
+          <code>ceilingMaterial</code> (main ceiling slab &amp; perimeter soffits),
+          <code>ceilingStructureMaterial</code> (structural beams, steel trusses, ribs, coffer grids, and oculus drum),
+          <code>ceilingAccentMaterial</code> (wood slats, trim reveals, perimeter ledgers, stepped coffer moldings,
+          roof purlins, and opaque coffer panels), and <code>ceilingGlassMaterial</code> (real transparent clearcoat
+          PBR glass for skylights, diffusers, and the circular oculus &mdash; automatically defaulting to transparent
+          glazing so exterior skyboxes remain visible overhead).
+        </li>
+        <li>
+          <strong>Gap-Free Geometry &amp; Unobstructed Track Lighting:</strong> Raised skylight, baffle, wood-slat,
+          ribbed LED, coffered, and exposed-joist ceilings include perimeter closures starting flush at room height to
+          prevent light leaks and wall Z-fighting. <code>oculus_sky</code> uses a true circular cutout slab with
+          downward-facing normals and clear glass glazing; <code>exposed_joists</code> are elevated above room height
+          with perimeter ledger beams and bay-centered downlights so ceiling track spotlights stay unobstructed; and
+          <code>coffered</code> builds a full 2D coffer grid with stepped inner accent moldings and centered downlights.
+        </li>
+      </ul>
+
       <h2 id="skyboxes-windows">Exterior Skyboxes &amp; Decoupled Window Glazing</h2>
       <p>
         Procedural galleries support optional 360&deg; <strong>Exterior Skyboxes</strong> that are visible directly
-        through recessed exterior gallery windows. Window architecture (<code>windowStyle</code>) and glass appearance
+        through recessed exterior gallery windows as well as transparent skylight and oculus ceilings. Window
+        architecture (<code>windowStyle</code>) and glass appearance
         (<code>windowGlazing</code>) are decoupled so any window style can be freely paired with clear skybox views,
         luminous frosted glass, or procedural motif backdrops.
       </p>
